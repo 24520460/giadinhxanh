@@ -18,10 +18,6 @@ export function renderScreen_0_1(container, params = {}) {
 
   if (currentView === "login") {
     rightFormHtml = `
-    <div class="v3-seg-tabs" style="margin:0 0 20px;">
-      <button type="button" class="v3-seg-tab is-active" onclick="GDXApp.setAuthView('login')">Đăng nhập</button>
-      <button type="button" class="v3-seg-tab" onclick="GDXApp.setAuthView('register')">Tạo tài khoản mới</button>
-    </div>
     <div class="auth-form-header">
       <span class="auth-badge-pill">Đăng nhập tài khoản</span>
       <h2 class="auth-form-title">Chào mừng bạn trở lại</h2>
@@ -260,6 +256,60 @@ export function setAuthView(view = "login") {
   if (vp) {
     renderScreen_0_1(vp, { view });
   }
+}
+
+export function renderModalCustomerPassword(container) {
+  container.innerHTML = `
+    <div class="modal-header">
+      <h2 class="modal-title">Thay &#273;&#7893;i m&#7853;t kh&#7849;u</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="&#272;&#243;ng">&times;</button>
+    </div>
+    <form class="form-stack" onsubmit="event.preventDefault(); GDXApp.changeCustomerPassword(this);">
+      <div class="field-group">
+        <label class="field-label" for="currentCustomerPassword">M&#7853;t kh&#7849;u hi&#7879;n t&#7841;i</label>
+        <input class="input" id="currentCustomerPassword" name="current_password" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="newCustomerPassword">M&#7853;t kh&#7849;u m&#7899;i</label>
+        <input class="input" id="newCustomerPassword" name="new_password" type="password" minlength="6" autocomplete="new-password" required>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="confirmCustomerPassword">X&#225;c nh&#7853;n m&#7853;t kh&#7849;u m&#7899;i</label>
+        <input class="input" id="confirmCustomerPassword" name="confirm_password" type="password" minlength="6" autocomplete="new-password" required>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">H&#7911;y</button>
+        <button type="submit" class="btn btn-primary">C&#7853;p nh&#7853;t m&#7853;t kh&#7849;u</button>
+      </div>
+    </form>
+  `;
+}
+
+export async function changeCustomerPassword(form) {
+  const currentPassword = form.current_password.value;
+  const newPassword = form.new_password.value;
+  if (newPassword.length < 6) {
+    showToast("\u004d\u1eadt kh\u1ea9u m\u1edbi c\u1ea7n c\u00f3 \u00edt nh\u1ea5t 6 k\u00fd t\u1ef1.");
+    return;
+  }
+  if (newPassword !== form.confirm_password.value) {
+    showToast("X\u00e1c nh\u1eadn m\u1eadt kh\u1ea9u kh\u00f4ng kh\u1edbp.");
+    return;
+  }
+
+  const result = await apiRequest("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  });
+  if (!result?.ok) {
+    showToast(result?.error || "Kh\u00f4ng th\u1ec3 thay \u0111\u1ed5i m\u1eadt kh\u1ea9u.");
+    return;
+  }
+  window.GDXApp.closeModal();
+  showToast("\u0110\u00e3 thay \u0111\u1ed5i m\u1eadt kh\u1ea9u.");
 }
 
 export function setAuthTab(tab) {

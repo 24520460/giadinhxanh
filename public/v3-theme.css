@@ -3477,3 +3477,231 @@ body[data-view-mode="dev"] .v3-tracking-stage {
     grid-template-columns: 1fr;
   }
 }
+
+/* Mobile layout and typography fixes */
+@media (max-width: 820px) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 28px !important;
+  }
+
+  .hero-media-frame,
+  .hero-media-card,
+  .hero-visual {
+    height: clamp(220px, 68vw, 340px) !important;
+  }
+
+  .hero-media-frame img {
+    height: 100% !important;
+  }
+
+  .omni-form {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+  }
+
+  .omni-field,
+  .omni-field:not(:last-of-type) {
+    padding: 10px 12px !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid rgba(27, 67, 50, 0.12) !important;
+  }
+
+  .omni-field:last-of-type {
+    border-bottom: 0 !important;
+  }
+
+  .omni-input {
+    min-height: 32px !important;
+    font-size: 16px !important;
+  }
+
+  .search-submit-btn {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .hero-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .hero-stats-row .stat-item:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .v3-vietqr-body {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+
+  .v3-vietqr-qr-box {
+    width: min(260px, 100%);
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    font-family: "Inter", "Noto Sans", "Segoe UI", sans-serif;
+    line-height: 1.55;
+  }
+
+  .shell-topbar.site-header {
+    top: 6px;
+    margin-top: 8px;
+    border-radius: 14px;
+  }
+
+  .hero-headline {
+    font-size: clamp(1.8rem, 8vw, 2.35rem);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .section-title,
+  .v3-admin-title,
+  .v3-svc-admin-title,
+  .v3-appointments-title,
+  .v3-wiz-title {
+    font-size: clamp(1.35rem, 6vw, 1.75rem);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .v3-kpi-grid-3,
+  .v3-kpi-grid-4 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .v3-vietqr-card,
+  .v3-wiz-card,
+  .v3-wiz-summary,
+  .v3-admin-dispatch-panel {
+    min-width: 0;
+    padding: 20px 16px;
+    border-radius: 18px;
+  }
+
+  .v3-kpi-label,
+  .v3-kpi-sub,
+  .field-hint {
+    font-size: 13px;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+.v3-profile-grid {
+  grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.15fr);
+}
+
+.v3-profile-card,
+.v3-address-card {
+  min-width: 0;
+  padding: 24px;
+}
+
+.v3-profile-input[readonly] {
+  cursor: default;
+  color: #475569;
+}
+
+.profile-password-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.v3-profile-secondary-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(27, 67, 50, 0.18);
+  border-radius: 10px;
+  background: #fff;
+  color: #1b4332;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.v3-profile-secondary-btn:hover {
+  background: #e8f5e9;
+}
+
+.v3-profile-save-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+#updateProfileLocationBtn {
+  width: auto;
+  min-height: 44px;
+  margin-top: 0;
+  padding-inline: 14px;
+  white-space: nowrap;
+}
+
+.v3-address-pill-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.v3-address-pill-actions .v3-addr-mini-btn {
+  min-height: 34px;
+  padding-inline: 10px;
+}
+
+@media (max-width: 960px) {
+  .v3-profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .v3-profile-card,
+  .v3-address-card {
+    padding: 18px 16px;
+    border-radius: 18px;
+  }
+
+  .v3-address-card-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .v3-address-add-btn {
+    min-height: 42px;
+  }
+
+  .v3-address-pill {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .v3-address-pill-actions {
+    width: 100%;
+  }
+
+  .profile-password-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v3-address-map-box {
+    height: 230px;
+  }
+
+  #updateProfileLocationBtn {
+    flex: 1 1 100%;
+  }
+}

@@ -4,6 +4,9 @@ import { go, switchPortal } from "../core/router.js";
 import { state } from "../core/state.js";
 import { Icons, applyUserModeCleanups, handleProvinceChange, initCustomerLocationPicker, showToast } from "../shared/ui-utils.js";
 
+let trackingPollTimer = null;
+let trackingPollInFlight = false;
+
 // =====================================================================
 // SAVED ADDRESSES MODULE (FR-CUST-003)
 // =====================================================================
@@ -1770,16 +1773,90 @@ export async function submitNewBooking() {
 }
 
 // 1.3: Theo dõi đơn hàng trực tiếp (Live Tracking)
+
+
+async function pollTrackingBooking(container, bookingId) {
+  if (state.currentScreen !== "1.3" || !container.isConnected) {
+    if (trackingPollTimer !== null) clearInterval(trackingPollTimer);
+    trackingPollTimer = null;
+    return;
+  }
+  if (document.hidden || trackingPollInFlight) return;
+
+  trackingPollInFlight = true;
+  try {
+    const result = await apiRequest(
+      "/api/bookings/" + encodeURIComponent(bookingId),
+    );
+    if (
+      !result ||
+      !result.ok ||
+      !result.booking ||
+      state.currentScreen !== "1.3" ||
+      !container.isConnected
+    ) return;
+
+    const db = window.GDX_DB;
+    db.bookings = db.bookings || [];
+    db.booking_status_history = db.booking_status_history || [];
+    const bookingIndex = db.bookings.findIndex(
+      (item) => String(item.booking_id) === String(bookingId),
+    );
+    const previousBooking = bookingIndex >= 0 ? db.bookings[bookingIndex] : null;
+    const previousHistory = db.booking_status_history.filter(
+      (item) => String(item.booking_id) === String(bookingId),
+    );
+    const nextHistory = Array.isArray(result.history) ? result.history : [];
+    const historyKey = (rows) => rows
+      .map((item) => [item.new_status, item.changed_at || item.created_at || ""].join("|"))
+      .sort()
+      .join(";");
+    const changed =
+      !previousBooking ||
+      previousBooking.status !== result.booking.status ||
+      previousBooking.updated_at !== result.booking.updated_at ||
+      previousBooking.payment_status !== result.booking.payment_status ||
+      historyKey(previousHistory) !== historyKey(nextHistory);
+
+    if (bookingIndex >= 0) db.bookings[bookingIndex] = result.booking;
+    else db.bookings.unshift(result.booking);
+    db.booking_status_history = db.booking_status_history.filter(
+      (item) => String(item.booking_id) !== String(bookingId),
+    ).concat(nextHistory);
+
+    if (changed) renderScreen_1_3(container, { bookingId });
+  } catch (_) {
+    // Keep the current tracking view if a temporary refresh fails.
+  } finally {
+    trackingPollInFlight = false;
+  }
+}
+
+function startTrackingBookingRefresh(container, bookingId) {
+  if (trackingPollTimer !== null) clearInterval(trackingPollTimer);
+  if (!state.authToken) {
+    trackingPollTimer = null;
+    return;
+  }
+  trackingPollTimer = setInterval(() => {
+    pollTrackingBooking(container, bookingId);
+  }, 5000);
+}
+
 export function renderScreen_1_3(container, params = {}) {
+  if (trackingPollTimer !== null) {
+    clearInterval(trackingPollTimer);
+    trackingPollTimer = null;
+  }
   const db = window.GDX_DB;
-  if (params.bookingId) state.selectedBookingId = Number(params.bookingId);
+  if (params.bookingId) state.selectedBookingId = params.bookingId;
 
   const custBookings = (db.bookings || []).filter(
     (b) => b.customer_id === state.activeCustomerId,
   );
   const bk =
     (db.bookings || []).find(
-      (b) => b.booking_id === state.selectedBookingId,
+      (b) => String(b.booking_id) === String(state.selectedBookingId),
     ) ||
     custBookings[0] ||
     (db.bookings || [])[0];
@@ -1815,7 +1892,7 @@ export function renderScreen_1_3(container, params = {}) {
     (p) => p.provider_id === bk.provider_id,
   );
   const history = (db.booking_status_history || []).filter(
-    (h) => h.booking_id === bk.booking_id,
+    (h) => String(h.booking_id) === String(bk.booking_id),
   );
   const distKm =
     fullProv && bk.latitude
@@ -1859,37 +1936,23 @@ export function renderScreen_1_3(container, params = {}) {
   };
   const statusMeta = statusMetaMap[bk.status] || statusMetaMap.pending;
 
-  const getStepTime = (targetStatus, fallbackTime) => {
+  const getStepTime = (targetStatus) => {
     const match = history.find((h) => h.new_status === targetStatus);
     const raw = match && (match.changed_at || match.created_at);
-    if (!raw) return fallbackTime;
-    const d = new Date(raw);
-    if (Number.isNaN(d.getTime())) return fallbackTime;
-    return d.toLocaleTimeString("vi-VN", {
+    if (!raw) return "";
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleTimeString("vi-VN", {
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
     });
   };
 
-  const scheduledDate = bk.scheduled_time
-    ? new Date(bk.scheduled_time)
-    : null;
-  const endTimeStr =
-    scheduledDate && !Number.isNaN(scheduledDate.getTime())
-      ? new Date(
-          scheduledDate.getTime() + 2 * 3600 * 1000,
-        ).toLocaleTimeString("vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        })
-      : "11:00";
-
   const timelineSteps = [
     {
       title: "Đã nhận việc",
-      time: getStepTime("confirmed", "08:40"),
+      time: getStepTime("confirmed"),
       state:
         currentStepIdx >= 1
           ? "is-done"
@@ -1899,7 +1962,7 @@ export function renderScreen_1_3(container, params = {}) {
     },
     {
       title: "Đã đến địa điểm",
-      time: getStepTime("confirmed", "08:55"),
+      time: getStepTime("confirmed"),
       state:
         currentStepIdx >= 2
           ? "is-done"
@@ -1912,7 +1975,7 @@ export function renderScreen_1_3(container, params = {}) {
         bk.status === "in_progress"
           ? `Đang thực hiện (${formatTimer(state.liveTimerSeconds || state.timerSeconds || 4365)})`
           : "Đang thực hiện",
-      time: getStepTime("in_progress", "09:02"),
+      time: getStepTime("in_progress"),
       state:
         currentStepIdx > 2
           ? "is-done"
@@ -1922,10 +1985,13 @@ export function renderScreen_1_3(container, params = {}) {
     },
     {
       title: "Nghiệm thu & Đánh giá",
-      time: getStepTime("completed", endTimeStr),
+      time: getStepTime("completed"),
       state: currentStepIdx === 3 ? "is-done" : "is-upcoming",
     },
   ];
+
+  // Arrival has no separate event in the booking history yet.
+  timelineSteps.splice(1, 1);
 
   const stepIcon = (st) => {
     if (st === "is-done") return "&#10003;";
@@ -1958,7 +2024,7 @@ export function renderScreen_1_3(container, params = {}) {
     <div class="v3-track-top-controls">
       ${
         custBookings.length > 1
-          ? `<select class="v3-track-select" onchange="GDXApp.go('1.3', {bookingId: Number(this.value)})" aria-label="Chọn đơn hàng cần xem">
+          ? `<select class="v3-track-select" onchange="GDXApp.go('1.3', {bookingId: this.value})" aria-label="Chọn đơn hàng cần xem">
               ${custBookings
                 .map((b) => {
                   const s = db.services.find(
@@ -1993,7 +2059,7 @@ export function renderScreen_1_3(container, params = {}) {
             (step) => `
           <div class="v3-track-step ${step.state}" role="listitem">
             <span class="v3-track-step-icon" aria-hidden="true">${stepIcon(step.state)}</span>
-            <span class="v3-track-step-text">${step.time} &middot; ${step.title}</span>
+            <span class="v3-track-step-text">${step.time ? `${step.time} &middot; ` : ""}${step.title}</span>
           </div>`,
           )
           .join("")}
@@ -2092,6 +2158,7 @@ export function renderScreen_1_3(container, params = {}) {
     </div>
   </div>
 `;
+  startTrackingBookingRefresh(container, bk.booking_id);
 }
 
 // 1.4: Quản lý lịch hẹn dịch vụ
@@ -2284,7 +2351,7 @@ export function setBookingListFilter(filter) {
 export function renderScreen_1_5(container) {
   const db = window.GDX_DB;
   const u = (db.users || []).find(
-    (x) => x.user_id === state.activeUserId,
+    (x) => String(x.user_id) === String(state.activeUserId),
   ) ||
     (db.users && db.users[1]) || {
       full_name: "Khách hàng mới",
@@ -2293,7 +2360,7 @@ export function renderScreen_1_5(container) {
       user_id: state.activeUserId || "guest",
     };
   const cust = (db.customer_profiles || []).find(
-    (c) => c.customer_id === state.activeCustomerId,
+    (c) => String(c.customer_id) === String(state.activeCustomerId),
   ) ||
     (db.customer_profiles && db.customer_profiles[0]) || {
       customer_id: state.activeCustomerId || 0,
@@ -2317,22 +2384,22 @@ export function renderScreen_1_5(container) {
   const wardsToRender =
     wardsForProv.length > 0 ? wardsForProv : allWards.slice(0, 100);
   const savedAddrs = (db.customer_addresses || []).filter(
-    (a) => Number(a.customer_id) === cust.customer_id,
+    (a) => String(a.customer_id) === String(cust.customer_id),
   );
   const totalPinned = (cust.default_address ? 1 : 0) + savedAddrs.length;
-  const pinnedLabel = cust.default_address || "14 Nội Khu Cảnh Đồi, Q.7";
+  const pinnedLabel = cust.default_address || "Chưa có địa chỉ mặc định";
 
   container.innerHTML = `
   <div class="v3-profile-page">
     <h1 class="v3-profile-page-title">Hồ sơ cá nhân &amp; Sổ địa chỉ</h1>
 
-    <form class="v3-profile-grid" onsubmit="event.preventDefault(); GDXApp.saveCustomerProfile(this);">
+    <form id="customerProfileForm" class="v3-profile-grid" onsubmit="event.preventDefault(); GDXApp.saveCustomerProfile(this);">
       <!-- Left Card: Profile Info (Figma 1.5 1:1) -->
       <section class="v3-profile-card">
         <div class="v3-profile-identity">
-          <img src="${u.avatar_url || "/assets/provider-lan.jpg"}" alt="${u.full_name || "Khách hàng"}" class="v3-profile-avatar">
+          <img src="${u.avatar_url || "/assets/provider-lan.jpg"}" alt="${escapeHtml(u.full_name || "Khách hàng")}" class="v3-profile-avatar">
           <div>
-            <div class="v3-profile-name">${u.full_name || "Nguyễn Minh Thảo"}</div>
+            <div class="v3-profile-name">${escapeHtml(u.full_name || "Khách hàng")}</div>
             <span class="v3-profile-tier-pill">Khách hàng thân thiết</span>
           </div>
         </div>
@@ -2340,15 +2407,22 @@ export function renderScreen_1_5(container) {
         <div class="v3-profile-fields">
           <div class="v3-profile-field">
             <label for="profFullName">Họ và tên</label>
-            <input type="text" id="profFullName" name="full_name" class="v3-profile-input" value="${u.full_name || ""}" required>
+            <input type="text" id="profFullName" name="full_name" class="v3-profile-input" value="${escapeHtml(u.full_name || "")}" required>
           </div>
           <div class="v3-profile-field">
             <label for="profPhone">Số điện thoại</label>
-            <input type="tel" id="profPhone" name="phone_number" class="v3-profile-input num" value="${u.phone_number || ""}" required pattern="0[0-9]{9,10}">
+            <input type="tel" id="profPhone" name="phone_number" class="v3-profile-input num" value="${escapeHtml(u.phone_number || "")}" required pattern="0[0-9]{9,10}">
           </div>
           <div class="v3-profile-field">
             <label for="profEmail">Email</label>
-            <input type="email" id="profEmail" name="email" class="v3-profile-input" value="${u.email || "minhthao@giadinhxanh.vn"}">
+            <input type="email" id="profEmail" name="email" class="v3-profile-input" value="${escapeHtml(u.email || "")}" readonly>
+          </div>
+          <div class="v3-profile-field">
+            <label for="profPassword">M&#7853;t kh&#7849;u</label>
+            <div class="profile-password-row">
+              <input type="password" id="profPassword" class="v3-profile-input" value="********" readonly autocomplete="off" aria-label="M&#7853;t kh&#7849;u &#273;&#227; &#273;&#432;&#7907;c &#7849;n">
+              <button type="button" class="v3-profile-secondary-btn" onclick="GDXApp.openModal('CUSTOMER_PASSWORD')">Thay &#273;&#7893;i m&#7853;t kh&#7849;u</button>
+            </div>
           </div>
         </div>
 
@@ -2368,14 +2442,15 @@ export function renderScreen_1_5(container) {
 
         <div class="v3-address-pill-list">
           <div class="v3-address-pill is-default" onclick="document.getElementById('v3PinnedMapLabel').textContent = ${JSON.stringify(pinnedLabel)}">
-            <span class="v3-address-pill-text">&#127968; Nhà riêng (Mặc định) &mdash; ${pinnedLabel}</span>
+              <span class="v3-address-pill-text">&#127968; Nhà riêng (Mặc định) &mdash; ${escapeHtml(pinnedLabel)}</span>
           </div>
           ${savedAddrs
             .map(
               (a) => `
             <div class="v3-address-pill ${a.is_default ? "is-default" : ""}" onclick="document.getElementById('v3PinnedMapLabel').textContent = ${JSON.stringify(a.street_address)}">
-              <span class="v3-address-pill-text">&#128205; ${a.tag} &mdash; ${a.street_address}</span>
+              <span class="v3-address-pill-text">&#128205; ${escapeHtml(a.tag || "Địa chỉ")} &mdash; ${escapeHtml(a.street_address || "")}</span>
               <span class="v3-address-pill-actions" onclick="event.stopPropagation()">
+                <button type="button" class="v3-addr-mini-btn" onclick="GDXApp.openAddAddressModal(${inlineIdentifier(a.address_id)})">S&#7917;a</button>
                 ${!a.is_default ? `<button type="button" class="v3-addr-mini-btn" onclick="GDXApp.setDefaultCustomerAddress('${a.address_id}')">Mặc định</button>` : ""}
                 <button type="button" class="v3-addr-mini-btn is-del" onclick="GDXApp.deleteCustomerAddress('${a.address_id}')">Xóa</button>
               </span>
@@ -2397,7 +2472,7 @@ export function renderScreen_1_5(container) {
         </div>
 
         <!-- Expandable GPS & Ward Editor (preserves all backend fields & Leaflet picker) -->
-        <div id="v3ProfileGpsPanel" class="v3-address-gps-panel">
+        <div id="v3ProfileGpsPanel" class="v3-address-gps-panel is-open">
           <div class="form-row-2">
             <div class="field-group">
               <label class="field-label" for="profProv">Tỉnh / Thành phố</label>
@@ -2414,7 +2489,7 @@ export function renderScreen_1_5(container) {
           </div>
           <div class="field-group">
             <label class="field-label" for="profAddress">Địa chỉ mặc định</label>
-            <input type="text" id="profAddress" name="default_address" class="input" value="${cust.default_address || ""}" required>
+            <input type="text" id="profAddress" name="default_address" class="input" value="${escapeHtml(cust.default_address || "")}" required>
           </div>
           <div class="geo-map-card">
             <div id="customerProfileMap" class="geo-map-container" style="height:220px;" tabindex="0"></div>
@@ -2425,6 +2500,9 @@ export function renderScreen_1_5(container) {
               </div>
               <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.locateUserGPS('profLat', 'profLng', 'profCoordText', 'profAddress', 'profProv', 'profWard')">
                 ${Icons.pin()} Định vị GPS
+              </button>
+              <button type="button" id="updateProfileLocationBtn" class="v3-profile-save-btn" disabled onclick="GDXApp.saveCustomerProfile(document.getElementById('customerProfileForm'))">
+                Cập nhật vị trí
               </button>
             </div>
           </div>
@@ -2457,55 +2535,58 @@ export function renderScreen_1_5(container) {
     provSelectId: "profProv",
     wardSelectId: "profWard",
   });
+
+  const locationButton = document.getElementById("updateProfileLocationBtn");
+  const locationInputs = [
+    document.getElementById("profLat"),
+    document.getElementById("profLng"),
+    document.getElementById("profAddress"),
+    document.getElementById("profProv"),
+    document.getElementById("profWard"),
+  ];
+  const originalLocation = [
+    String(cust.latitude || 10.7769),
+    String(cust.longitude || 106.7009),
+    String(cust.default_address || ""),
+    String(currentProvId),
+    String(cust.ward_id || ""),
+  ];
+  const updateLocationButtonState = () => {
+    if (!locationButton) return;
+    const changed = locationInputs.some(
+      (input, index) => input && String(input.value) !== originalLocation[index],
+    );
+    locationButton.disabled = !changed;
+  };
+  locationInputs.forEach((input) => {
+    input?.addEventListener("input", updateLocationButtonState);
+    input?.addEventListener("change", updateLocationButtonState);
+  });
 }
 
 export async function saveCustomerProfile(form) {
-  const u = (window.GDX_DB.users || []).find(
-    (x) => String(x.user_id) === String(state.activeUserId),
-  );
+  if (!form?.reportValidity()) return;
+  const db = window.GDX_DB || {};
+  const fullName = form.full_name.value.trim();
+  const phoneNumber = form.phone_number.value.trim();
   let cust = getActiveCustomerProfile();
   const wardId = form.ward_id.value;
   const defaultAddress = form.default_address.value.trim();
   const lat = Number(form.latitude.value);
   const lng = Number(form.longitude.value);
 
-  if (u) {
-    u.full_name = form.full_name.value.trim();
-    u.phone_number = form.phone_number.value.trim();
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    showToast("Vui lòng chọn tọa độ hợp lệ trên bản đồ.");
+    return;
   }
-  if (cust) {
-    cust.ward_id = wardId;
-    cust.default_address = defaultAddress;
-    cust.latitude = lat;
-    cust.longitude = lng;
-  } else {
-    cust = {
-      customer_id: state.activeCustomerId || 101,
-      user_id: state.activeUserId,
-      ward_id: wardId,
-      default_address: defaultAddress,
-      latitude: lat,
-      longitude: lng,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-    window.GDX_DB.customer_profiles = window.GDX_DB.customer_profiles || [];
-    window.GDX_DB.customer_profiles.push(cust);
-  }
-
-  // Đồng bộ ngay lập tức vào state.wizardDraft
-  state.wizardDraft.ward_id = wardId;
-  state.wizardDraft.address = defaultAddress;
-  state.wizardDraft.latitude = lat;
-  state.wizardDraft.longitude = lng;
 
   const res = await apiRequest("/api/customer/profile", {
     method: "PUT",
     body: JSON.stringify({
       user_id: state.activeUserId,
       customer_id: state.activeCustomerId || (cust && cust.customer_id),
-      full_name: form.full_name.value.trim(),
-      phone_number: form.phone_number.value.trim(),
+      full_name: fullName,
+      phone_number: phoneNumber,
       ward_id: wardId,
       default_address: defaultAddress,
       latitude: lat,
@@ -2513,34 +2594,85 @@ export async function saveCustomerProfile(form) {
     }),
   });
 
-  if (res && res.customer_profile) {
-    if (cust) Object.assign(cust, res.customer_profile);
-    state.activeCustomerId = res.customer_profile.customer_id;
-    state.bookingAddressSelection = null;
+  if (!res?.ok || !res.customer_profile) {
+    showToast(res?.error || "Không thể cập nhật hồ sơ khách hàng.");
+    return;
   }
 
-  showToast("Đã cập nhật hồ sơ & địa chỉ mặc định!");
+  if (!cust) {
+    db.customer_profiles = db.customer_profiles || [];
+    db.customer_profiles.push(res.customer_profile);
+    cust = res.customer_profile;
+  } else {
+    Object.assign(cust, res.customer_profile);
+  }
+  const user = (db.users || []).find(
+    (item) => String(item.user_id) === String(state.activeUserId),
+  );
+  if (user) {
+    user.full_name = fullName;
+    user.phone_number = phoneNumber;
+  }
+  if (state.currentUser) {
+    state.currentUser.full_name = fullName;
+    state.currentUser.phone_number = phoneNumber;
+  }
+  state.activeCustomerId = res.customer_profile.customer_id;
+  state.bookingAddressSelection = null;
+  state.wizardDraft.ward_id = wardId;
+  state.wizardDraft.address = defaultAddress;
+  state.wizardDraft.latitude = lat;
+  state.wizardDraft.longitude = lng;
+
+  showToast("Đã cập nhật hồ sơ và vị trí khách hàng.");
   go("1.5");
 }
 
-export function openAddAddressModal() {
+export async function openAddAddressModal(addressId = null) {
+  const db = window.GDX_DB || {};
+  const current = (db.customer_addresses || []).find(
+    (item) => String(item.address_id) === String(addressId),
+  );
   const tag = prompt(
-    "Nhập nhãn địa chỉ (VD: Nhà riêng, Văn phòng, Nhà bố mẹ):",
-    "Văn phòng",
+    "\u0054\u00ean g\u1ee3i \u0111\u1ecba ch\u1ec9 (VD: Nh\u00e0 ri\u00eang, V\u0103n ph\u00f2ng):",
+    current?.tag || "V\u0103n ph\u00f2ng",
   );
-  if (!tag) return;
-  const street = prompt(
-    "Nhập địa chỉ chi tiết (Số nhà, tên đường, tòa nhà):",
-    "",
+  if (!tag || !tag.trim()) return;
+  const streetAddress = prompt(
+    "\u0110\u1ecba ch\u1ec9 chi ti\u1ebft (s\u1ed1 nh\u00e0, t\u00ean \u0111\u01b0\u1eddng):",
+    current?.street_address || "",
   );
-  if (!street || !street.trim()) return;
-  const cust = getActiveCustomerProfile();
-  addCustomerAddress(
-    tag.trim(),
-    street.trim(),
-    cust ? cust.ward_id : "27403",
-    false,
+  if (!streetAddress || !streetAddress.trim()) return;
+
+  if (!current) {
+    const profile = getActiveCustomerProfile();
+    await addCustomerAddress(
+      tag.trim(),
+      streetAddress.trim(),
+      profile ? profile.ward_id : "27403",
+      false,
+    );
+    return;
+  }
+
+  const result = await apiRequest(
+    "/api/customer/addresses/" + encodeURIComponent(current.address_id),
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        tag: tag.trim(),
+        street_address: streetAddress.trim(),
+        ward_id: current.ward_id,
+      }),
+    },
   );
+  if (!result?.ok || !result.address) {
+    showToast(result?.error || "Kh\u00f4ng th\u1ec3 c\u1eadp nh\u1eadt \u0111\u1ecba ch\u1ec9.");
+    return;
+  }
+  Object.assign(current, result.address);
+  showToast("\u0110\u00e3 c\u1eadp nh\u1eadt \u0111\u1ecba ch\u1ec9.");
+  go("1.5");
 }
 
 // 1.6: Danh sách Dịch vụ & Thợ yêu thích (FR-FAV-001)

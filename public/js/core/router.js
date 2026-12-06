@@ -181,6 +181,9 @@ export function renderUserTopbar() {
   const modeSwitchPill = document.querySelector(".mode-switch-pill");
   const catalogBtn = document.querySelector(".dev-catalog-btn");
   const statusBtn = document.getElementById("supabaseStatusBtn");
+  const notifBell = document.getElementById("notifBellBtn");
+
+  if (notifBell) notifBell.style.display = state.currentUser ? "" : "none";
 
   if (
     state.isProduction ||
@@ -214,10 +217,10 @@ export function renderUserTopbar() {
     if (!state.currentUser) {
       userAccountBar.innerHTML = `
       <div class="user-guest-actions">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.switchPortal(0, '0.1')">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.switchPortal(0, '0.1', {view: 'login'})">
           Đăng nhập
         </button>
-        <button type="button" class="primary-btn btn-sm" onclick="GDXApp.switchPortal(0, '0.1')">
+        <button type="button" class="primary-btn btn-sm" onclick="GDXApp.switchPortal(0, '0.1', {view: 'register'})">
           Đăng ký
         </button>
       </div>
@@ -263,7 +266,6 @@ export function renderUserTopbar() {
         items = [
           { id: "1.1", label: "Khám phá dịch vụ" },
           { id: "1.2", label: "Đặt lịch" },
-          { id: "1.11", label: "Hỗ trợ", isModal: true },
         ];
       } else {
         items = [
@@ -353,7 +355,12 @@ export function renderUserTopbar() {
         { id: "0.3", label: "Đăng ký Công ty" },
         { id: "0.4", label: "Trạng thái Công ty" },
         { id: "1.1", label: "Về Trang chủ", switchPortalTo: 1 },
-      ];
+      ].filter((item) => {
+        if (item.id === "0.2") return state.currentUser?.role === "customer";
+        if (item.id === "0.3" || item.id === "0.4")
+          return state.currentUser?.role === "company";
+        return true;
+      });
       userNav.innerHTML = items
         .map(
           (it) => `

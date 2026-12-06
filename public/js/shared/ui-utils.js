@@ -565,6 +565,8 @@ export function initCustomerLocationPicker(opts) {
 
     if (latInput) latInput.value = latFormatted;
     if (lngInput) lngInput.value = lngFormatted;
+    latInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    lngInput?.dispatchEvent(new Event("input", { bubbles: true }));
     if (textSpan) textSpan.textContent = `${latFormatted}, ${lngFormatted}`;
 
     const content =
@@ -650,6 +652,8 @@ export function locateUserGPS(
 
       if (latInput) latInput.value = latFormatted;
       if (lngInput) lngInput.value = lngFormatted;
+      latInput?.dispatchEvent(new Event("input", { bubbles: true }));
+      lngInput?.dispatchEvent(new Event("input", { bubbles: true }));
       if (textSpan)
         textSpan.textContent = `${latFormatted}, ${lngFormatted}`;
 
