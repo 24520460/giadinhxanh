@@ -20,6 +20,7 @@ export const state = {
   currentPortal: 1, // 0: Auth, 1: Customer, 2: Provider, 3: Admin, 4: Company
   currentScreen: "1.1",
   currentUser: null,
+  isDemoSession: false,
   authToken: (() => {
     try {
       return localStorage.getItem("gdx_auth_token");
@@ -29,7 +30,13 @@ export const state = {
   })(),
   activeModal: null,
   activeBookingId: 1042,
-  activeProviderId: !isDevFromUrl || isProdFromUrl ? null : 201,
+  activeProviderId: null,
+  currentProviderProfile: null,
+  providerProfileVersion: 0,
+  providerAreasLoaded: false,
+  providerAreasVersion: 0,
+  providerAvailability: { weekly: null, exceptions: null },
+  providerRequest: null,
   activeCustomerId: !isDevFromUrl || isProdFromUrl ? null : 101,
   activeCompanyId: !isDevFromUrl || isProdFromUrl ? null : 501,
   activeUserId:
@@ -101,6 +108,27 @@ export const state = {
   customerServiceLoadStatus: "loading",
   customerServiceLoadError: null,
 };
+
+export function getCurrentProviderProfile(profiles = [state.currentProviderProfile]) {
+  const user = state.currentUser;
+  if (!state.authToken || state.isDemoSession || user?.role !== "provider" || !user.user_id) return null;
+  return profiles.find((profile) =>
+    profile?.provider_id && String(profile.user_id) === String(user.user_id),
+  ) ?? null;
+}
+
+export function isCurrentProviderSession(session) {
+  return Boolean(session && !state.isDemoSession && state.currentUser === session.user &&
+    state.authToken === session.token && state.isProduction === session.isProduction);
+}
+
+export function getProviderCoordinates(lattitude, longtitude) {
+  const toNumber = (value) => typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  const lat = toNumber(lattitude);
+  const lng = toNumber(longtitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lattitude: lat, longtitude: lng };
+}
 
 
 // --- SCREEN METADATA CATALOG (All 34 UI Elements) ---

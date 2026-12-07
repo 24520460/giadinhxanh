@@ -1,11 +1,17 @@
 import { formatMoney } from "./formatters.js";
-import { go } from "./router.js";
-import { state } from "./state.js";
+import { go, renderProviderHeader } from "./router.js";
+import { getCurrentProviderProfile, isCurrentProviderSession, state } from "./state.js";
 import { fetchNotifications } from "../shared/notifications.js";
 import { showToast } from "../shared/ui-utils.js";
 
 // --- BACKEND API & SUPABASE (.env.local) CLIENT HELPER ---
 export async function apiRequest(endpoint, options = {}) {
+  const { data } = await apiRequestWithResponse(endpoint, options);
+  return data;
+}
+
+export async function apiRequestWithResponse(endpoint, options = {}) {
+  let response;
   try {
     const sep = endpoint.includes("?") ? "&" : "?";
     const modeParam = state.isProduction ? `${sep}mode=production` : "";
@@ -17,14 +23,39 @@ export async function apiRequest(endpoint, options = {}) {
         : {}),
       ...options.headers,
     };
-    const res = await fetch(endpoint + modeParam, {
+    response = await fetch(endpoint + modeParam, {
       headers,
       ...options,
     });
-    return await res.json();
+    return { response, data: await response.json() };
   } catch (err) {
-    return { ok: false, error: err.message };
+    return { response, data: { ok: false, error: err.message } };
   }
+}
+
+let bootstrapVersion = 0;
+let latestBackendSync = 0;
+
+export async function requestBootstrap() {
+  const version = ++bootstrapVersion;
+  const { response, data } = await apiRequestWithResponse("/api/bootstrap", { cache: "no-store" });
+  if (response?.ok) return { version, data };
+  const error = data?.ok === false && data.error;
+  return {
+    version,
+    data: { ok: false, error: error || (response ? `Không thể tải dữ liệu (HTTP ${response.status}).` : "Không thể kết nối với máy chủ.") },
+  };
+}
+
+export function applyProviderProfile(profile, version) {
+  if (version < state.providerProfileVersion) return false;
+  state.providerProfileVersion = version;
+  state.currentProviderProfile = profile;
+  const profiles = window.GDX_DB.provider_profiles ??= [];
+  const index = profiles.findIndex((item) => String(item.user_id) === String(profile.user_id));
+  if (index === -1) profiles.push(profile);
+  else profiles[index] = profile;
+  return true;
 }
 
 export function syncActiveIdentityWithDb() {
@@ -57,21 +88,6 @@ export function syncActiveIdentityWithDb() {
   }
 
   if (
-    Array.isArray(db.provider_profiles) &&
-    db.provider_profiles.length > 0
-  ) {
-    const matchPp = db.provider_profiles.find(
-      (p) => String(p.provider_id) === String(state.activeProviderId),
-    );
-    if (!matchPp) {
-      state.activeProviderId = db.provider_profiles[0].provider_id;
-      if (state.currentPortal === 2 && db.provider_profiles[0].user_id) {
-        state.activeUserId = db.provider_profiles[0].user_id;
-      }
-    }
-  }
-
-  if (
     Array.isArray(db.company_profiles) &&
     db.company_profiles.length > 0
   ) {
@@ -89,12 +105,16 @@ export function syncActiveIdentityWithDb() {
 
 export async function refreshDemoToken(role) {
   if (state.isProduction || (state.currentUser && state.viewMode !== "dev")) return;
+  if (getCurrentProviderProfile()) return;
+  const { authToken, currentUser } = state;
   const res = await apiRequest("/api/auth/demo-session", {
     method: "POST",
     body: JSON.stringify({ role }),
   });
+  if (state.authToken !== authToken || state.currentUser !== currentUser || state.isProduction) return;
   if (res && res.ok && res.token) {
     state.authToken = res.token;
+    state.isDemoSession = true;
     if (res.user) {
       state.activeUserId = res.user.user_id;
       state.userRole = res.user.role;
@@ -110,11 +130,24 @@ export async function refreshDemoToken(role) {
 }
 
 export async function syncWithBackend() {
+  const sync = ++latestBackendSync;
   state.customerServiceLoadStatus = "loading";
-  const [statusRes, bootRes] = await Promise.all([
+  const { authToken, currentUser, isProduction } = state;
+  const [statusRes, { version, data: bootRes }] = await Promise.all([
     apiRequest("/api/status"),
-    apiRequest("/api/bootstrap"),
+    requestBootstrap(),
   ]);
+  if (sync !== latestBackendSync || state.authToken !== authToken ||
+    state.currentUser !== currentUser || state.isProduction !== isProduction) return;
+
+  const applyProfiles = version >= state.providerProfileVersion;
+  const applyAreas = version >= state.providerAreasVersion;
+
+  const availability = bootRes?.ok === true ? bootRes.db : null;
+  state.providerAvailability = {
+    weekly: Array.isArray(availability?.availability_schedules) ? availability.availability_schedules : null,
+    exceptions: Array.isArray(availability?.availability_exceptions) ? availability.availability_exceptions : null,
+  };
 
   if (statusRes && statusRes.ok) {
     state.backendStatus = statusRes;
@@ -155,6 +188,10 @@ export async function syncWithBackend() {
   if (hasServiceData) {
     const db = window.GDX_DB;
     const remote = bootRes.db;
+    if (applyAreas) {
+      state.providerAreasVersion = version;
+      state.providerAreasLoaded = Array.isArray(remote.provider_areas);
+    }
 
     if (state.isProduction) {
       // Zero Mock Data: Dọn sạch mọi dữ liệu mẫu giả định
@@ -174,6 +211,7 @@ export async function syncWithBackend() {
         "support_tickets",
       ];
       mockTables.forEach((t) => {
+        if ((t === "provider_profiles" && !applyProfiles) || (t === "provider_areas" && !applyAreas)) return;
         db[t] = [];
       });
       db.provider_public_profiles = [];
@@ -207,6 +245,7 @@ export async function syncWithBackend() {
       "ai_messages",
     ];
     tables.forEach((t) => {
+      if ((t === "provider_profiles" && !applyProfiles) || (t === "provider_areas" && !applyAreas)) return;
       if (Array.isArray(remote[t])) {
         if (t === "service_categories") {
           db[t] = remote[t]
@@ -298,13 +337,13 @@ export async function syncWithBackend() {
     try {
       const savedUserRaw = localStorage.getItem("gdx_auth_user");
       const savedToken = localStorage.getItem("gdx_auth_token");
-      if (savedToken) state.authToken = savedToken;
-      if (savedUserRaw) {
+      if (!state.currentUser && savedToken && savedToken === state.authToken && savedUserRaw) {
         const savedUser = JSON.parse(savedUserRaw);
         const found = (db.users || []).find(
           (u) => u.user_id === savedUser.user_id,
         );
         state.currentUser = found || savedUser;
+        state.isDemoSession = false;
         state.activeUserId = (found || savedUser).user_id;
         state.userRole = (found || savedUser).role;
         const cp = (db.customer_profiles || []).find(
@@ -317,10 +356,6 @@ export async function syncWithBackend() {
           state.wizardDraft.latitude = cp.latitude;
           state.wizardDraft.longitude = cp.longitude;
         }
-        const pp = (db.provider_profiles || []).find(
-          (p) => String(p.user_id) === String(state.activeUserId),
-        );
-        if (pp) state.activeProviderId = pp.provider_id;
         const comp = (db.company_profiles || []).find(
           (c) => String(c.user_id) === String(state.activeUserId),
         );
@@ -328,10 +363,23 @@ export async function syncWithBackend() {
       }
     } catch (_) {}
 
+    if (applyProfiles && Array.isArray(remote.provider_profiles)) {
+      state.providerProfileVersion = version;
+      state.currentProviderProfile = getCurrentProviderProfile(remote.provider_profiles);
+      if (state.currentUser?.role === "provider" && !state.isDemoSession) {
+        state.activeProviderId = state.currentProviderProfile?.provider_id ?? null;
+      }
+    }
     syncActiveIdentityWithDb();
     fetchNotifications();
   } else {
     window.GDX_DB.services = [];
+    if (applyAreas) state.providerAreasLoaded = false;
+  }
+  if (state.currentScreen === "2.4" && isCurrentProviderSession(state.providerRequest) &&
+    document.getElementById("v3ProviderConfigPanel")) {
+    renderProviderHeader();
+    return;
   }
   go(state.currentScreen, state.currentRouteParams || {}, {
     skipHistory: true,
