@@ -90,7 +90,8 @@ body[data-view-mode="dev"] .portal-switcher .portal-tab {
 }
 
 /* Active Nav Pill */
-.portal-switcher .portal-tab[aria-selected="true"],
+.portal-switcher .portal-tab[aria-current="page"],
+.portal-switcher .portal-tab[aria-pressed="true"],
 .user-main-nav .portal-tab.is-active,
 .user-main-nav .nav-link.is-active,
 .user-main-nav .nav-tab.is-active {
@@ -494,7 +495,6 @@ textarea:focus {
   background-color: #FFFFFF;
   border-color: #1B4332 !important;
   box-shadow: 0 0 0 3px rgba(27, 67, 50, 0.12) !important;
-  outline: none;
 }
 
 .btn {
@@ -745,18 +745,29 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   background-size: 100% 100%, 64px 64px, 64px 64px;
 }
 
-.v3-track-top-controls {
+.v3-track-controls {
   position: absolute;
   top: 20px;
   right: 24px;
-  z-index: 5;
+  z-index: 6;
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+  max-inline-size: min(480px, calc(100% - 494px));
+}
+
+.v3-track-top-controls {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+  min-inline-size: 0;
 }
 
 .v3-track-select {
+  max-inline-size: 100%;
+  min-inline-size: 0;
   height: 36px;
   padding: 0 12px;
   border-radius: 999px;
@@ -925,6 +936,23 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   box-shadow: 0 6px 18px rgba(27, 67, 50, 0.08);
 }
 
+button.v3-track-provider-card,
+button.v3-wiz-prov-card,
+.v3-address-pill-text,
+.v3-booking-open {
+  text-align: left;
+}
+
+button.v3-wiz-prov-card {
+  width: 100%;
+}
+
+.v3-track-provider-info > span,
+.v3-wiz-prov-info > span,
+.v3-booking-info > span {
+  display: block;
+}
+
 .v3-track-provider-avatar {
   width: 56px;
   height: 56px;
@@ -1066,11 +1094,8 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 
 /* Collapsible Details Drawer */
 .v3-track-details-drawer {
-  position: absolute;
-  top: 68px;
-  right: 24px;
-  z-index: 6;
-  width: min(380px, calc(100% - 48px));
+  width: min(380px, 100%);
+  min-inline-size: 0;
   background: #FFFFFF;
   border-radius: 20px;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16);
@@ -1088,6 +1113,7 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 14px 18px;
   border-bottom: 1px solid #F1F5F9;
   font-size: 14px;
@@ -1095,6 +1121,9 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 }
 
 .v3-track-drawer-close {
+  flex: 0 0 auto;
+  min-inline-size: 32px;
+  min-block-size: 32px;
   border: none;
   background: none;
   font-size: 20px;
@@ -1106,13 +1135,28 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 .v3-track-drawer-body {
   padding: 16px 18px;
   font-size: 13.5px;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 960px) {
   .v3-tracking-stage {
     flex-direction: column;
-    padding: 72px 16px 28px;
+    justify-content: flex-start;
+    padding: 16px 16px 28px;
+    gap: 16px;
     border-radius: 20px 20px 0 0;
+  }
+
+  .v3-track-controls {
+    position: relative;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    inset: auto;
+    justify-items: start;
+  }
+
+  .v3-track-top-controls {
+    justify-content: flex-start;
   }
 
   .v3-tracking-card {
@@ -1122,6 +1166,46 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   .v3-track-map-pin-wrap {
     width: 100%;
     padding: 36px 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .v3-track-select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .v3-track-select,
+  .v3-track-chip-btn,
+  .v3-track-drawer-close {
+    min-block-size: 44px;
+  }
+
+  .v3-track-drawer-close {
+    min-inline-size: 44px;
+  }
+
+  .v3-track-drawer-head {
+    padding-block: 6px;
+  }
+
+  .v3-track-drawer-body .slip-total {
+    flex-wrap: wrap;
+  }
+
+  .v3-track-map-address,
+  .v3-track-provider-info {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 440px) {
+  .v3-tracking-card {
+    padding: 20px 16px;
+  }
+
+  .v3-track-actions {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1206,16 +1290,26 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 }
 
 .v3-booking-row {
+  --booking-image-width: 112px;
+  --booking-row-gap: 24px;
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 24px;
+  gap: var(--booking-row-gap);
   padding: 20px 26px;
   border-radius: 20px;
   background: #FFFFFF;
   border: 1px solid rgba(27, 67, 50, 0.06);
   box-shadow: 0 6px 24px rgba(27, 67, 50, 0.05);
   transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.v3-booking-open {
+  display: grid;
+  grid-template-columns: var(--booking-image-width) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--booking-row-gap);
+  min-width: 0;
 }
 
 .v3-booking-row:hover {
@@ -1320,9 +1414,14 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 
 @media (max-width: 820px) {
   .v3-booking-row {
+    --booking-image-width: 88px;
+    --booking-row-gap: 14px;
     grid-template-columns: 88px minmax(0, 1fr);
-    gap: 14px;
     padding: 16px;
+  }
+
+  .v3-booking-open {
+    grid-column: 1 / -1;
   }
 
   .v3-booking-thumb {
@@ -1435,7 +1534,6 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   color: #334155;
   font-size: 14px;
   font-weight: 500;
-  outline: none;
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 
@@ -1500,6 +1598,7 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 }
 
 .v3-address-pill {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1524,6 +1623,7 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 }
 
 .v3-address-pill-actions {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1876,6 +1976,11 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   font-weight: 500;
   color: #64748B;
   cursor: pointer;
+}
+
+.v3-vietqr-memo,
+.v3-vietqr-bank {
+  text-align: inherit;
 }
 
 .v3-vietqr-confirm-btn {
@@ -2278,7 +2383,7 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 
 @media (max-width: 820px) {
   .v3-job-card {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     padding: 18px;
   }
@@ -2471,6 +2576,17 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 }
 
 @media (max-width: 640px) {
+  .v3-job-actions {
+    flex-wrap: wrap;
+  }
+
+  .v3-job-skip-btn,
+  .v3-job-accept-btn {
+    height: auto;
+    min-block-size: 44px;
+    white-space: normal;
+  }
+
   .v3-shift-card {
     padding: 24px 18px;
   }
@@ -2478,6 +2594,14 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   .v3-shift-dock {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .v3-shift-btn-primary {
+    flex: none;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    block-size: auto;
+    padding-block: 8px;
   }
 }
 
@@ -3350,6 +3474,7 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 }
 
 .v3-wiz-prov-card {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -3404,6 +3529,18 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   white-space: nowrap;
   background: #F1F5F9;
   color: #334155;
+}
+
+.v3-wiz-prov-card .v3-prov-expand-btn {
+  position: relative;
+  z-index: 1;
+}
+
+button.v3-wiz-prov-pick::after,
+button.v3-address-pill-text::after {
+  position: absolute;
+  inset: 0;
+  content: "";
 }
 
 .v3-wiz-prov-pick.is-selected {
@@ -3463,7 +3600,7 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 
 @media (max-width: 980px) {
   .v3-wiz-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .v3-wiz-summary {
@@ -3474,7 +3611,38 @@ body[data-view-mode="dev"] .v3-tracking-stage {
 @media (max-width: 680px) {
   .v3-wiz-svc-grid,
   .v3-wiz-row-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .v3-wiz-card,
+  .v3-wiz-summary {
+    padding: 20px 16px;
+  }
+
+  .v3-wiz-row-2 :is(input, select, textarea) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .v3-wiz-prov-pick,
+  .v3-wiz-prov-card .v3-prov-expand-btn {
+    min-block-size: 44px;
+  }
+}
+
+@media (max-width: 440px) {
+  .v3-wiz-prov-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 12px;
+  }
+
+  .v3-wiz-prov-pick {
+    grid-column: 2;
+    justify-self: start;
   }
 }
 
@@ -3704,4 +3872,195 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   #updateProfileLocationBtn {
     flex: 1 1 100%;
   }
+}
+
+/* Responsive controls shared by the Customer and Provider portals */
+body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) #userMainNav {
+  min-inline-size: 0;
+  flex-wrap: wrap !important;
+  overflow: visible;
+}
+
+@media (max-width: 820px) and (max-height: 700px) {
+  body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) .shell-topbar.site-header {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) :is(#userMainNav .portal-tab, #notifBellBtn),
+  body:has(#mainViewport[data-screen^="2."]) :is(.online-switch-btn, .gps-coord-btn),
+  #mainViewport[data-screen^="1."] :is(.fav-icon-btn, .v3-fav-saved-pill, .v3-addr-mini-btn, .v3-address-add-btn, .v3-vietqr-memo, .v3-vietqr-bank, .v3-fav-rebook-btn),
+  #mainViewport[data-screen="2.3"] .panel-header .btn,
+  #mainViewport[data-screen^="2."] .active-booking-banner .v3-job-accept-btn {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+
+  body:has(#mainViewport[data-screen^="2."]) .provider-header-widget {
+    max-inline-size: 100%;
+    height: auto;
+  }
+
+  #mainViewport:is([data-screen^="1."], [data-screen^="2."]) .leaflet-bar a {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    line-height: 44px;
+  }
+
+  #mainViewport[data-screen="1.1"] .omni-input {
+    min-block-size: 44px !important;
+  }
+
+  #mainViewport[data-screen^="1."] :is(.v3-vietqr-memo, .v3-vietqr-bank) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  dialog.modal-dialog:is([data-modal-id^="1."], [data-modal-id^="2."], [data-modal-id="CUSTOMER_PASSWORD"]),
+  body:has(#mainViewport[data-screen^="1."]) dialog.modal-dialog[data-modal-id="CATALOG"] {
+    width: calc(100% - 24px);
+    max-height: calc(100svh - 24px);
+    padding: 18px 16px;
+  }
+
+  dialog.modal-dialog.is-drawer:is([data-modal-id^="1."], [data-modal-id^="2."]) {
+    height: calc(100svh - 24px);
+    margin: auto;
+  }
+
+  dialog.modal-dialog:is([data-modal-id^="1."], [data-modal-id^="2."], [data-modal-id="CUSTOMER_PASSWORD"]) {
+    .modal-header {
+      gap: 8px;
+    }
+
+    .modal-header > :first-child {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .modal-header > button {
+      flex: 0 0 auto;
+    }
+
+    :is(.modal-header button, .modal-footer .btn, form button[type="submit"], .v3-seg-tab, button.v3-upload-btn) {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+      max-inline-size: 100%;
+      height: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .modal-footer .btn {
+      padding-block: 8px;
+    }
+  }
+
+  dialog[data-modal-id="1.7"] {
+    .v3-prov-drawer {
+      height: auto;
+      min-height: 0;
+      padding: 0;
+      gap: 18px;
+    }
+
+    .v3-prov-drawer-head {
+      gap: 8px;
+    }
+
+    .v3-prov-identity {
+      gap: 8px;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .v3-prov-avatar {
+      width: 48px;
+      height: 48px;
+    }
+
+    .v3-prov-badge-pill {
+      flex-wrap: wrap;
+    }
+
+    .v3-prov-head-actions {
+      flex: 0 0 auto;
+    }
+
+    :is(.v3-prov-icon-btn, .v3-prov-expand-btn, button.slot-btn) {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+    }
+  }
+
+  body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) {
+    :is(#notificationsDrawer, #aiChatDrawer) {
+      right: 12px;
+      max-width: calc(100% - 24px);
+    }
+
+    #notificationsDrawer {
+      max-block-size: min(480px, calc(100svh - 80px));
+    }
+
+    #aiChatDrawer {
+      max-block-size: calc(100svh - 96px);
+    }
+
+    :is(.notif-header, .ai-header) {
+      gap: 8px;
+    }
+
+    .notif-header {
+      flex-wrap: wrap;
+    }
+
+    .ai-input {
+      min-inline-size: 0;
+    }
+
+    :is(.notif-header button, .ai-header button, .ai-send-btn, .ai-prompt-chip) {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+    }
+  }
+}
+
+@media (max-width: 440px) {
+  dialog[data-modal-id="1.7"] {
+    .v3-prov-drawer-head {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+    }
+
+    .v3-prov-identity,
+    .v3-prov-identity > div {
+      display: contents;
+    }
+
+    .v3-prov-name {
+      overflow-wrap: anywhere;
+    }
+
+    .v3-prov-badge-pill {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      justify-self: start;
+      margin-top: 0;
+    }
+
+    .v3-prov-head-actions {
+      grid-column: 3;
+      grid-row: 1;
+    }
+  }
+}
+
+body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) .ai-quick-prompts {
+  flex-wrap: wrap;
+  overflow-y: auto;
+  max-block-size: min(156px, 26svh);
+  white-space: normal;
 }

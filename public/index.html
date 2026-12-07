@@ -40,19 +40,19 @@
 
         <!-- DEV 4-PORTAL SWITCHER (Shown only in 'dev' mode) -->
         <nav class="portal-switcher dev-only-el" id="devPortalSwitcher" data-ui="true" aria-label="Chuyển đổi 5 phân hệ">
-          <button type="button" class="portal-tab" data-portal="0" aria-selected="false" onclick="GDXApp.switchPortal(0)">
+          <button type="button" class="portal-tab" data-portal="0" aria-pressed="false" onclick="GDXApp.switchPortal(0)">
             Phân hệ 0 · Xác thực (5)
           </button>
-          <button type="button" class="portal-tab" data-portal="1" aria-selected="true" onclick="GDXApp.switchPortal(1)">
+          <button type="button" class="portal-tab" data-portal="1" aria-pressed="true" onclick="GDXApp.switchPortal(1)">
             Phân hệ 1 · Khách hàng (11)
           </button>
-          <button type="button" class="portal-tab" data-portal="2" aria-selected="false" onclick="GDXApp.switchPortal(2)">
+          <button type="button" class="portal-tab" data-portal="2" aria-pressed="false" onclick="GDXApp.switchPortal(2)">
             Phân hệ 2 · Đối tác Thợ (9)
           </button>
-          <button type="button" class="portal-tab" data-portal="4" aria-selected="false" onclick="GDXApp.switchPortal(4)">
+          <button type="button" class="portal-tab" data-portal="4" aria-pressed="false" onclick="GDXApp.switchPortal(4)">
             Phân hệ 4 · Công ty (3)
           </button>
-          <button type="button" class="portal-tab" data-portal="3" aria-selected="false" onclick="GDXApp.switchPortal(3)">
+          <button type="button" class="portal-tab" data-portal="3" aria-pressed="false" onclick="GDXApp.switchPortal(3)">
             Phân hệ 3 · Quản trị Admin (9)
           </button>
         </nav>
@@ -61,11 +61,11 @@
         <div class="topbar-right header-actions" data-ui="true">
           <!-- Component 2.5: Thanh trạng thái Nhận việc & Tọa độ (khi là Thợ) -->
           <div class="provider-header-widget" id="providerHeaderWidget" style="display:none;" title="Trạng thái nhận việc & tọa độ">
-            <button type="button" class="online-switch-btn" id="toggleOnlineBtn" onclick="GDXApp.toggleProviderOnline()">
-              <span class="status-dot is-online" id="providerOnlineDot"></span>
+            <button type="button" class="online-switch-btn" id="toggleOnlineBtn" data-pending-action="provider-online-gps" onclick="GDXApp.toggleProviderOnline()" aria-label="Nhận việc trực tuyến" aria-pressed="false">
+              <span class="status-dot is-online" id="providerOnlineDot" aria-hidden="true"></span>
               <span id="providerOnlineLabel">Đang nhận việc</span>
             </button>
-            <button type="button" class="gps-coord-btn" id="updateGpsBtn" onclick="GDXApp.refreshProviderGPS()" title="Cập nhật tọa độ vị trí">
+            <button type="button" class="gps-coord-btn" id="updateGpsBtn" data-pending-action="provider-online-gps" onclick="GDXApp.refreshProviderGPS()" title="Cập nhật tọa độ vị trí" aria-label="Cập nhật tọa độ vị trí" aria-describedby="providerGpsText">
               <span id="providerGpsText">10.73, 106.71</span>
             </button>
           </div>
@@ -83,7 +83,7 @@
           </div>
 
           <!-- In-app Notification Bell (FR-NOTIF-001) -->
-          <button type="button" class="btn btn-secondary btn-sm notif-bell-btn" id="notifBellBtn" onclick="GDXApp.toggleNotificationsDrawer()" aria-label="Thông báo hệ thống" title="Thông báo hệ thống">
+          <button type="button" class="btn btn-secondary btn-sm notif-bell-btn" id="notifBellBtn" onclick="GDXApp.toggleNotificationsDrawer()" aria-label="Thông báo hệ thống" aria-controls="notificationsDrawer" aria-expanded="false" title="Thông báo hệ thống">
             <span class="bell-icon" aria-hidden="true">🔔</span>
             <span class="notif-badge" id="notifBadgeCount" style="display:none;">0</span>
           </button>
@@ -137,15 +137,19 @@
   </div>
 
   <!-- NATIVE DIALOG MODAL / DRAWER HOST -->
-  <dialog class="modal-dialog" id="appModal" closedby="any" aria-label="Hộp thoại chi tiết">
+  <dialog class="modal-dialog" id="appModal" closedby="closerequest" aria-label="Hộp thoại chi tiết">
     <div id="modalInnerContent"></div>
+    <div id="modalStatus" class="sr-only" role="status"></div>
+    <div id="modalAlert" class="sr-only" role="alert"></div>
   </dialog>
 
   <!-- TOAST FEEDBACK -->
-  <div class="toast-banner" id="toastBanner" role="status" aria-live="polite" hidden></div>
+  <div class="toast-banner" id="toastBanner" aria-hidden="true" hidden></div>
+  <div id="pageStatus" class="sr-only" role="status"></div>
+  <div id="pageAlert" class="sr-only" role="alert"></div>
 
   <!-- FLOATING AI ASSISTANT BUTTON (FR-AI-001) -->
-  <button type="button" class="ai-fab-btn" id="aiFabBtn" onclick="GDXApp.toggleAiDrawer()" aria-label="Trợ lý thông minh AI">
+  <button type="button" class="ai-fab-btn" id="aiFabBtn" onclick="GDXApp.toggleAiDrawer()" aria-label="Trợ lý thông minh AI" aria-controls="aiChatDrawer" aria-expanded="false">
     <span class="ai-fab-sparkle" aria-hidden="true">✨</span>
     <span class="ai-fab-label">Trợ lý AI</span>
   </button>
@@ -158,8 +162,8 @@
         <strong>Thông báo hệ thống</strong>
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.markAllNotificationsRead()" title="Đánh dấu đã đọc tất cả">Đã đọc tất cả</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.toggleNotificationsDrawer(false)" aria-label="Đóng thông báo">✕</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-pending-action="notifications-read" onclick="GDXApp.markAllNotificationsRead()" title="Đánh dấu đã đọc tất cả">Đã đọc tất cả</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="closeNotificationsBtn" onclick="GDXApp.toggleNotificationsDrawer(false)" aria-label="Đóng thông báo">✕</button>
       </div>
     </div>
     <div class="notifications-list" id="notificationsList">
@@ -186,8 +190,8 @@
       <!-- Prompt suggestions -->
     </div>
     <form class="ai-chat-footer" onsubmit="event.preventDefault(); GDXApp.sendAiChatMessage();">
-      <input type="text" id="aiChatInput" class="ai-input" placeholder="Hỏi giá, dịch vụ, thợ hoặc cách đặt lịch..." autocomplete="off">
-      <button type="submit" class="btn btn-primary ai-send-btn" id="aiSendBtn" aria-label="Gửi câu hỏi">Gửi</button>
+      <input type="text" id="aiChatInput" class="ai-input" aria-label="Câu hỏi cho Trợ lý AI" placeholder="Hỏi giá, dịch vụ, thợ hoặc cách đặt lịch..." autocomplete="off">
+      <button type="submit" class="btn btn-primary ai-send-btn" id="aiSendBtn" data-pending-action="ai-chat-send" aria-label="Gửi câu hỏi">Gửi</button>
     </form>
   </aside>
 

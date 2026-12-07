@@ -1,7 +1,7 @@
 import { apiRequest } from "../core/api.js";
 import { go, pushScreenUrl, renderUserTopbar, switchPortal } from "../core/router.js";
 import { state } from "../core/state.js";
-import { Icons, applyUserModeCleanups, initCustomerLocationPicker, showToast } from "../shared/ui-utils.js";
+import { Icons, applyUserModeCleanups, initCustomerLocationPicker, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
 
 // =====================================================================
 // SCREEN RENDERERS: PHÂN HỆ 0 (AUTH & ONBOARDING: 0.1 – 0.5)
@@ -277,39 +277,47 @@ export function renderModalCustomerPassword(container) {
         <label class="field-label" for="confirmCustomerPassword">X&#225;c nh&#7853;n m&#7853;t kh&#7849;u m&#7899;i</label>
         <input class="input" id="confirmCustomerPassword" name="confirm_password" type="password" minlength="6" autocomplete="new-password" required>
       </div>
+      <p id="customerPasswordError" class="accessible-error" role="alert" data-validation-error></p>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">H&#7911;y</button>
-        <button type="submit" class="btn btn-primary">C&#7853;p nh&#7853;t m&#7853;t kh&#7849;u</button>
+        <button type="submit" class="btn btn-primary" data-pending-action="customer-password">C&#7853;p nh&#7853;t m&#7853;t kh&#7849;u</button>
       </div>
     </form>
   `;
 }
 
 export async function changeCustomerPassword(form) {
+  if (isActionPending("customer-password") || !isCurrentForm(form)) return;
+  const feedback = form.querySelector("[data-validation-error]");
+  setAccessibleError(feedback, "");
   const currentPassword = form.current_password.value;
   const newPassword = form.new_password.value;
   if (newPassword.length < 6) {
-    showToast("\u004d\u1eadt kh\u1ea9u m\u1edbi c\u1ea7n c\u00f3 \u00edt nh\u1ea5t 6 k\u00fd t\u1ef1.");
+    setAccessibleError(feedback, "Mật khẩu mới cần có ít nhất 6 ký tự.", form.new_password);
+    form.new_password.focus();
     return;
   }
   if (newPassword !== form.confirm_password.value) {
-    showToast("X\u00e1c nh\u1eadn m\u1eadt kh\u1ea9u kh\u00f4ng kh\u1edbp.");
+    setAccessibleError(feedback, "Xác nhận mật khẩu không khớp.", form.confirm_password);
+    form.confirm_password.focus();
     return;
   }
 
-  const result = await apiRequest("/api/auth/change-password", {
-    method: "POST",
-    body: JSON.stringify({
-      current_password: currentPassword,
-      new_password: newPassword,
-    }),
+  return withPendingAction("customer-password", "Đang cập nhật mật khẩu…", async () => {
+    const result = await apiRequest("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    });
+    if (!result?.ok) {
+      showRequestError(feedback, result?.error || "Không thể thay đổi mật khẩu.");
+      return;
+    }
+    if (form.isConnected && form.closest("dialog")?.open) window.GDXApp.closeModal();
+    showToast("\u0110\u00e3 thay \u0111\u1ed5i m\u1eadt kh\u1ea9u.");
   });
-  if (!result?.ok) {
-    showToast(result?.error || "Kh\u00f4ng th\u1ec3 thay \u0111\u1ed5i m\u1eadt kh\u1ea9u.");
-    return;
-  }
-  window.GDXApp.closeModal();
-  showToast("\u0110\u00e3 thay \u0111\u1ed5i m\u1eadt kh\u1ea9u.");
 }
 
 export function setAuthTab(tab) {

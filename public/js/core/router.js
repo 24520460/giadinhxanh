@@ -1,7 +1,7 @@
 import { refreshDemoToken } from "./api.js";
 import { formatSeconds } from "./formatters.js";
 import { SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
-import { applyUserModeCleanups, showToast } from "../shared/ui-utils.js";
+import { applyPendingActions, applyUserModeCleanups, showToast, updateProviderOnlineWidget } from "../shared/ui-utils.js";
 
 export const SCREEN_RENDERERS = {};
 export function registerScreenRenderers(map) {
@@ -281,7 +281,7 @@ export function renderUserTopbar() {
       userNav.innerHTML = items
         .map(
           (it) => `
-      <button type="button" class="portal-tab" aria-selected="${!it.isModal && state.currentScreen === it.id ? "true" : "false"}" onclick="${it.switchPortalTo !== undefined ? `GDXApp.switchPortal(${it.switchPortalTo}, '${it.id}')` : it.isModal ? `GDXApp.openModal('${it.id}')` : `GDXApp.go('${it.id}')`}">
+      <button type="button" class="portal-tab" ${!it.isModal && state.currentScreen === it.id ? 'aria-current="page"' : ""} onclick="${it.switchPortalTo !== undefined ? `GDXApp.switchPortal(${it.switchPortalTo}, '${it.id}')` : it.isModal ? `GDXApp.openModal('${it.id}')` : `GDXApp.go('${it.id}')`}">
         ${it.label}
       </button>`,
         )
@@ -300,7 +300,7 @@ export function renderUserTopbar() {
       userNav.innerHTML = items
         .map(
           (it) => `
-      <button type="button" class="portal-tab" aria-selected="${!it.isModal && state.currentScreen === it.id ? "true" : "false"}" onclick="${it.isModal ? `GDXApp.openModal('${it.id}')` : `GDXApp.go('${it.id}')`}">
+      <button type="button" class="portal-tab" ${!it.isModal && state.currentScreen === it.id ? 'aria-current="page"' : ""} onclick="${it.isModal ? `GDXApp.openModal('${it.id}')` : `GDXApp.go('${it.id}')`}">
         ${it.label}
       </button>`,
         )
@@ -318,7 +318,7 @@ export function renderUserTopbar() {
       userNav.innerHTML = items
         .map(
           (it) => `
-      <button type="button" class="portal-tab" aria-selected="${state.currentScreen === it.id ? "true" : "false"}" onclick="GDXApp.go('${it.id}')">
+      <button type="button" class="portal-tab" ${state.currentScreen === it.id ? 'aria-current="page"' : ""} onclick="GDXApp.go('${it.id}')">
         ${it.label}
       </button>`,
         )
@@ -339,7 +339,7 @@ export function renderUserTopbar() {
       userNav.innerHTML = items
         .map(
           (it) => `
-      <button type="button" class="portal-tab" aria-selected="${state.currentScreen === it.id ? "true" : "false"}" onclick="GDXApp.go('${it.id}')">
+      <button type="button" class="portal-tab" ${state.currentScreen === it.id ? 'aria-current="page"' : ""} onclick="GDXApp.go('${it.id}')">
         ${it.label}
       </button>`,
         )
@@ -364,7 +364,7 @@ export function renderUserTopbar() {
       userNav.innerHTML = items
         .map(
           (it) => `
-      <button type="button" class="portal-tab" aria-selected="${state.currentScreen === it.id ? "true" : "false"}" onclick="${it.switchPortalTo ? `GDXApp.switchPortal(1, '1.1')` : `GDXApp.go('${it.id}')`}">
+      <button type="button" class="portal-tab" ${state.currentScreen === it.id ? 'aria-current="page"' : ""} onclick="${it.switchPortalTo ? `GDXApp.switchPortal(1, '1.1')` : `GDXApp.go('${it.id}')`}">
         ${it.label}
       </button>`,
         )
@@ -444,7 +444,7 @@ export function switchPortal(
     .querySelectorAll("#devPortalSwitcher .portal-tab")
     .forEach((tab) => {
       tab.setAttribute(
-        "aria-selected",
+        "aria-pressed",
         tab.getAttribute("data-portal") === String(portalId),
       );
     });
@@ -544,6 +544,10 @@ export function switchPortal(
       refreshDemoToken("provider");
     }
     if (provWidget) provWidget.style.display = "flex";
+    const activeProvider = (db.provider_profiles || []).find((profile) =>
+      String(profile.provider_id) === String(state.activeProviderId),
+    );
+    updateProviderOnlineWidget(activeProvider?.is_available_online);
     const dest = targetScreenId || "2.1";
     renderSidebar(dest);
     go(dest, params, options);
@@ -668,4 +672,5 @@ export function go(screenId, params = {}, options = {}) {
   }
 
   applyUserModeCleanups(viewport, screenId);
+  applyPendingActions(viewport);
 }

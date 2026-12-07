@@ -1,21 +1,27 @@
 import { apiRequest } from "../core/api.js";
-import { formatDateTime, formatMoney, shortCode } from "../core/formatters.js";
+import { escapeHtml, formatDateTime, formatMoney, inlineIdentifier, shortCode } from "../core/formatters.js";
 import { go } from "../core/router.js";
 import { state } from "../core/state.js";
+import { favoriteAction } from "./customer.js";
 import { closeModal, openModal } from "../shared/modal.js";
-import { Icons, showToast } from "../shared/ui-utils.js";
+import { Icons, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
+
+const paymentAction = (bookingId) => `invoice-payment:${bookingId}`;
+const reviewAction = (bookingId) => `booking-review:${bookingId}`;
+const cancelAction = (bookingId) => `cancel-booking:${bookingId}`;
+const supportAction = () => `customer-ticket:${state.activeUserId}`;
 
 // 1.7: Hồ sơ công khai của Thợ & Lịch rảnh tuần (Drawer / Schedule Dialog)
 export function renderModal_1_7(el, params = {}) {
   const db = window.GDX_DB;
   const provId = params.providerId || 201;
   const p =
-    db.provider_public_profiles.find((x) => x.provider_id === provId) ||
+    db.provider_public_profiles.find((x) => String(x.provider_id) === String(provId)) ||
     db.provider_public_profiles[0];
   const isFavProv = (db.favorites || []).some(
     (f) =>
-      Number(f.customer_id) === state.activeCustomerId &&
-      Number(f.provider_id) === p.provider_id,
+      String(f.customer_id) === String(state.activeCustomerId) &&
+      String(f.provider_id) === String(p.provider_id),
   );
   const revs = db.reviews.filter(
     (r) => r.provider_id === p.provider_id && r.status !== "hidden",
@@ -81,10 +87,10 @@ export function renderModal_1_7(el, params = {}) {
         </div>
       </div>
       <div class="v3-prov-head-actions">
-        <button type="button" class="v3-prov-icon-btn ${isFavProv ? "is-active" : ""}" onclick="GDXApp.toggleProviderFavorite(${p.provider_id}); GDXApp.openModal('1.7', {providerId: ${p.provider_id}})" title="${isFavProv ? "Bỏ lưu thợ" : "Lưu thợ yêu thích"}" aria-label="Lưu thợ">
-          ${isFavProv ? "&#10084;" : "&#9825;"}
+        <button type="button" class="v3-prov-icon-btn ${isFavProv ? "is-active" : ""}" data-pending-action="${escapeHtml(favoriteAction("provider", p.provider_id))}" data-pending-label="…" onclick="GDXApp.toggleProviderFavorite(${inlineIdentifier(p.provider_id)})" title="${isFavProv ? "Bỏ lưu thợ" : "Lưu thợ yêu thích"}" aria-label="Yêu thích thợ ${escapeHtml(p.full_name)}" aria-pressed="${isFavProv}">
+          <span aria-hidden="true">${isFavProv ? "&#10084;" : "&#9825;"}</span>
         </button>
-        <button type="button" class="v3-prov-icon-btn" onclick="GDXApp.closeModal()" aria-label="Đóng">&times;</button>
+        <button type="button" class="v3-prov-icon-btn" onclick="GDXApp.closeModal()" aria-label="Đóng hồ sơ thợ">&times;</button>
       </div>
     </div>
 
@@ -103,7 +109,7 @@ export function renderModal_1_7(el, params = {}) {
         Đánh giá gần đây: &ldquo;${latestReviewText}&rdquo;
       </p>
 
-      <button type="button" class="v3-prov-expand-btn" onclick="document.getElementById('v3ProvExtraDetails').classList.toggle('is-open')">
+      <button type="button" class="v3-prov-expand-btn" aria-controls="v3ProvExtraDetails" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(document.getElementById('v3ProvExtraDetails').classList.toggle('is-open')))">
         Xem lịch làm việc &amp; nhận xét (${revs.length}) &darr;
       </button>
 
@@ -121,7 +127,7 @@ export function renderModal_1_7(el, params = {}) {
                 .map(
                   (sh, sIdx) => `
                 <tr>
-                  <td class="shift-name">${sh.name}<br><small>${sh.sub}</small></td>
+                  <th scope="row" class="shift-name">${sh.name}<br><small>${sh.sub}</small></th>
                   ${days
                     .map((d) => {
                       const hasSchedule =
@@ -136,7 +142,7 @@ export function renderModal_1_7(el, params = {}) {
                       <td>
                         ${
                           isAvail
-                            ? `<button type="button" class="slot-btn is-available" onclick="GDXApp.selectScheduleSlotInModal(this, '${d.label} - ${sh.name} (${sh.sub})', '${sh.iso}')">Trống</button>`
+                             ? `<button type="button" class="slot-btn is-available" aria-label="${d.label}, ${sh.name}, ${sh.sub}" aria-pressed="false" onclick="GDXApp.selectScheduleSlotInModal(this, '${d.label} - ${sh.name} (${sh.sub})', '${sh.iso}')">Trống</button>`
                             : `<span class="slot-btn is-busy">Nghỉ</span>`
                         }
                       </td>`;
@@ -155,7 +161,7 @@ export function renderModal_1_7(el, params = {}) {
         }
         <div class="selected-slot-box" id="modalSelectedSlotBox">
           <span style="font-size:0.875rem; font-weight:600; color:var(--color-primary);">Ca hẹn đã chọn:</span>
-          <strong id="modalSelectedSlotLabel" style="font-family:var(--font-heading); color:var(--color-primary);">Sáng mai (08h - 12h)</strong>
+            <strong id="modalSelectedSlotLabel" style="font-family:var(--font-heading); color:var(--color-primary);">Sáng mai (08h - 12h)</strong>
         </div>
         ${
           revs.length > 0
@@ -179,7 +185,7 @@ export function renderModal_1_7(el, params = {}) {
     </div>
 
     <div class="v3-prov-drawer-foot">
-      <button type="button" class="v3-prov-cta-btn" onclick="GDXApp.closeModal(); GDXApp.go('1.2', {serviceId: ${skills[0] ? skills[0].service_id : 101}, providerId: ${p.provider_id}})">
+      <button type="button" class="v3-prov-cta-btn" onclick="GDXApp.closeModal(); GDXApp.go('1.2', {serviceId: ${inlineIdentifier(skills[0]?.service_id ?? 101)}, providerId: ${inlineIdentifier(p.provider_id)}})">
         Chọn thợ này để đặt lịch &rarr;
       </button>
     </div>
@@ -193,11 +199,13 @@ export function selectScheduleSlotInModal(btn, label, isoTime) {
     dialog.querySelectorAll(".slot-btn.is-selected").forEach((b) => {
       b.classList.remove("is-selected");
       b.classList.add("is-available");
+      b.setAttribute("aria-pressed", "false");
       b.textContent = "Trống";
     });
   }
   btn.classList.remove("is-available");
   btn.classList.add("is-selected");
+  btn.setAttribute("aria-pressed", "true");
   btn.textContent = "✓ Chọn";
   const labelEl = document.getElementById("modalSelectedSlotLabel");
   if (labelEl) labelEl.textContent = label;
@@ -220,7 +228,7 @@ export function renderModal_1_8(el, params = {}) {
       <div class="modal-title">1.8. Xác nhận Thanh toán Hóa đơn #${shortCode(bk.booking_id)}</div>
       <div class="field-hint">Kiểm tra chi phí dịch vụ và chọn phương thức thanh toán</div>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng thanh toán hóa đơn">✕</button>
   </div>
   <div class="modal-body form-stack">
     <div class="panel-subtle form-stack" style="gap:8px;">
@@ -245,11 +253,11 @@ export function renderModal_1_8(el, params = {}) {
       </div>
     </div>
 
-    <div class="field-group">
-      <label class="field-label">Chọn phương thức thanh toán</label>
+    <fieldset class="field-group choice-fieldset">
+      <legend class="field-label">Chọn phương thức thanh toán</legend>
       <div class="choice-grid-2">
-        <label class="choice-card is-selected" id="payMethodBankCard" style="cursor:pointer;" onclick="GDXApp.setCheckoutPayMethod('bank')">
-          <input type="radio" name="payMethod" value="bank" checked>
+        <label class="choice-card is-selected" id="payMethodBankCard" style="cursor:pointer;">
+          <input type="radio" name="payMethod" value="bank" onchange="GDXApp.setCheckoutPayMethod(this.value)" checked>
           <div>
             <div style="font-weight:600; display:flex; align-items:center; gap:6px;">
               <span>Chuyển khoản VietQR</span>
@@ -258,19 +266,20 @@ export function renderModal_1_8(el, params = {}) {
             <div class="field-hint">Quét mã QR chuyển khoản tự động qua ngân hàng</div>
           </div>
         </label>
-        <label class="choice-card" id="payMethodCashCard" style="cursor:pointer;" onclick="GDXApp.setCheckoutPayMethod('cash')">
-          <input type="radio" name="payMethod" value="cash">
+        <label class="choice-card" id="payMethodCashCard" style="cursor:pointer;">
+          <input type="radio" name="payMethod" value="cash" onchange="GDXApp.setCheckoutPayMethod(this.value)">
           <div>
             <div style="font-weight:600;">Tiền mặt khi nghiệm thu</div>
             <div class="field-hint">Thanh toán trực tiếp sau khi kiểm tra kết quả</div>
           </div>
         </label>
       </div>
-    </div>
+    </fieldset>
+    <p id="checkoutPaymentError" class="accessible-error" role="alert"></p>
   </div>
   <div class="modal-footer">
     <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Để sau</button>
-    <button type="button" class="btn btn-primary" onclick="GDXApp.submitInvoicePayment('${bk.booking_id}')">
+    <button type="button" id="checkoutPayButton" class="btn btn-primary" data-pending-action="${escapeHtml(paymentAction(bk.booking_id))}" ${bk.payment_status === "paid" ? "disabled" : ""} onclick="GDXApp.submitInvoicePayment(${inlineIdentifier(String(bk.booking_id))})">
       Xác nhận thanh toán (${formatMoney(total)}) &rarr;
     </button>
   </div>
@@ -297,46 +306,81 @@ export function setCheckoutPayMethod(method) {
 }
 
 export function submitInvoicePayment(bookingId) {
+  if (isActionPending(paymentAction(bookingId))) return;
+  const booking = window.GDX_DB.bookings.find((entry) => String(entry.booking_id) === String(bookingId));
+  if (booking?.payment_status === "paid") return;
   const method = state.checkoutSelectedPayMethod || "bank";
-  closeModal();
   if (method === "bank") {
+    closeModal();
+    if (state.currentScreen === "1.8" && getQrPaymentView(bookingId)) return;
     go("1.8", { bookingId, payMethod: "bank" });
-  } else {
-    confirmBookingPayment(bookingId, "CASH");
+    return;
   }
+  return confirmBookingPayment(bookingId, "CASH");
+}
+
+function getCustomerActorId() {
+  return typeof state.activeUserId === "string" &&
+    /^[0-9a-f-]{36}$/i.test(state.activeUserId)
+    ? state.activeUserId
+    : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
+}
+
+function paymentConfirmed(result, bookingId) {
+  return result?.ok === true &&
+    (result.payment_status ?? result.booking?.payment_status) === "paid" &&
+    (result.booking?.booking_id == null || String(result.booking.booking_id) === String(bookingId));
 }
 
 export function confirmBookingPayment(bookingId, method = "CASH") {
   const bk = window.GDX_DB.bookings.find(
     (b) => String(b.booking_id) === String(bookingId),
   );
-  if (bk) bk.payment_status = "paid";
-  const actorId =
-    typeof state.activeUserId === "string" &&
-    /^[0-9a-f-]{36}$/i.test(state.activeUserId)
-      ? state.activeUserId
-      : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
-  apiRequest(`/api/bookings/${bookingId}/pay`, {
-    method: "POST",
-    body: JSON.stringify({
-      booking_id: bookingId,
-      method,
-      changed_by: actorId,
-    }),
+  if (bk?.payment_status === "paid") return;
+  const key = paymentAction(bookingId);
+  const checkout = document.getElementById("checkoutPayButton");
+  const screen = state.currentScreen;
+  return withPendingAction(key, "Đang xác nhận thanh toán…", async () => {
+    const feedback = checkout?.dataset.pendingAction === key ? document.getElementById("checkoutPaymentError") : null;
+    setAccessibleError(feedback, "");
+    const res = await apiRequest(`/api/bookings/${bookingId}/pay`, {
+      method: "POST",
+      body: JSON.stringify({
+        booking_id: bookingId,
+        method,
+        changed_by: getCustomerActorId(),
+      }),
+    });
+    if (!paymentConfirmed(res, bookingId)) {
+      showRequestError(feedback, res?.error || "Máy chủ chưa xác nhận thanh toán. Vui lòng thử lại.");
+      return;
+    }
+    if (bk) bk.payment_status = "paid";
+    const sameCheckout = feedback?.isConnected && document.getElementById("appModal")?.open;
+    if (sameCheckout) closeModal();
+    showToast(`Đã ghi nhận thanh toán hóa đơn #${bookingId} thành công!`);
+    if (screen === state.currentScreen && (sameCheckout || (!checkout && !state.activeModal))) {
+      go(screen, { bookingId });
+    }
   });
-  closeModal();
-  showToast(`Đã ghi nhận thanh toán hóa đơn #${bookingId} thành công!`);
-  go(state.currentScreen, { bookingId });
 }
 
 let qrTimerInterval = null;
 
+function stopQrPaymentTimer() {
+  if (qrTimerInterval === null) return;
+  clearInterval(qrTimerInterval);
+  qrTimerInterval = null;
+}
+
+function getQrPaymentView(bookingId) {
+  const grid = document.getElementById("vietqrMainGrid");
+  return state.currentScreen === "1.8" && grid?.dataset.bookingId === String(bookingId) ? grid : null;
+}
+
 // 1.8: Trang quét QR Chuyển khoản giả định (VietQR Payment Gateway)
 export function renderScreen_1_8(container, params = {}) {
-  if (qrTimerInterval) {
-    clearInterval(qrTimerInterval);
-    qrTimerInterval = null;
-  }
+  stopQrPaymentTimer();
 
   const db = window.GDX_DB;
   const bookingId =
@@ -363,7 +407,7 @@ export function renderScreen_1_8(container, params = {}) {
         </div>
       </div>
 
-      <div class="v3-vietqr-body" id="vietqrMainGrid">
+      <div class="v3-vietqr-body" id="vietqrMainGrid" data-booking-id="${escapeHtml(String(bk.booking_id))}">
         <!-- Left: QR Code Box -->
         <div class="v3-vietqr-qr-box">
           <img src="/assets/rickroll-vietqr.svg" alt="Mã VietQR Chuyển khoản" class="v3-vietqr-qr-img">
@@ -374,17 +418,19 @@ export function renderScreen_1_8(container, params = {}) {
           <div class="v3-vietqr-amount num">${formatMoney(total)}</div>
 
           <div class="v3-vietqr-meta-group">
-            <div class="v3-vietqr-memo" onclick="GDXApp.copyText('${transferMemo}', this)" title="Bấm để sao chép nội dung">
+            <button type="button" class="v3-vietqr-memo" onclick="GDXApp.copyText('${transferMemo}', this)" aria-label="Sao chép nội dung chuyển khoản ${escapeHtml(transferMemo)}">
               Nội dung: <span class="num">${transferMemo}</span>
-            </div>
-            <div class="v3-vietqr-bank" onclick="GDXApp.copyText('0888668999', this)" title="Bấm để sao chép số tài khoản">
+            </button>
+            <button type="button" class="v3-vietqr-bank" onclick="GDXApp.copyText('0888668999', this)" aria-label="Sao chép số tài khoản Vietcombank 0888 668 999">
               Vietcombank &middot; <span class="num">0888 668 999</span>
-            </div>
+            </button>
+            <span id="vietqrCopyStatus" class="sr-only" role="status"></span>
           </div>
 
-          <button type="button" class="v3-vietqr-confirm-btn" onclick="GDXApp.executeQrPaymentSuccess('${bk.booking_id}')">
-            Tôi đã chuyển khoản &rarr;
+          <button type="button" class="v3-vietqr-confirm-btn" data-pending-action="${escapeHtml(paymentAction(bk.booking_id))}" ${bk.payment_status === "paid" ? "disabled" : ""} onclick="GDXApp.executeQrPaymentSuccess(${inlineIdentifier(bk.booking_id)})">
+            ${bk.payment_status === "paid" ? "Đã thanh toán" : "Tôi đã chuyển khoản &rarr;"}
           </button>
+          <p id="vietqrPaymentError" class="accessible-error" role="alert"></p>
 
           <button type="button" class="v3-vietqr-back-link" onclick="GDXApp.cancelQrPayment('${bk.booking_id}')">
             &larr; Quay lại đơn hàng #${shortCode(bk.booking_id)}
@@ -427,11 +473,20 @@ export function renderScreen_1_8(container, params = {}) {
 `;
 
   // Start 10-second countdown
+  const grid = container.querySelector("#vietqrMainGrid");
+  if (isActionPending(paymentAction(bk.booking_id)) || bk.payment_status === "paid") {
+    container.querySelector("#qrCountdownContainer").hidden = true;
+    return;
+  }
   let remaining = 10;
   const progressEl = document.getElementById("qrProgressBar");
   const secEl = document.getElementById("qrCountdownSec");
 
   qrTimerInterval = setInterval(() => {
+    if (getQrPaymentView(bk.booking_id) !== grid) {
+      stopQrPaymentTimer();
+      return;
+    }
     remaining--;
     if (secEl) secEl.textContent = `${remaining}s`;
     if (progressEl) {
@@ -440,64 +495,29 @@ export function renderScreen_1_8(container, params = {}) {
     }
 
     if (remaining <= 0) {
-      clearInterval(qrTimerInterval);
-      qrTimerInterval = null;
+      stopQrPaymentTimer();
       executeQrPaymentSuccess(bk.booking_id);
     }
   }, 1000);
 }
 
-export async function executeQrPaymentSuccess(bookingId) {
-  if (qrTimerInterval) {
-    clearInterval(qrTimerInterval);
-    qrTimerInterval = null;
-  }
-
+export function executeQrPaymentSuccess(bookingId) {
   const db = window.GDX_DB;
-  const bk =
-    (bookingId != null
-      ? db.bookings.find((b) => String(b.booking_id) === String(bookingId))
-      : null) || db.bookings[0];
-  if (!bk) return;
+  const bk = bookingId == null ? db.bookings[0] : db.bookings.find((b) => String(b.booking_id) === String(bookingId));
+  if (!bk || bk.payment_status === "paid") return;
 
   const actualId = bk.booking_id;
-  const total = (bk.total_amount || 0) + (bk.total_incidental || 0);
-  const txId = "VCB-QR" + Date.now().toString().slice(-7);
-  const nowIso = new Date().toISOString();
-
-  const mainGrid = document.getElementById("vietqrMainGrid");
-  const successCard = document.getElementById("vietqrSuccessState");
-  const txDisplay = document.getElementById("txIdDisplay");
-  if (mainGrid) mainGrid.style.display = "none";
-  if (successCard) {
-    successCard.style.display = "block";
-    if (txDisplay) txDisplay.textContent = txId;
-  }
-
-  bk.payment_status = "paid";
-  bk.paid_at = nowIso;
-  bk.updated_at = nowIso;
-
-  const actorUuid =
-    typeof state.activeUserId === "string" &&
-    /^[0-9a-f-]{36}$/i.test(state.activeUserId)
-      ? state.activeUserId
-      : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
-
-  if (!Array.isArray(db.booking_status_history))
-    db.booking_status_history = [];
-  db.booking_status_history.unshift({
-    history_id: Date.now(),
-    booking_id: actualId,
-    previous_status: bk.status,
-    new_status: bk.status,
-    changed_by: actorUuid,
-    reason: `[VIETQR AUTO-CONFIRM] Khách hàng quét mã QR chuyển khoản thành công ${formatMoney(total)} (Mã GD: ${txId})`,
-    created_at: nowIso,
-  });
-
-  try {
-    await apiRequest(`/api/bookings/${actualId}/pay`, {
+  return withPendingAction(paymentAction(actualId), "Đang xác nhận chuyển khoản…", async () => {
+    const view = getQrPaymentView(actualId);
+    if (view) {
+      stopQrPaymentTimer();
+      document.getElementById("qrCountdownContainer").hidden = true;
+      setAccessibleError(view.querySelector("#vietqrPaymentError"), "");
+    }
+    const total = (bk.total_amount || 0) + (bk.total_incidental || 0);
+    const txId = "VCB-QR" + Date.now().toString().slice(-7);
+    const actorUuid = getCustomerActorId();
+    const result = await apiRequest(`/api/bookings/${actualId}/pay`, {
       method: "POST",
       body: JSON.stringify({
         booking_id: actualId,
@@ -507,24 +527,42 @@ export async function executeQrPaymentSuccess(bookingId) {
         changed_by: actorUuid,
       }),
     });
-  } catch (err) {
-    console.warn("Payment API record warning:", err);
-  }
+    const currentView = getQrPaymentView(actualId);
+    if (!paymentConfirmed(result, actualId)) {
+      showRequestError(currentView?.querySelector("#vietqrPaymentError"),
+        result?.error || "Máy chủ chưa xác nhận chuyển khoản. Vui lòng thử lại.");
+      return;
+    }
 
-  showToast(
-    `🎉 Đã xác nhận thanh toán hóa đơn #${actualId} thành công qua VietQR!`,
-  );
+    const paidAt = result.paid_at || new Date().toISOString();
+    const confirmedTxId = result.transaction_id || txId;
+    bk.payment_status = "paid";
+    bk.paid_at = paidAt;
+    bk.updated_at = result.booking?.updated_at || paidAt;
+    (db.booking_status_history ??= []).unshift({
+      history_id: Date.now(),
+      booking_id: actualId,
+      previous_status: bk.status,
+      new_status: bk.status,
+      changed_by: actorUuid,
+      reason: `[VIETQR AUTO-CONFIRM] Khách hàng quét mã QR chuyển khoản thành công ${formatMoney(total)} (Mã GD: ${confirmedTxId})`,
+      created_at: paidAt,
+    });
 
-  setTimeout(() => {
-    go("1.3", { bookingId: actualId });
-  }, 1800);
+    showToast(`🎉 Đã xác nhận thanh toán hóa đơn #${actualId} thành công qua VietQR!`);
+    if (currentView) {
+      currentView.style.display = "none";
+      document.getElementById("txIdDisplay").textContent = confirmedTxId;
+      document.getElementById("vietqrSuccessState").style.display = "block";
+      setTimeout(() => {
+        if (getQrPaymentView(actualId) === currentView) go("1.3", { bookingId: actualId });
+      }, 1800);
+    }
+  });
 }
 
 export function cancelQrPayment(bookingId) {
-  if (qrTimerInterval) {
-    clearInterval(qrTimerInterval);
-    qrTimerInterval = null;
-  }
+  stopQrPaymentTimer();
   go("1.3", { bookingId });
 }
 
@@ -553,7 +591,7 @@ export function renderModal_1_9(el, params = {}) {
     <div>
       <div class="modal-title">Đánh giá chất lượng ca làm việc · #${shortCode(bk.booking_id)}</div>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng đánh giá">✕</button>
   </div>
   <form onsubmit="event.preventDefault(); GDXApp.submitBookingReview('${bk.booking_id}', this);">
     <div class="modal-body form-stack">
@@ -567,17 +605,18 @@ export function renderModal_1_9(el, params = {}) {
 
       <div class="field-group">
         <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-          <div class="star-picker" id="reviewStarPicker">
+          <div class="star-picker" id="reviewStarPicker" role="group" aria-label="Điểm đánh giá">
             ${[1, 2, 3, 4, 5]
               .map(
                 (n) => `
-              <button type="button" class="star-btn ${n <= state.reviewRating ? "is-selected" : ""}" style="color:${n <= state.reviewRating ? "#E07A5F" : "#CBD5E1"};" onclick="GDXApp.setReviewStars(${n}, '${bk.booking_id}')">
+              <label class="star-btn ${n <= state.reviewRating ? "is-selected" : ""}" style="color:${n <= state.reviewRating ? "#E07A5F" : "#CBD5E1"};">
+                <input type="radio" class="sr-only" name="rating" value="${n}" aria-label="${n} sao" ${n === state.reviewRating ? "checked" : ""} onchange="GDXApp.setReviewStars(${n}, ${inlineIdentifier(bk.booking_id)})">
                 ${Icons.star(n <= state.reviewRating)}
-              </button>`,
+              </label>`,
               )
               .join("")}
           </div>
-          <strong style="font-size:20px; color:#E07A5F;" class="num">${state.reviewRating}.0 / 5</strong>
+          <strong id="reviewRatingValue" style="font-size:20px; color:#E07A5F;" class="num">${state.reviewRating}.0 / 5</strong>
         </div>
       </div>
 
@@ -593,11 +632,12 @@ export function renderModal_1_9(el, params = {}) {
       <div class="field-group">
         <label class="field-label" for="revComment">Góp ý thêm</label>
         <textarea id="revComment" name="comment" class="textarea" rows="3" required placeholder="Cô Lan dọn dẹp rất kỹ, gia đình rất hài lòng...">Thợ đến đúng giờ, thao tác cẩn thận, dọn dẹp sạch sẽ khu vực làm việc trước khi ra về.</textarea>
+        <p id="reviewError" class="accessible-error" role="alert" data-validation-error></p>
       </div>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Quay lại</button>
-      <button type="submit" class="btn btn-primary" style="flex:1;">Gửi đánh giá (${state.reviewRating} sao) &rarr;</button>
+      <button type="submit" class="btn btn-primary" data-pending-action="${escapeHtml(reviewAction(bk.booking_id))}" style="flex:1;"><span>Gửi đánh giá (<span id="reviewSubmitRating">${state.reviewRating}</span> sao) &rarr;</span></button>
     </div>
   </form>
 `;
@@ -605,42 +645,54 @@ export function renderModal_1_9(el, params = {}) {
 
 export function setReviewStars(n, bookingId) {
   state.reviewRating = n;
-  openModal("1.9", { bookingId });
+  const picker = document.getElementById("reviewStarPicker");
+  if (!document.getElementById("appModal")?.open || !picker) {
+    openModal("1.9", { bookingId });
+    return;
+  }
+  picker.querySelectorAll('input[name="rating"]').forEach((input) => {
+    const value = Number(input.value);
+    const selected = value <= n;
+    input.checked = value === n;
+    input.parentElement.classList.toggle("is-selected", selected);
+    input.parentElement.style.color = selected ? "#E07A5F" : "#CBD5E1";
+    input.parentElement.querySelector("svg").setAttribute("fill", selected ? "currentColor" : "none");
+  });
+  document.getElementById("reviewRatingValue").textContent = `${n}.0 / 5`;
+  document.getElementById("reviewSubmitRating").textContent = n;
 }
 
 export function submitBookingReview(bookingId, form) {
+  if (!isCurrentForm(form)) return;
   const db = window.GDX_DB;
   const bk = db.bookings.find(
     (b) => String(b.booking_id) === String(bookingId),
   );
   if (!bk) return;
 
-  db.reviews.unshift({
-    review_id: Date.now(),
-    booking_id: bookingId,
-    customer_id: bk.customer_id,
-    provider_id: bk.provider_id,
-    rating: state.reviewRating,
-    comment: form.comment.value,
-    created_at: new Date().toISOString(),
+  return withPendingAction(reviewAction(bookingId), "Đang gửi đánh giá…", async () => {
+    const feedback = form.querySelector("[data-validation-error]");
+    setAccessibleError(feedback, "");
+    const result = await apiRequest("/api/reviews", {
+      method: "POST",
+      body: JSON.stringify({
+        booking_id: bookingId,
+        customer_id: bk.customer_id,
+        provider_id: bk.provider_id,
+        rating: state.reviewRating,
+        comment: form.comment.value,
+      }),
+    });
+    if (!result?.ok || !result.review) {
+      showRequestError(feedback, result?.error || "Không thể gửi đánh giá. Vui lòng thử lại.");
+      return;
+    }
+    (db.reviews ??= []).unshift(result.review);
+    const showingForm = form.isConnected && form.closest("dialog")?.open;
+    if (showingForm) closeModal();
+    showToast("Cảm ơn bạn! Đánh giá đã được ghi nhận và cập nhật điểm uy tín của thợ.");
+    if (showingForm) go(state.currentScreen);
   });
-
-  apiRequest("/api/reviews", {
-    method: "POST",
-    body: JSON.stringify({
-      booking_id: bookingId,
-      customer_id: bk.customer_id,
-      provider_id: bk.provider_id,
-      rating: state.reviewRating,
-      comment: form.comment.value,
-    }),
-  });
-
-  closeModal();
-  showToast(
-    "Cảm ơn bạn! Đánh giá đã được ghi nhận và cập nhật điểm uy tín của thợ.",
-  );
-  go(state.currentScreen);
 }
 
 // 1.10: Xác nhận Hủy lịch hẹn
@@ -651,54 +703,63 @@ export function renderModal_1_10(el, params = {}) {
     <div>
       <div class="modal-title" style="color:#991B1B;">Xác nhận hủy lịch #${shortCode(bookingId)}</div>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng xác nhận hủy lịch">✕</button>
   </div>
   <form onsubmit="event.preventDefault(); GDXApp.confirmCancelBooking('${bookingId}', this);">
     <div class="modal-body form-stack">
       <div class="field-group">
         <label class="field-label" for="cancelReason">Lý do hủy lịch</label>
         <textarea id="cancelReason" name="reason" class="textarea" rows="3" required>Gia đình có việc đột xuất, xin hẹn lại vào cuối tuần sau.</textarea>
+        <p id="cancelReasonError" class="accessible-error" role="alert" data-validation-error></p>
       </div>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Quay lại</button>
-      <button type="submit" class="btn btn-danger">Xác nhận hủy</button>
+      <button type="submit" class="btn btn-danger" data-pending-action="${escapeHtml(cancelAction(bookingId))}">Xác nhận hủy</button>
     </div>
   </form>
 `;
 }
 
 export function confirmCancelBooking(bookingId, form) {
-  const db = window.GDX_DB;
-  const bk = db.bookings.find((b) => b.booking_id === bookingId);
-  const nowIso = new Date().toISOString();
-  const actorUuid =
-    typeof state.activeUserId === "string" &&
-    /^[0-9a-f-]{36}$/i.test(state.activeUserId)
-      ? state.activeUserId
-      : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
-  if (bk) {
-    const oldStatus = bk.status;
-    bk.status = "cancelled";
-    db.booking_status_history.unshift({
-      history_id: Date.now(),
-      booking_id: bookingId,
-      previous_status: oldStatus,
-      old_status: oldStatus,
-      new_status: "cancelled",
-      changed_by: actorUuid,
-      reason: form.reason.value,
-      created_at: nowIso,
-      changed_at: nowIso,
+  if (!isCurrentForm(form)) return;
+  return withPendingAction(cancelAction(bookingId), "Đang gửi yêu cầu hủy…", async () => {
+    const feedback = form.querySelector("[data-validation-error]");
+    setAccessibleError(feedback, "");
+    const actorUuid = getCustomerActorId();
+    const reason = form.reason.value;
+    const res = await apiRequest(`/api/bookings/${bookingId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ user_id: actorUuid, reason }),
     });
-  }
-  apiRequest(`/api/bookings/${bookingId}/cancel`, {
-    method: "POST",
-    body: JSON.stringify({ user_id: actorUuid, reason: form.reason.value }),
+    if (!res?.ok || res.booking?.status !== "cancelled" || String(res.booking.booking_id) !== String(bookingId)) {
+      showRequestError(feedback, res?.error || "Máy chủ chưa xác nhận hủy lịch. Vui lòng thử lại.");
+      return;
+    }
+
+    const db = window.GDX_DB;
+    const bk = db.bookings.find((b) => String(b.booking_id) === String(bookingId));
+    if (bk && bk.status !== "cancelled") {
+      const oldStatus = bk.status;
+      bk.status = "cancelled";
+      const nowIso = res.booking.updated_at || new Date().toISOString();
+      (db.booking_status_history ??= []).unshift({
+        history_id: Date.now(),
+        booking_id: bk.booking_id,
+        previous_status: oldStatus,
+        old_status: oldStatus,
+        new_status: "cancelled",
+        changed_by: actorUuid,
+        reason,
+        created_at: nowIso,
+        changed_at: nowIso,
+      });
+    }
+    const showingForm = form.isConnected && form.closest("dialog")?.open;
+    if (showingForm) closeModal();
+    showToast(`Đã hủy lịch hẹn #${bookingId}`);
+    if (showingForm) go(state.currentScreen);
   });
-  closeModal();
-  showToast(`Đã hủy lịch hẹn #${bookingId}`);
-  go(state.currentScreen);
 }
 
 // 1.11: Trung tâm Hỗ trợ & Gửi khiếu nại
@@ -730,7 +791,7 @@ export function renderModal_1_11(el, params = {}) {
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.openModal('1.11')">&larr; Tất cả phiếu</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng chi tiết phiếu hỗ trợ">✕</button>
       </div>
     </div>
     <div class="modal-body form-stack">
@@ -776,13 +837,14 @@ export function renderModal_1_11(el, params = {}) {
       </div>
 
       <div style="margin-top:12px; padding:12px; border-radius:10px; background:var(--color-bg-subtle, #f8fafc); border:1px solid var(--color-border);">
-        <strong style="font-size:13px; margin-bottom:6px; display:block;">Gửi thêm thông tin trao đổi:</strong>
+        <label for="ticketReplyContent" style="font-size:13px; margin-bottom:6px; display:block; font-weight:700;">Gửi thêm thông tin trao đổi:</label>
         <form onsubmit="event.preventDefault(); GDXApp.sendTicketReply(${t.ticket_id}, this);">
           <div class="field-group">
-            <textarea name="reply_content" class="textarea" rows="2" placeholder="Nhập nội dung cần hỗ trợ thêm hoặc câu hỏi phản hồi..." required></textarea>
+            <textarea id="ticketReplyContent" name="reply_content" class="textarea" rows="2" placeholder="Nhập nội dung cần hỗ trợ thêm hoặc câu hỏi phản hồi..." required></textarea>
+            <p id="ticketReplyError" class="accessible-error" role="alert" data-validation-error></p>
           </div>
           <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-            <button type="submit" class="btn btn-primary btn-sm">Gửi phản hồi &rarr;</button>
+            <button type="submit" class="btn btn-primary btn-sm" data-pending-action="${escapeHtml(`ticket-reply:${state.activeUserId}:${t.ticket_id}`)}">Gửi phản hồi &rarr;</button>
           </div>
         </form>
       </div>
@@ -805,10 +867,6 @@ export function renderModal_1_11(el, params = {}) {
       !t.user_id ||
       state.userRole === "customer",
   );
-  const shortCode = (rawId) => {
-    const s = String(rawId || "");
-    return s.length > 8 ? `GDX-${s.slice(-4).toUpperCase()}` : s;
-  };
   const statusLabelVi = (st) =>
     ({
       open: "Đang mở",
@@ -829,11 +887,11 @@ export function renderModal_1_11(el, params = {}) {
     </div>
     <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">Đóng ✕</button>
   </div>
-  <div class="v3-seg-tabs" role="tablist">
-    <button type="button" class="v3-seg-tab is-active" onclick="this.parentElement.querySelectorAll('.v3-seg-tab').forEach(b=>b.classList.remove('is-active')); this.classList.add('is-active'); document.getElementById('tkTabNew').style.display='block'; document.getElementById('tkTabList').style.display='none';">
+  <div class="v3-seg-tabs" role="group" aria-label="Chế độ hỗ trợ">
+    <button type="button" class="v3-seg-tab is-active" aria-controls="tkTabNew" aria-pressed="true" data-ticket-panel="tkTabNew">
       Gửi yêu cầu mới
     </button>
-    <button type="button" class="v3-seg-tab" onclick="this.parentElement.querySelectorAll('.v3-seg-tab').forEach(b=>b.classList.remove('is-active')); this.classList.add('is-active'); document.getElementById('tkTabNew').style.display='none'; document.getElementById('tkTabList').style.display='block';">
+    <button type="button" class="v3-seg-tab" aria-controls="tkTabList" aria-pressed="false" data-ticket-panel="tkTabList">
       Phiếu của tôi (${myTickets.length})
     </button>
   </div>
@@ -875,9 +933,11 @@ export function renderModal_1_11(el, params = {}) {
 
         <div class="form-row-2">
           <div class="field-group">
-            <label class="field-label" for="tkImageFile">Ảnh minh chứng (tùy chọn)</label>
-            <label for="tkImageFile" class="v3-upload-btn">📎 Chọn ảnh từ thiết bị</label>
-            <input type="file" id="tkImageFile" accept="image/*" style="display:none;" onchange="GDXApp.handleSupportImageSelect(this)">
+            <span class="field-label" id="tkImageHint">Ảnh minh chứng (tùy chọn)</span>
+            <label for="tkImageFile" class="v3-upload-btn">
+              <input type="file" id="tkImageFile" class="sr-only" aria-describedby="tkImageHint" accept="image/*" onchange="GDXApp.handleSupportImageSelect(this)">
+              <span aria-hidden="true">📎</span> Chọn ảnh từ thiết bị
+            </label>
           </div>
           <div class="field-group">
             <label class="field-label" for="tkImageUrl">Hoặc dán link ảnh</label>
@@ -887,10 +947,11 @@ export function renderModal_1_11(el, params = {}) {
         <div id="tkImagePreview" style="display:${state.supportTicketImageDraft ? "block" : "none"};">
           ${state.supportTicketImageDraft ? `<img src="${state.supportTicketImageDraft}" alt="Xem trước ảnh đính kèm" style="max-height:140px; border-radius:12px; border:1px solid var(--color-border);">` : ""}
         </div>
+        <p id="supportTicketError" class="accessible-error" role="alert" data-validation-error></p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Đóng</button>
-        <button type="submit" class="btn btn-primary">Gửi phiếu hỗ trợ &rarr;</button>
+        <button type="submit" class="btn btn-primary" data-pending-action="${escapeHtml(supportAction())}">Gửi phiếu hỗ trợ &rarr;</button>
       </div>
     </form>
   </div>
@@ -919,6 +980,15 @@ export function renderModal_1_11(el, params = {}) {
     ${myTickets.length === 0 ? '<div class="field-hint" style="text-align:center; padding:24px 0;">Bạn chưa gửi phiếu hỗ trợ nào.</div>' : ""}
   </div>
 `;
+  const switches = el.querySelectorAll("[data-ticket-panel]");
+  switches.forEach((button) => button.addEventListener("click", () => {
+    switches.forEach((control) => {
+      const active = control === button;
+      control.classList.toggle("is-active", active);
+      control.setAttribute("aria-pressed", String(active));
+      el.querySelector(`#${control.dataset.ticketPanel}`).style.display = active ? "block" : "none";
+    });
+  }));
 }
 
 export function handleSupportImageSelect(input) {
@@ -928,6 +998,10 @@ export function handleSupportImageSelect(input) {
     return;
   }
   const reader = new FileReader();
+  reader.onerror = () => {
+    const feedback = input.form?.querySelector("[data-validation-error]");
+    setAccessibleError(feedback, "Không thể đọc ảnh đã chọn. Vui lòng thử ảnh khác.", input);
+  };
   reader.onload = (e) => {
     state.supportTicketImageDraft =
       e.target && e.target.result ? String(e.target.result) : null;
@@ -941,30 +1015,34 @@ export function handleSupportImageSelect(input) {
 }
 
 export function submitSupportTicket(form) {
-  const db = window.GDX_DB;
-  const urlInput =
-    form.image_url && form.image_url.value
-      ? form.image_url.value.trim()
-      : "";
-  const imageUrl = state.supportTicketImageDraft || urlInput || null;
-  const newTicket = {
-    ticket_id: Date.now(),
-    user_id: state.activeUserId,
-    booking_id: Number(form.booking_id.value),
-    subject: form.subject.value,
-    description: form.description.value,
-    image_url: imageUrl,
-    priority: form.priority.value,
-    status: "open",
-    created_at: new Date().toISOString(),
-  };
-  state.supportTicketImageDraft = null;
-  db.support_tickets.unshift(newTicket);
-  apiRequest("/api/support-tickets", {
-    method: "POST",
-    body: JSON.stringify(newTicket),
+  if (!isCurrentForm(form)) return;
+  return withPendingAction(supportAction(), "Đang gửi phiếu hỗ trợ…", async () => {
+    const feedback = form.querySelector("[data-validation-error]");
+    setAccessibleError(feedback, "");
+    const imageDraft = state.supportTicketImageDraft;
+    const newTicket = {
+      ticket_id: Date.now(),
+      user_id: state.activeUserId,
+      booking_id: Number(form.booking_id.value),
+      subject: form.subject.value,
+      description: form.description.value,
+      image_url: imageDraft || form.image_url?.value.trim() || null,
+      priority: form.priority.value,
+      status: "open",
+      created_at: new Date().toISOString(),
+    };
+    const res = await apiRequest("/api/support-tickets", {
+      method: "POST",
+      body: JSON.stringify(newTicket),
+    });
+    if (!res?.ok || !res.ticket) {
+      showRequestError(feedback, res?.error || "Không thể gửi phiếu hỗ trợ. Vui lòng thử lại.");
+      return;
+    }
+    (window.GDX_DB.support_tickets ??= []).unshift({ ...newTicket, ...res.ticket });
+    if (state.supportTicketImageDraft === imageDraft) state.supportTicketImageDraft = null;
+    if (form.isConnected && form.closest("dialog")?.open) closeModal();
+    showToast("Đã gửi phiếu hỗ trợ tới bộ phận Quản trị!");
   });
-  closeModal();
-  showToast("Đã gửi phiếu hỗ trợ tới bộ phận Quản trị!");
 }
 
