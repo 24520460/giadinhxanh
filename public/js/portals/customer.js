@@ -1,8 +1,28 @@
 import { apiRequest } from "../core/api.js";
-import { calcDistanceKm, escapeHtml, escapeQuotes, formatDateTime, formatMoney, formatTimer, getDefaultUpcomingTimeLocal, getLocalDateTimeOffset, getMinDateTimeLocal, getServiceImage, inlineIdentifier, isCookingService, shortCode } from "../core/formatters.js";
+import {
+  calcDistanceKm,
+  escapeHtml,
+  escapeQuotes,
+  formatDateTime,
+  formatMoney,
+  formatTimer,
+  getDefaultUpcomingTimeLocal,
+  getLocalDateTimeOffset,
+  getMinDateTimeLocal,
+  getServiceImage,
+  inlineIdentifier,
+  isCookingService,
+  shortCode,
+} from "../core/formatters.js";
 import { go, switchPortal } from "../core/router.js";
 import { state } from "../core/state.js";
-import { Icons, applyUserModeCleanups, handleProvinceChange, initCustomerLocationPicker, showToast } from "../shared/ui-utils.js";
+import {
+  Icons,
+  applyUserModeCleanups,
+  handleProvinceChange,
+  initCustomerLocationPicker,
+  showToast,
+} from "../shared/ui-utils.js";
 
 let trackingPollTimer = null;
 let trackingPollInFlight = false;
@@ -20,9 +40,7 @@ export function pickSavedAddress(street, wardId, lat, lng) {
   if (addrInput) addrInput.value = street;
   const db = window.GDX_DB || {};
   const wards = db.ward || db.wards || [];
-  const ward = wards.find(
-    (item) => String(item.ward_id) === String(wardId),
-  );
+  const ward = wards.find((item) => String(item.ward_id) === String(wardId));
   if (
     ward &&
     provinceSelect &&
@@ -199,7 +217,6 @@ export async function toggleProviderFavorite(providerId) {
   if (state.currentScreen === "1.6") go("1.6");
 }
 
-
 // =====================================================================
 // SCREEN RENDERERS: PHÂN HỆ 1 (CUSTOMER PORTAL: 1.1 – 1.6)
 // =====================================================================
@@ -209,7 +226,7 @@ export function renderScreen_1_1(container) {
   const db = window.GDX_DB;
   const activeServices =
     state.customerServiceLoadStatus === "loaded"
-      ? (db.services || []).filter((s) => {
+      ? (db.services || []).filter((s, index, services) => {
           if (!s.is_active) return false;
           const t = (s.title || "").toLowerCase();
           if (
@@ -218,7 +235,26 @@ export function renderScreen_1_1(container) {
             t.includes("appliance")
           )
             return false;
-          return true;
+          const serviceKey = `${s.category_id}:${t
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/\s+/g, " ")
+            .trim()}`;
+          return (
+            services.findIndex((candidate) => {
+              const candidateTitle = (candidate.title || "")
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/\s+/g, " ")
+                .trim();
+              return (
+                candidate.is_active &&
+                String(candidate.category_id) === String(s.category_id) &&
+                candidateTitle === serviceKey.slice(serviceKey.indexOf(":") + 1)
+              );
+            }) === index
+          );
         })
       : [];
   const publicProviders = db.provider_public_profiles;
@@ -258,9 +294,7 @@ export function renderScreen_1_1(container) {
       )
     : null;
   const activeBookingProv = activeBooking
-    ? publicProviders.find(
-        (p) => p.provider_id === activeBooking.provider_id,
-      )
+    ? publicProviders.find((p) => p.provider_id === activeBooking.provider_id)
     : null;
 
   const avgRatingAll =
@@ -367,10 +401,7 @@ export function renderScreen_1_1(container) {
               </label>
               <select id="omniWardSelect" name="ward_id" class="omni-input">
                 ${wards
-                  .map(
-                    (w) =>
-                      `<option value="${w.ward_id}">${w.name}</option>`,
-                  )
+                  .map((w) => `<option value="${w.ward_id}">${w.name}</option>`)
                   .join("")}
               </select>
             </div>
@@ -432,10 +463,6 @@ export function renderScreen_1_1(container) {
           ${
             publicProviders && publicProviders.length > 0
               ? `
-              <div class="stat-item">
-                <strong class="stat-number num">${publicProviders.length} Đối tác</strong>
-                <span class="stat-desc">Đã đối chiếu CCCD &amp; duyệt hồ sơ công khai</span>
-              </div>
               <div class="stat-item">
                 <strong class="stat-number num">${avgRatingAll} / 5 <span class="stat-star">${Icons.star(true)}</span></strong>
                 <span class="stat-desc">Điểm hài lòng trung bình từ khách hàng thực tế</span>
@@ -531,8 +558,8 @@ export function renderScreen_1_1(container) {
                               String(ps.provider_id),
                           );
                           return (
-                            String(ps.service_id) ===
-                              String(s.service_id) && Boolean(p)
+                            String(ps.service_id) === String(s.service_id) &&
+                            Boolean(p)
                           );
                         },
                       ).length;
@@ -696,9 +723,7 @@ export function renderScreen_1_1(container) {
                   .filter((s) => skillIds.includes(s.service_id))
                   .map((s) => s.title);
                 const bookingService = activeServices.find((s) =>
-                  skillIds.some(
-                    (id) => String(id) === String(s.service_id),
-                  ),
+                  skillIds.some((id) => String(id) === String(s.service_id)),
                 );
                 const areaWards = (db.provider_areas || [])
                   .filter((pa) => pa.provider_id === p.provider_id)
@@ -706,9 +731,7 @@ export function renderScreen_1_1(container) {
                     const w = (db.ward || []).find(
                       (x) => x.ward_id === pa.ward_id,
                     );
-                    return w
-                      ? w.name.replace("Phường ", "P. ")
-                      : pa.ward_id;
+                    return w ? w.name.replace("Phường ", "P. ") : pa.ward_id;
                   });
 
                 return `
@@ -837,9 +860,7 @@ export function renderScreen_1_1(container) {
         ${db.reviews
           .slice(0, 3)
           .map((r) => {
-            const bk = db.bookings.find(
-              (b) => b.booking_id === r.booking_id,
-            );
+            const bk = db.bookings.find((b) => b.booking_id === r.booking_id);
             const svc = bk
               ? db.services.find((s) => s.service_id === bk.service_id)
               : null;
@@ -877,9 +898,8 @@ export function renderScreen_1_1(container) {
             <span class="logo-text">Gia Đình Xanh</span>
           </div>
           <p class="footer-desc">
-            Nền tảng kết nối các gia đình Việt với đội ngũ đối tác chăm sóc nhà cửa, vệ sinh điện máy và nấu ăn gia đình chuyên nghiệp, minh bạch đơn giá tại TP.HCM.
+            Nền tảng kết nối các gia đình Việt với đội ngũ đối tác chăm sóc nhà cửa, vệ sinh và nấu ăn gia đình chuyên nghiệp, minh bạch đơn giá tại TP.HCM.
           </p>
-          <p class="footer-meta">Phục vụ các Phường thuộc Quận 7 &amp; Quận 1, TP. Hồ Chí Minh</p>
         </div>
 
         <div class="footer-links-col">
@@ -904,7 +924,6 @@ export function renderScreen_1_1(container) {
             <li><button type="button" onclick="GDXApp.openModal('CATALOG')">Tra cứu biểu giá niêm yết</button></li>
             <li><button type="button" onclick="GDXApp.openModal('1.11')">Trung tâm hỗ trợ &amp; Khiếu nại</button></li>
             <li><button type="button" onclick="GDXApp.go('0.3')">Đăng ký Công ty Đối tác</button></li>
-            <li><button type="button" onclick="GDXApp.go('1.5')">Sổ địa chỉ &amp; Hồ sơ cá nhân</button></li>
           </ul>
         </div>
       </div>
@@ -1050,7 +1069,6 @@ export function getActiveCustomerProfile() {
   return null;
 }
 
-
 // 1.2: Cấu hình dịch vụ trước khi đặt (Booking Wizard — Reference Layout)
 export function renderScreen_1_2(container, params = {}) {
   if (params.serviceId) {
@@ -1071,11 +1089,7 @@ export function renderScreen_1_2(container, params = {}) {
   const activeServices = (db.services || []).filter((s) => {
     if (!s.is_active) return false;
     const t = (s.title || "").toLowerCase();
-    if (
-      t.includes("repair") ||
-      t.includes("sửa") ||
-      t.includes("appliance")
-    )
+    if (t.includes("repair") || t.includes("sửa") || t.includes("appliance"))
       return false;
     return true;
   });
@@ -1148,8 +1162,7 @@ export function renderScreen_1_2(container, params = {}) {
         ?.provinceId || "29";
   const bookingWards = allWards.filter(
     (w) =>
-      !w.provinceId ||
-      String(w.provinceId) === String(currentBookingProvId),
+      !w.provinceId || String(w.provinceId) === String(currentBookingProvId),
   );
   const wardsToRender =
     bookingWards.length > 0 ? bookingWards : allWards.slice(0, 100);
@@ -1183,9 +1196,7 @@ export function renderScreen_1_2(container, params = {}) {
     (p) => {
       if (
         matchingProviderIds.length > 0 &&
-        !matchingProviderIds.some(
-          (id) => String(id) === String(p.provider_id),
-        )
+        !matchingProviderIds.some((id) => String(id) === String(p.provider_id))
       ) {
         return false;
       }
@@ -1211,9 +1222,7 @@ export function renderScreen_1_2(container, params = {}) {
       return false;
     }
     if (searchKw) {
-      const provMatch = (p.full_name || "")
-        .toLowerCase()
-        .includes(searchKw);
+      const provMatch = (p.full_name || "").toLowerCase().includes(searchKw);
       const compMatch = compName.toLowerCase().includes(searchKw);
       if (!provMatch && !compMatch) return false;
     }
@@ -1238,9 +1247,7 @@ export function renderScreen_1_2(container, params = {}) {
       (p) => String(p.provider_id) === String(state.selectedProviderId),
     ) || eligibleProviders[0];
   const totalAmount =
-    svc.pricing_type === "hourly"
-      ? svc.price * state.bookingHours
-      : svc.price;
+    svc.pricing_type === "hourly" ? svc.price * state.bookingHours : svc.price;
 
   const savedAddrs = (db.customer_addresses || []).filter(
     (a) =>
@@ -1425,8 +1432,7 @@ export function renderScreen_1_2(container, params = {}) {
                           (c) =>
                             Number(c.company_id) ===
                             Number(
-                              p.company_id ||
-                                (fullProv && fullProv.company_id),
+                              p.company_id || (fullProv && fullProv.company_id),
                             ),
                         );
                         const companyLabel =
@@ -1522,11 +1528,7 @@ export function setWizardCategory(catId) {
   const activeServices = (db.services || []).filter((s) => {
     if (!s.is_active) return false;
     const t = (s.title || "").toLowerCase();
-    if (
-      t.includes("repair") ||
-      t.includes("sửa") ||
-      t.includes("appliance")
-    )
+    if (t.includes("repair") || t.includes("sửa") || t.includes("appliance"))
       return false;
     return true;
   });
@@ -1605,8 +1607,7 @@ export async function submitNewBooking() {
 
   const svc = (db.services || []).find(
     (s) =>
-      String(s.service_id) === String(state.selectedServiceId) &&
-      s.is_active,
+      String(s.service_id) === String(state.selectedServiceId) && s.is_active,
   );
   if (!svc) {
     showToast("Vui lòng chọn một dịch vụ hợp lệ.");
@@ -1627,9 +1628,7 @@ export async function submitNewBooking() {
 
   const addressVal = addrEl ? addrEl.value.trim() : "";
   if (!addressVal) {
-    showToast(
-      "Vui lòng lưu địa chỉ mặc định trong hồ sơ trước khi đặt lịch.",
-    );
+    showToast("Vui lòng lưu địa chỉ mặc định trong hồ sơ trước khi đặt lịch.");
     go("1.5");
     return;
   }
@@ -1645,9 +1644,7 @@ export async function submitNewBooking() {
   }
 
   const totalAmount = Number(
-    svc.pricing_type === "hourly"
-      ? svc.price * state.bookingHours
-      : svc.price,
+    svc.pricing_type === "hourly" ? svc.price * state.bookingHours : svc.price,
   );
   if (!Number.isFinite(totalAmount) || totalAmount < 0) {
     showToast("Giá dịch vụ hiện không hợp lệ. Vui lòng chọn dịch vụ khác.");
@@ -1669,10 +1666,7 @@ export async function submitNewBooking() {
 
   const isBroadcast = state.wizardProviderMode !== "direct";
   const chosenProviderId = isBroadcast ? null : state.selectedProviderId;
-  if (
-    !isBroadcast &&
-    (chosenProviderId == null || chosenProviderId === "")
-  ) {
+  if (!isBroadcast && (chosenProviderId == null || chosenProviderId === "")) {
     showToast("Vui lòng chọn thợ hoặc chuyển sang điều phối tự động.");
     return;
   }
@@ -1745,8 +1739,7 @@ export async function submitNewBooking() {
 
   db.booking_status_history = db.booking_status_history || [];
   const nowIso = new Date().toISOString();
-  const actorId =
-    state.activeUserId || "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
+  const actorId = state.activeUserId || "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
   db.booking_status_history.unshift({
     history_id: Date.now(),
     booking_id: realBooking.booking_id,
@@ -1774,7 +1767,6 @@ export async function submitNewBooking() {
 
 // 1.3: Theo dõi đơn hàng trực tiếp (Live Tracking)
 
-
 async function pollTrackingBooking(container, bookingId) {
   if (state.currentScreen !== "1.3" || !container.isConnected) {
     if (trackingPollTimer !== null) clearInterval(trackingPollTimer);
@@ -1794,7 +1786,8 @@ async function pollTrackingBooking(container, bookingId) {
       !result.booking ||
       state.currentScreen !== "1.3" ||
       !container.isConnected
-    ) return;
+    )
+      return;
 
     const db = window.GDX_DB;
     db.bookings = db.bookings || [];
@@ -1802,15 +1795,19 @@ async function pollTrackingBooking(container, bookingId) {
     const bookingIndex = db.bookings.findIndex(
       (item) => String(item.booking_id) === String(bookingId),
     );
-    const previousBooking = bookingIndex >= 0 ? db.bookings[bookingIndex] : null;
+    const previousBooking =
+      bookingIndex >= 0 ? db.bookings[bookingIndex] : null;
     const previousHistory = db.booking_status_history.filter(
       (item) => String(item.booking_id) === String(bookingId),
     );
     const nextHistory = Array.isArray(result.history) ? result.history : [];
-    const historyKey = (rows) => rows
-      .map((item) => [item.new_status, item.changed_at || item.created_at || ""].join("|"))
-      .sort()
-      .join(";");
+    const historyKey = (rows) =>
+      rows
+        .map((item) =>
+          [item.new_status, item.changed_at || item.created_at || ""].join("|"),
+        )
+        .sort()
+        .join(";");
     const changed =
       !previousBooking ||
       previousBooking.status !== result.booking.status ||
@@ -1820,9 +1817,9 @@ async function pollTrackingBooking(container, bookingId) {
 
     if (bookingIndex >= 0) db.bookings[bookingIndex] = result.booking;
     else db.bookings.unshift(result.booking);
-    db.booking_status_history = db.booking_status_history.filter(
-      (item) => String(item.booking_id) !== String(bookingId),
-    ).concat(nextHistory);
+    db.booking_status_history = db.booking_status_history
+      .filter((item) => String(item.booking_id) !== String(bookingId))
+      .concat(nextHistory);
 
     if (changed) renderScreen_1_3(container, { bookingId });
   } catch (_) {
@@ -1882,9 +1879,7 @@ export function renderScreen_1_3(container, params = {}) {
     return;
   }
 
-  const svc = (db.services || []).find(
-    (s) => s.service_id === bk.service_id,
-  );
+  const svc = (db.services || []).find((s) => s.service_id === bk.service_id);
   const prov = (db.provider_public_profiles || []).find(
     (p) => p.provider_id === bk.provider_id,
   );
@@ -2170,9 +2165,7 @@ export function renderScreen_1_4(container) {
   const activeCount = allBookings.filter(
     (b) => b.status === "in_progress" || b.status === "confirmed",
   ).length;
-  const pendingCount = allBookings.filter(
-    (b) => b.status === "pending",
-  ).length;
+  const pendingCount = allBookings.filter((b) => b.status === "pending").length;
   const completedCount = allBookings.filter(
     (b) => b.status === "completed",
   ).length;
@@ -2554,7 +2547,8 @@ export function renderScreen_1_5(container) {
   const updateLocationButtonState = () => {
     if (!locationButton) return;
     const changed = locationInputs.some(
-      (input, index) => input && String(input.value) !== originalLocation[index],
+      (input, index) =>
+        input && String(input.value) !== originalLocation[index],
     );
     locationButton.disabled = !changed;
   };
@@ -2575,7 +2569,12 @@ export async function saveCustomerProfile(form) {
   const lat = Number(form.latitude.value);
   const lng = Number(form.longitude.value);
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    Math.abs(lat) > 90 ||
+    Math.abs(lng) > 180
+  ) {
     showToast("Vui lòng chọn tọa độ hợp lệ trên bản đồ.");
     return;
   }
@@ -2667,7 +2666,10 @@ export async function openAddAddressModal(addressId = null) {
     },
   );
   if (!result?.ok || !result.address) {
-    showToast(result?.error || "Kh\u00f4ng th\u1ec3 c\u1eadp nh\u1eadt \u0111\u1ecba ch\u1ec9.");
+    showToast(
+      result?.error ||
+        "Kh\u00f4ng th\u1ec3 c\u1eadp nh\u1eadt \u0111\u1ecba ch\u1ec9.",
+    );
     return;
   }
   Object.assign(current, result.address);
@@ -2788,4 +2790,3 @@ export function renderScreen_1_6(container) {
   </div>
 `;
 }
-

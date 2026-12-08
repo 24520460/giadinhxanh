@@ -3705,3 +3705,19 @@ body[data-view-mode="dev"] .v3-tracking-stage {
     flex: 1 1 100%;
   }
 }
+.auth-split-card {
+  display: block !important;
+  width: min(100%, 540px);
+  min-height: 0;
+  margin: 0 auto;
+}
+
+.auth-form-side {
+  padding: 44px 40px;
+}
+
+@media (max-width: 600px) {
+  .auth-form-side {
+    padding: 32px 24px;
+  }
+}

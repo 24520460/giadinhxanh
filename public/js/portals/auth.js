@@ -231,14 +231,6 @@ export function renderScreen_0_1(container, params = {}) {
     }
 
     <div class="auth-split-card">
-      <!-- Left: Editorial Lifestyle Photo -->
-      <div class="auth-brand-side v3-auth-editorial">
-        <div class="auth-brand-badge">
-          ${Icons.shield()} 10.000+ Tổ ấm tin dùng
-        </div>
-      </div>
-
-      <!-- Right: Dedicated Form Surface (Login / Register / Forgot) -->
       <div class="auth-form-side">
         ${rightFormHtml}
       </div>
