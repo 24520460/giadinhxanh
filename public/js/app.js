@@ -5588,7 +5588,7 @@ if (typeof window === "undefined") {
               <div class="v3-wiz-row-2">
                 <div class="v3-profile-field">
                   <label for="wizScheduledTime">2. Ngày &amp; giờ phục vụ</label>
-                  <input type="datetime-local" id="wizScheduledTime" class="v3-profile-input" value="${selectedTime}" min="${minBookingTime}" required>
+                  <input type="datetime-local" id="wizScheduledTime" class="v3-profile-input" value="${selectedTime}" min="${minBookingTime}" required oninput="GDXApp.updateBookingDraftField('scheduled_time', this.value)">
                 </div>
                 <div class="booking-address-panel">
                   <div class="booking-address-heading">
@@ -5640,7 +5640,7 @@ if (typeof window === "undefined") {
 
               <div class="v3-profile-field">
                 <label for="wizNotes">Ghi chú cho nhân viên (tùy chọn)</label>
-                <input type="text" id="wizNotes" class="v3-profile-input" value="Hãy ghi điều bạn muốn nói với nhân viên." placeholder="Ví dụ: Mang theo thang chữ A, gọi chuông cửa...">
+                <input type="text" id="wizNotes" class="v3-profile-input" value="${escapeHtml(state.wizardDraft.notes || "")}" placeholder="Ví dụ: Mang theo thang chữ A, gọi chuông cửa..." oninput="GDXApp.updateBookingDraftField('notes', this.value)">
               </div>
             </div>
 
@@ -5845,6 +5845,12 @@ if (typeof window === "undefined") {
       go("1.2");
     }
 
+    function updateBookingDraftField(field, value) {
+      if (field === "scheduled_time" || field === "notes") {
+        state.wizardDraft[field] = value;
+      }
+    }
+
     function updateBookingSubmitStatus(message, status) {
       const statusEl = document.getElementById("bookingSubmitStatus");
       if (!statusEl) return;
@@ -5939,9 +5945,16 @@ if (typeof window === "undefined") {
       const chosenProviderId = isBroadcast ? null : state.selectedProviderId;
       if (
         !isBroadcast &&
-        (chosenProviderId == null || chosenProviderId === "")
+        (chosenProviderId == null || chosenProviderId === "" ||
+          !(db.provider_public_profiles || []).some((provider) =>
+            String(provider.provider_id) === String(chosenProviderId)) ||
+          ((db.provider_services || []).some((item) =>
+            String(item.service_id) === String(svc.service_id)) &&
+            !(db.provider_services || []).some((item) =>
+              String(item.service_id) === String(svc.service_id) &&
+              String(item.provider_id) === String(chosenProviderId))))
       ) {
-        showToast("Vui lòng chọn thợ hoặc chuyển sang điều phối tự động.");
+        showToast("Vui lòng chọn một thợ đang hoạt động cho dịch vụ này hoặc chuyển sang điều phối tự động.", { error: true });
         return;
       }
 
@@ -5981,15 +5994,27 @@ if (typeof window === "undefined") {
           method: "POST",
           body: JSON.stringify(newBooking),
         });
-        if (
-          !res ||
-          res.ok !== true ||
-          !res.booking ||
-          res.booking.booking_id == null
-        ) {
+        const booking = res?.booking;
+        const bookingId = booking?.booking_id;
+        const validBookingId =
+          (typeof bookingId === "number" && Number.isSafeInteger(bookingId) && bookingId > 0) ||
+          (typeof bookingId === "string" &&
+            (/^[1-9]\d*$/.test(bookingId) ||
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)));
+        const responseMatchesRequest = booking &&
+          (booking.customer_id == null || String(booking.customer_id) === String(newBooking.customer_id)) &&
+          (booking.service_id == null || String(booking.service_id) === String(newBooking.service_id)) &&
+          (booking.provider_id === undefined || String(booking.provider_id ?? "") === String(newBooking.provider_id ?? "")) &&
+          (booking.address == null || booking.address === newBooking.address) &&
+          (booking.ward_id == null || String(booking.ward_id) === String(newBooking.ward_id)) &&
+          (booking.scheduled_time == null || Date.parse(booking.scheduled_time) === schedMs) &&
+          (booking.total_amount == null || Number(booking.total_amount) === totalAmount) &&
+          (booking.status == null || booking.status === "pending") &&
+          (booking.dispatch_type == null || booking.dispatch_type === (isBroadcast ? "broadcast" : "direct"));
+        if (res?.ok !== true || !validBookingId || !responseMatchesRequest) {
           const message =
             (res && res.error) ||
-            "Máy chủ chưa xác nhận tạo đơn. Vui lòng thử lại.";
+            "Phản hồi máy chủ không khớp với thông tin đặt lịch. Vui lòng kiểm tra và thử lại.";
           updateBookingSubmitStatus(message, "error");
           showToast(message);
           return;
@@ -6012,20 +6037,9 @@ if (typeof window === "undefined") {
       db.bookings.unshift(realBooking);
 
       db.booking_status_history = db.booking_status_history || [];
-      const nowIso = new Date().toISOString();
-      const actorId =
-        state.activeUserId || "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
-      db.booking_status_history.unshift({
-        history_id: Date.now(),
-        booking_id: realBooking.booking_id,
-        previous_status: null,
-        old_status: null,
-        new_status: "pending",
-        changed_by: actorId,
-        reason: "Khách hàng tạo lịch hẹn mới từ giao diện đặt lịch",
-        created_at: nowIso,
-        changed_at: nowIso,
-      });
+      if (res.history && String(res.history.booking_id) === String(realBooking.booking_id)) {
+        db.booking_status_history.unshift(res.history);
+      }
 
       state.selectedBookingId = realBooking.booking_id;
       if (isBroadcast) {
@@ -6043,14 +6057,17 @@ if (typeof window === "undefined") {
     // 1.3: Theo dõi đơn hàng trực tiếp (Live Tracking)
     function renderScreen_1_3(container, params = {}) {
       const db = window.GDX_DB;
-      if (params.bookingId) state.selectedBookingId = Number(params.bookingId);
+      if (params.bookingId != null) {
+        const numericId = Number(params.bookingId);
+        state.selectedBookingId = Number.isSafeInteger(numericId) ? numericId : String(params.bookingId);
+      }
 
       const custBookings = (db.bookings || []).filter(
         (b) => b.customer_id === state.activeCustomerId,
       );
       const bk =
         (db.bookings || []).find(
-          (b) => b.booking_id === state.selectedBookingId,
+          (b) => String(b.booking_id) === String(state.selectedBookingId),
         ) ||
         custBookings[0] ||
         (db.bookings || [])[0];
@@ -11085,6 +11102,7 @@ if (typeof window === "undefined") {
       setDirectProviderCompanyFilter,
       setBookingHours,
       selectBookingProvider,
+      updateBookingDraftField,
       submitNewBooking,
       setBookingListFilter,
       saveCustomerProfile,
