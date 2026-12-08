@@ -1,10 +1,11 @@
+const zlib = require("zlib");
 const { sendJson } = require("../utils/http");
 const { fetchBootstrapData } = require("../db/bootstrap");
 const { resetLocalDb } = require("../db/localStore");
 const { reverseGeocode } = require("../services/geoService");
 
 async function handleSystemRoutes(ctx) {
-  const { res, method, pathname, searchParams, isProd, db, client, config } = ctx;
+  const { req, res, method, pathname, searchParams, isProd, db, client, config } = ctx;
 
   if (method === "GET" && pathname === "/api/status") {
     let supabaseReachable = false;
@@ -93,13 +94,30 @@ async function handleSystemRoutes(ctx) {
       sendJson(res, 503, boot);
       return true;
     }
-    sendJson(res, 200, {
+    const payloadJson = JSON.stringify({
       ok: true,
       mode: boot.mode,
       isProduction: isProd,
       connected: boot.connected,
       db: boot.data
     });
+    const acceptEncoding = String(req?.headers?.["accept-encoding"] || "");
+    if (acceptEncoding.includes("gzip") && payloadJson.length > 4096) {
+      const gz = zlib.gzipSync(payloadJson);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Encoding": "gzip",
+        "Vary": "Accept-Encoding",
+        "Cache-Control": "no-store"
+      });
+      res.end(gz);
+      return true;
+    }
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    });
+    res.end(payloadJson);
     return true;
   }
 
