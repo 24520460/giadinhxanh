@@ -234,7 +234,7 @@ async function transitionBookingLifecycle(
   return true;
 }
 
-async function autoExpirePendingBookings(db, isProd, client) {
+async function autoExpirePendingBookings(db, isProd, client, options = {}) {
   let count = 0;
   const cutoffTime = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
@@ -306,12 +306,13 @@ async function autoExpirePendingBookings(db, isProd, client) {
           body: `Đơn #${bk.booking_id} đã tự động hủy do chưa có thợ nhận sau 24h. Quý khách vui lòng thử lại vào khung giờ khác.`,
           type: "booking_cancelled",
           link: "/bookings/tracking",
-          isProd: false
+          isProd: false,
+          persist: options.persist !== false
         });
       }
       count++;
     }
-    if (count > 0) {
+    if (count > 0 && options.persist !== false) {
       saveLocalDb(db);
     }
   }

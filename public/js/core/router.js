@@ -1,7 +1,12 @@
 import { refreshDemoToken } from "./api.js";
 import { formatSeconds } from "./formatters.js";
+<<<<<<< HEAD
 import { SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
 import { applyPendingActions, applyUserModeCleanups, showToast, updateProviderOnlineWidget } from "../shared/ui-utils.js";
+=======
+import { getCurrentProviderProfile, getProviderCoordinates, isCurrentProviderSession, SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
+import { applyUserModeCleanups, showToast } from "../shared/ui-utils.js";
+>>>>>>> origin/main
 
 export const SCREEN_RENDERERS = {};
 export function registerScreenRenderers(map) {
@@ -171,7 +176,41 @@ export function startLiveTimer() {
 }
 
 
+export function renderProviderHeader() {
+  const widget = document.getElementById("providerHeaderWidget");
+  if (!widget) return;
+
+  widget.style.display = state.currentPortal === 2 ? "flex" : "none";
+  const profile = getCurrentProviderProfile();
+  const busy = isCurrentProviderSession(state.providerRequest);
+  const online = profile?.is_available_online === true;
+  const coordinates = getProviderCoordinates(profile?.lattitude, profile?.longtitude);
+  const onlineButton = document.getElementById("toggleOnlineBtn");
+  const gpsButton = document.getElementById("updateGpsBtn");
+
+  widget.setAttribute("aria-busy", String(busy));
+  onlineButton.disabled = busy || !profile;
+  gpsButton.disabled = busy || !profile;
+  onlineButton.setAttribute("aria-pressed", String(online));
+  document.getElementById("providerOnlineDot").classList.toggle("is-online", online);
+  document.getElementById("providerOnlineLabel").textContent = profile
+    ? (online ? "Đang nhận việc" : "Tạm dừng nhận đơn")
+    : "Chưa có hồ sơ đối tác";
+  document.getElementById("providerGpsText").textContent = coordinates
+    ? `${coordinates.lattitude}, ${coordinates.longtitude}`
+    : "Chưa có GPS";
+
+  const jobStatus = document.getElementById("providerJobStatus");
+  if (jobStatus && profile) {
+    jobStatus.disabled = busy;
+    jobStatus.classList.toggle("is-online", online);
+    jobStatus.classList.toggle("is-offline", !online);
+    jobStatus.lastElementChild.textContent = online ? "Đang bật nhận việc" : "Đang tạm nghỉ";
+  }
+}
+
 export function renderUserTopbar() {
+  renderProviderHeader();
   const userNav = document.getElementById("userMainNav");
   const captionEl = document.getElementById("activeRoleCaption");
   const roleSelect = document.getElementById("userRoleSelect");
@@ -451,7 +490,6 @@ export function switchPortal(
 
   const captionEl = document.getElementById("activeRoleCaption");
   const identityEl = document.getElementById("sidebarCurrentIdentity");
-  const provWidget = document.getElementById("providerHeaderWidget");
 
   // Nếu ở chế độ Production Mode, tôn trọng danh tính thực tế hoặc khách vãng lai
   if (state.isProduction) {
@@ -459,7 +497,6 @@ export function switchPortal(
       state.userRole = "anon";
       if (identityEl)
         identityEl.textContent = "Trạng thái: Khách vãng lai / Đăng ký";
-      if (provWidget) provWidget.style.display = "none";
       const dest = targetScreenId || "0.1";
       renderSidebar(dest);
       go(dest, params, options);
@@ -473,7 +510,6 @@ export function switchPortal(
           ? `auth.uid(): ${state.currentUser.full_name} (${state.currentUser.user_id.slice(0, 8)}...)`
           : "Khách hàng chưa đăng nhập (Cold Start)";
       }
-      if (provWidget) provWidget.style.display = "none";
       const dest = targetScreenId || "1.1";
       renderSidebar(dest);
       go(dest, params, options);
@@ -491,7 +527,6 @@ export function switchPortal(
     state.activeUserId =
       (db.users && db.users[0] && db.users[0].user_id) ||
       "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
-    if (provWidget) provWidget.style.display = "none";
     const dest = targetScreenId || "0.1";
     renderSidebar(dest);
     go(dest, params, options);
@@ -517,37 +552,30 @@ export function switchPortal(
       state.activeCustomerId = (firstCp && firstCp.customer_id) || 101;
       refreshDemoToken("customer");
     }
-    if (provWidget) provWidget.style.display = "none";
     const dest = targetScreenId || "1.1";
     renderSidebar(dest);
     go(dest, params, options);
   } else if (portalId === 2) {
-    const firstPp =
-      (db.provider_profiles && db.provider_profiles[0]) || null;
-    const provUser =
-      (firstPp &&
-        (db.users || []).find(
-          (u) => String(u.user_id) === String(firstPp.user_id),
-        )) ||
-      null;
+    const provider = getCurrentProviderProfile();
     if (captionEl && state.viewMode === "dev")
       captionEl.textContent = "Phân hệ 2 · Thợ / Đối tác (Provider)";
     if (identityEl) {
-      identityEl.textContent = `auth.uid(): ${(provUser && provUser.full_name) || "Đặng Thị Mai Lan"} (provider_id #${(firstPp && firstPp.provider_id) || 201})`;
+      identityEl.textContent = provider
+        ? `auth.uid(): ${state.currentUser.full_name} (provider_id #${provider.provider_id})`
+        : "Chưa có hồ sơ đối tác cho phiên đăng nhập này";
     }
     state.userRole = "provider";
     if (!state.currentUser || state.currentUser.role !== "provider") {
-      state.activeUserId =
-        (firstPp && firstPp.user_id) ||
-        "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21";
-      state.activeProviderId = (firstPp && firstPp.provider_id) || 201;
       refreshDemoToken("provider");
     }
+<<<<<<< HEAD
     if (provWidget) provWidget.style.display = "flex";
     const activeProvider = (db.provider_profiles || []).find((profile) =>
       String(profile.provider_id) === String(state.activeProviderId),
     );
     updateProviderOnlineWidget(activeProvider?.is_available_online);
+=======
+>>>>>>> origin/main
     const dest = targetScreenId || "2.1";
     renderSidebar(dest);
     go(dest, params, options);
@@ -565,7 +593,6 @@ export function switchPortal(
         "c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99";
       refreshDemoToken("admin");
     }
-    if (provWidget) provWidget.style.display = "none";
     const dest = targetScreenId || "3.1";
     renderSidebar(dest);
     go(dest, params, options);
@@ -595,7 +622,6 @@ export function switchPortal(
       state.activeCompanyId = (activeComp && activeComp.company_id) || 501;
       refreshDemoToken("company");
     }
-    if (provWidget) provWidget.style.display = "none";
     const dest = targetScreenId || "4.1";
     renderSidebar(dest);
     go(dest, params, options);

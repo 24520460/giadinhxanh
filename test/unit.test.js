@@ -170,7 +170,7 @@ describe("UNIT TESTS — Booking Service & Shared Mock Store", () => {
       notifications: []
     };
 
-    const expiredCount = await autoExpirePendingBookings(fakeDb, false, null);
+    const expiredCount = await autoExpirePendingBookings(fakeDb, false, null, { persist: false });
     assert.strictEqual(expiredCount, 1);
     assert.strictEqual(fakeDb.bookings[0].status, "auto_cancelled");
     assert.strictEqual(fakeDb.bookings[1].status, "pending");

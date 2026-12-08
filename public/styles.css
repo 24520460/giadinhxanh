@@ -596,9 +596,20 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
   white-space: nowrap;
 }
 
-.gps-coord-btn:hover {
+.gps-coord-btn:not(:disabled):hover {
   background-color: var(--color-primary-light);
   color: var(--color-primary);
+}
+
+.provider-header-widget button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.provider-presence-fields {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
 }
 
 /* Dev Sidebar */

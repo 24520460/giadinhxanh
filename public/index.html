@@ -61,12 +61,21 @@
         <div class="topbar-right header-actions" data-ui="true">
           <!-- Component 2.5: Thanh trạng thái Nhận việc & Tọa độ (khi là Thợ) -->
           <div class="provider-header-widget" id="providerHeaderWidget" style="display:none;" title="Trạng thái nhận việc & tọa độ">
+<<<<<<< HEAD
             <button type="button" class="online-switch-btn" id="toggleOnlineBtn" data-pending-action="provider-online-gps" onclick="GDXApp.toggleProviderOnline()" aria-label="Nhận việc trực tuyến" aria-pressed="false">
               <span class="status-dot is-online" id="providerOnlineDot" aria-hidden="true"></span>
               <span id="providerOnlineLabel">Đang nhận việc</span>
             </button>
             <button type="button" class="gps-coord-btn" id="updateGpsBtn" data-pending-action="provider-online-gps" onclick="GDXApp.refreshProviderGPS()" title="Cập nhật tọa độ vị trí" aria-label="Cập nhật tọa độ vị trí" aria-describedby="providerGpsText">
               <span id="providerGpsText">10.73, 106.71</span>
+=======
+            <button type="button" class="online-switch-btn" id="toggleOnlineBtn" onclick="GDXApp.toggleProviderOnline()" disabled>
+              <span class="status-dot" id="providerOnlineDot" aria-hidden="true"></span>
+              <span id="providerOnlineLabel"></span>
+            </button>
+            <button type="button" class="gps-coord-btn" id="updateGpsBtn" onclick="GDXApp.refreshProviderGPS()" title="Cập nhật tọa độ vị trí" disabled>
+              <span id="providerGpsText"></span>
+>>>>>>> origin/main
             </button>
           </div>
 

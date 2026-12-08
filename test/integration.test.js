@@ -60,6 +60,7 @@ function makeRequest(method, reqPath, body = null, headers = {}) {
 describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity", () => {
   const seed = createInitialStore();
   const custProfile = seed.customer_profiles[0];
+  const otherCustProfile = seed.customer_profiles[1];
   const prov1Profile = seed.provider_profiles[0];
   const prov2Profile = seed.provider_profiles[1];
 
@@ -69,7 +70,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     full_name: "Minh Thảo"
   });
   const otherCustToken = signAuthToken({
-    user_id: "99999999-9c0b-4ef8-bb6d-6bb9bd380999",
+    user_id: otherCustProfile.user_id,
     role: "customer",
     full_name: "Khách Khác"
   });
@@ -376,13 +377,25 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       "/api/provider/online-gps",
       {
         provider_id: prov1Profile.provider_id,
-        is_available_online: true,
-        latitude: 10.731,
-        longitude: 106.715
+        is_available_online: false,
+        lattitude: 0,
+        longtitude: 0
       },
       { Authorization: `Bearer ${prov1Token}` }
     );
     assert.strictEqual(gpsRes.statusCode, 200);
+    assert.strictEqual(gpsRes.data.ok, true);
+    assert.strictEqual(gpsRes.data.provider_profile.user_id, prov1Profile.user_id);
+    assert.strictEqual(gpsRes.data.provider_profile.is_available_online, false);
+    assert.strictEqual(gpsRes.data.provider_profile.lattitude, 0);
+    assert.strictEqual(gpsRes.data.provider_profile.longtitude, 0);
+
+    const bootstrap = await makeRequest("GET", "/api/bootstrap", null, { Authorization: `Bearer ${prov1Token}` });
+    assert.strictEqual(bootstrap.statusCode, 200);
+    const savedProfile = bootstrap.data.db.provider_profiles.find((profile) => profile.user_id === prov1Profile.user_id);
+    assert.strictEqual(savedProfile.is_available_online, false);
+    assert.strictEqual(savedProfile.lattitude, 0);
+    assert.strictEqual(savedProfile.longtitude, 0);
 
     const addrRes = await makeRequest(
       "POST",
@@ -409,5 +422,103 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       Authorization: `Bearer ${adminToken}`
     });
     assert.strictEqual(okAdmin.statusCode, 200);
+  });
+
+  test("INT-09: Provider capabilities persist description and replace or clear areas", async () => {
+    const providerId = prov2Profile.provider_id;
+    const headers = { Authorization: `Bearer ${prov2Token}` };
+    const info = "Nhận việc theo khu vực đã đăng ký.";
+
+    for (const wardIds of [["27403"], ["27403", "27088"], []]) {
+      const result = await makeRequest("PUT", "/api/provider/capabilities", {
+        provider_id: providerId,
+        info,
+        ward_ids: wardIds
+      }, headers);
+      assert.strictEqual(result.statusCode, 200);
+      assert.strictEqual(result.data.ok, true);
+
+      const bootstrap = await makeRequest("GET", "/api/bootstrap", null, headers);
+      assert.strictEqual(bootstrap.statusCode, 200);
+      const { provider_profiles, provider_areas } = bootstrap.data.db;
+      const profile = provider_profiles.find((item) => item.user_id === prov2Profile.user_id);
+      assert.strictEqual(profile.info, info);
+      const confirmedWardIds = provider_areas.filter((area) => area.provider_id === providerId).map((area) => area.ward_id);
+      assert.deepStrictEqual(confirmedWardIds.sort(), [...wardIds].sort());
+    }
+  });
+
+  test("INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned provider can accept; customer/provider IDs come from token", async () => {
+    const future = new Date(Date.now() + 7 * 86400000).toISOString();
+    const createRes = await makeRequest(
+      "POST",
+      "/api/bookings",
+      {
+        customer_id: 99999,
+        provider_id: prov1Profile.provider_id,
+        service_id: 301,
+        ward_id: "27403",
+        address: "Direct Dispatch Ownership Test",
+        scheduled_time: future,
+        total_amount: 170000
+      },
+      { Authorization: `Bearer ${custToken}` }
+    );
+    assert.strictEqual(createRes.statusCode, 201);
+    const created = createRes.data.booking;
+    assert.strictEqual(created.customer_id, custProfile.customer_id);
+    assert.strictEqual(String(created.provider_id), String(prov1Profile.provider_id));
+    assert.strictEqual(created.dispatch_type, "direct");
+
+    const crossCustomerCancel = await makeRequest(
+      "POST",
+      `/api/bookings/${created.booking_id}/cancel`,
+      { user_id: custProfile.user_id },
+      { Authorization: `Bearer ${otherCustToken}` }
+    );
+    assert.strictEqual(crossCustomerCancel.statusCode, 403);
+
+    const wrongProviderAccept = await makeRequest(
+      "POST",
+      `/api/bookings/${created.booking_id}/accept`,
+      { provider_id: prov1Profile.provider_id },
+      { Authorization: `Bearer ${prov2Token}` }
+    );
+    assert.strictEqual(wrongProviderAccept.statusCode, 409);
+
+    const accept = await makeRequest(
+      "POST",
+      `/api/bookings/${created.booking_id}/accept`,
+      { provider_id: 99999, user_id: otherCustProfile.user_id },
+      { Authorization: `Bearer ${prov1Token}` }
+    );
+    assert.strictEqual(accept.statusCode, 200);
+    assert.strictEqual(String(accept.data.booking.provider_id), String(prov1Profile.provider_id));
+
+    const start = await makeRequest(
+      "POST",
+      `/api/bookings/${created.booking_id}/start`,
+      { provider_id: 99999, user_id: otherCustProfile.user_id },
+      { Authorization: `Bearer ${prov1Token}` }
+    );
+    assert.strictEqual(start.statusCode, 200);
+    assert.strictEqual(start.data.booking.status, "in_progress");
+
+    const complete = await makeRequest(
+      "POST",
+      `/api/bookings/${created.booking_id}/complete`,
+      { provider_id: 99999, user_id: otherCustProfile.user_id },
+      { Authorization: `Bearer ${prov1Token}` }
+    );
+    assert.strictEqual(complete.statusCode, 200);
+    assert.strictEqual(complete.data.booking.status, "completed");
+
+    const missingBooking = await makeRequest(
+      "POST",
+      "/api/bookings/999999999/accept",
+      {},
+      { Authorization: `Bearer ${prov1Token}` }
+    );
+    assert.strictEqual(missingBooking.statusCode, 404);
   });
 });
