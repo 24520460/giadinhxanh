@@ -70,16 +70,16 @@
             </button>
           </div>
 
-          <!-- Real User Quick Role Switcher & Account Pill (Shown in 'user' mode) -->
+          <!-- Real User Account Pill (Shown in 'user' mode; Dev switcher injected only when ?mode=dev) -->
           <div class="user-only-el user-account-bar" id="userAccountBar">
-            <label for="userRoleSelect" class="sr-only">Góc nhìn người dùng</label>
-            <select id="userRoleSelect" class="user-role-select" onchange="GDXApp.handleUserRoleSwitch(this.value)" title="Chuyển góc nhìn vai trò trong Luồng Người dùng">
-              <option value="1" selected>Khách hàng · Minh Thảo</option>
-              <option value="2">Đối tác Thợ · Mai Lan</option>
-              <option value="4">Công ty · An Bình</option>
-              <option value="3">Quản trị · Quang Hào</option>
-              <option value="0">Tài khoản mới</option>
-            </select>
+            <div class="user-guest-actions">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.switchPortal(0, '0.1', {view: 'login'})">
+                Đăng nhập
+              </button>
+              <button type="button" class="primary-btn btn-sm" onclick="GDXApp.switchPortal(0, '0.1', {view: 'register'})">
+                Đăng ký
+              </button>
+            </div>
           </div>
 
           <!-- In-app Notification Bell (FR-NOTIF-001) -->
@@ -131,7 +131,11 @@
 
     <!-- MAIN VIEWPORT -->
     <main class="shell-sheet" id="mainViewport" role="main" tabindex="-1">
-      <!-- Dynamic Screen Content Rendered by app.js -->
+      <div class="app-initial-loader" style="display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:55vh; gap:12px; color:#4b5563;">
+        <div style="width:36px; height:36px; border:3px solid rgba(27,67,50,0.18); border-top-color:#1B4332; border-radius:50%; animation:gdxSpin 0.8s linear infinite;"></div>
+        <span style="font-size:14px; font-weight:500;">Đang tải Gia Đình Xanh…</span>
+      </div>
+      <style>@keyframes gdxSpin { to { transform: rotate(360deg); } }</style>
     </main>
 
   </div>

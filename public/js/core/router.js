@@ -217,7 +217,7 @@ export function renderUserTopbar() {
   const statusBtn = document.getElementById("supabaseStatusBtn");
   const notifBell = document.getElementById("notifBellBtn");
 
-  if (notifBell) notifBell.style.display = state.currentUser ? "" : "none";
+  if (notifBell) notifBell.style.display = "";
 
   if (
     state.isProduction ||
@@ -243,8 +243,22 @@ export function renderUserTopbar() {
     );
   }
 
-  if (roleSelect && !state.isProduction && isDevFromUrl) {
-    roleSelect.value = String(state.currentPortal);
+  if (userAccountBar && !state.isProduction && isDevFromUrl) {
+    let devSelect = document.getElementById("userRoleSelect");
+    if (!devSelect) {
+      userAccountBar.innerHTML = `
+        <label for="userRoleSelect" class="sr-only">Góc nhìn người dùng</label>
+        <select id="userRoleSelect" class="user-role-select" onchange="GDXApp.handleUserRoleSwitch(this.value)" title="Chuyển góc nhìn vai trò trong Luồng Người dùng">
+          <option value="1">Khách hàng · Minh Thảo</option>
+          <option value="2">Đối tác Thợ · Mai Lan</option>
+          <option value="4">Công ty · An Bình</option>
+          <option value="3">Quản trị · Quang Hào</option>
+          <option value="0">Tài khoản mới</option>
+        </select>
+      `;
+      devSelect = document.getElementById("userRoleSelect");
+    }
+    if (devSelect) devSelect.value = String(state.currentPortal);
   }
 
   if (userAccountBar && (state.isProduction || !isDevFromUrl)) {
@@ -263,9 +277,11 @@ export function renderUserTopbar() {
       const roleLabel =
         state.currentUser.role === "provider"
           ? "Đối tác Thợ"
-          : state.currentUser.role === "admin"
-            ? "Quản trị"
-            : "Khách hàng";
+          : state.currentUser.role === "company"
+            ? "Doanh nghiệp"
+            : state.currentUser.role === "admin"
+              ? "Quản trị"
+              : "Khách hàng";
       userAccountBar.innerHTML = `
       <div class="user-logged-pill">
         <span class="user-logged-name">${state.currentUser.full_name}</span>
@@ -563,11 +579,6 @@ export function switchPortal(
     if (!state.currentUser || state.currentUser.role !== "provider") {
       refreshDemoToken("provider");
     }
-    if (provWidget) provWidget.style.display = "flex";
-    const activeProvider = (db.provider_profiles || []).find((profile) =>
-      String(profile.provider_id) === String(state.activeProviderId),
-    );
-    updateProviderOnlineWidget(activeProvider?.is_available_online);
     const dest = targetScreenId || "2.1";
     renderSidebar(dest);
     go(dest, params, options);
