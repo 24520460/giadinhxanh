@@ -1,9 +1,21 @@
 {
   "version": 2,
   "cleanUrls": true,
+  "regions": ["sin1"],
   "functions": {
     "app.js": {
       "includeFiles": "{public/**/*,backend/**/*,shared/**/*}"
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, stale-while-revalidate=86400"
+        }
+      ]
+    }
+  ]
 }

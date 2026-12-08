@@ -3,11 +3,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const appSource = fs.readFileSync(path.join(__dirname, "../public/js/app.js"), "utf8");
-const start = appSource.indexOf("    async function submitNewBooking() {");
-const end = appSource.indexOf("\n    // 1.3: Theo dõi đơn hàng trực tiếp", start);
-if (start < 0 || end < 0) throw new Error("Could not locate submitNewBooking in public/js/app.js");
-const handlerSource = appSource.slice(start, end);
+const customerSource = fs.readFileSync(path.join(__dirname, "../public/js/portals/customer.js"), "utf8");
+const start = customerSource.indexOf("export async function submitNewBooking() {");
+const end = customerSource.indexOf("\n// 1.3: Theo dõi đơn hàng trực tiếp", start);
+if (start < 0 || end < 0) throw new Error("Could not locate submitNewBooking in public/js/portals/customer.js");
+const handlerSource = customerSource.slice(start, end).replace(/^export /, "");
 
 function createHarness({ mode = "broadcast", missing = null, response } = {}) {
   const scheduled = new Date(Date.now() + 3 * 86400000);
@@ -48,6 +48,9 @@ function createHarness({ mode = "broadcast", missing = null, response } = {}) {
     setAccessibleError: () => {}, showToast: (message, options) => events.push({ type: options?.error ? "error" : "toast", message }),
     switchPortal: (...args) => events.push({ type: "portal", args }),
     go: (...args) => events.push({ type: "go", args }),
+    newBookingAction: () => "new-booking:customer-user-1",
+    isActionPending: () => false,
+    withPendingAction: async (_key, _message, callback) => callback(),
     apiRequest: async (url, options) => {
       const payload = JSON.parse(options.body);
       events.push({ type: "request", url, payload });

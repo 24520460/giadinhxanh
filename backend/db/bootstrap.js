@@ -1,6 +1,9 @@
 const { getSupabaseClient } = require("../config/env");
 const { ensureLocalDb, computeProviderPublicProfiles } = require("./localStore");
 
+const GEO_CACHE_TTL_MS = 10 * 60 * 1000;
+const geoCache = new Map();
+
 const BOOTSTRAP_TABLES = [
   "province",
   "ward",
@@ -35,14 +38,26 @@ function normalizeAssetPath(url) {
   return "/" + url.replace(/^\.\//, "");
 }
 
-async function fetchSupabaseTable(client, tableName) {
-  let target = tableName;
+async function fetchSupabaseTable(client, tableName, cacheScope = "") {
+  const isProvince = tableName === "province" || tableName === "provinces";
+  const isWard = tableName === "ward" || tableName === "wards";
+  const isGeo = isProvince || isWard;
+  const cacheKey = isGeo ? `${cacheScope}:${isProvince ? "provinces" : "wards"}` : "";
+
+  if (isGeo && cacheScope) {
+    const cached = geoCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      return { name: tableName, data: cached.data, error: null };
+    }
+  }
+
+  let target = isProvince ? "provinces" : isWard ? "wards" : tableName;
   let res = await client.from(target).select("*");
-  if (res.error && (tableName === "province" || tableName === "provinces")) {
-    target = tableName === "province" ? "provinces" : "province";
+  if (res.error && isProvince) {
+    target = "province";
     res = await client.from(target).select("*");
-  } else if (res.error && (tableName === "ward" || tableName === "wards")) {
-    target = tableName === "ward" ? "wards" : "ward";
+  } else if (res.error && isWard) {
+    target = "ward";
     res = await client.from(target).select("*");
   }
 
@@ -51,15 +66,21 @@ async function fetchSupabaseTable(client, tableName) {
   }
 
   let allData = res.data || [];
-  if ((target === "ward" || target === "wards") && allData.length === 1000) {
-    for (let page = 1; page < 6; page++) {
+  if (isWard && allData.length === 1000) {
+    const pageRequests = [1, 2, 3, 4, 5].map((page) => {
       const from = page * 1000;
-      const to = from + 999;
-      const { data: pageData, error: pageErr } = await client.from(target).select("*").range(from, to);
-      if (pageErr || !pageData || pageData.length === 0) break;
-      allData = allData.concat(pageData);
-      if (pageData.length < 1000) break;
+      return client.from(target).select("*").range(from, from + 999);
+    });
+    const pageResults = await Promise.all(pageRequests);
+    for (const pageRes of pageResults) {
+      if (pageRes.error || !Array.isArray(pageRes.data) || pageRes.data.length === 0) break;
+      allData = allData.concat(pageRes.data);
+      if (pageRes.data.length < 1000) break;
     }
+  }
+
+  if (isGeo && cacheScope && allData.length > 0) {
+    geoCache.set(cacheKey, { data: allData, expiresAt: Date.now() + GEO_CACHE_TTL_MS });
   }
 
   return { name: tableName, data: allData, error: null };
@@ -127,7 +148,8 @@ async function fetchBootstrapData(isProd = false) {
     }
 
     try {
-      const results = await Promise.all(BOOTSTRAP_TABLES.map((t) => fetchSupabaseTable(client, t)));
+      const cacheScope = config.supabaseUrl || "default";
+      const results = await Promise.all(BOOTSTRAP_TABLES.map((t) => fetchSupabaseTable(client, t, cacheScope)));
       const hasError = results.find((r) => r.error);
       if (hasError) {
         return {
@@ -171,7 +193,8 @@ async function fetchBootstrapData(isProd = false) {
   const localDb = ensureLocalDb();
   if (client) {
     try {
-      const results = await Promise.all(BOOTSTRAP_TABLES.map((t) => fetchSupabaseTable(client, t)));
+      const cacheScope = config.supabaseUrl || "default";
+      const results = await Promise.all(BOOTSTRAP_TABLES.map((t) => fetchSupabaseTable(client, t, cacheScope)));
       const hasError = results.some((r) => r.error && r.name !== "company_profiles");
       if (!hasError) {
         const remoteDb = { session: localDb.session };

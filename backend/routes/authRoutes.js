@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 const { parseBody, sendJson } = require("../utils/http");
 const { isValidPhoneVN, isValidEmail } = require("../utils/validators");
-const { signAuthToken } = require("../middleware/auth");
+const { requireAuthAsync, signAuthToken } = require("../middleware/auth");
 const { saveLocalDb } = require("../db/localStore");
 
 async function handleAuthRoutes(ctx) {
@@ -164,6 +164,86 @@ async function handleAuthRoutes(ctx) {
       token: signAuthToken(safeUser),
       user: safeUser
     });
+    return true;
+  }
+
+  if (method === "POST" && pathname === "/api/auth/change-password") {
+    const authUser = await requireAuthAsync(req, res, client, ["customer"]);
+    if (!authUser) return true;
+
+    const body = await parseBody(req);
+    const currentPassword = String(body.current_password || "");
+    const newPassword = String(body.new_password || "");
+    if (!currentPassword || newPassword.length < 6) {
+      sendJson(res, 400, {
+        ok: false,
+        error: "Hãy nhập mật khẩu hiện tại và mật khẩu mới có ít nhất 6 ký tự.",
+      });
+      return true;
+    }
+    if (currentPassword === newPassword) {
+      sendJson(res, 400, {
+        ok: false,
+        error: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+      });
+      return true;
+    }
+
+    if (isProd) {
+      if (!client?.auth?.admin || !config.supabaseServiceKey) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "Chức năng đổi mật khẩu hiện chưa khả dụng.",
+        });
+        return true;
+      }
+      const { data: accountData, error: accountError } =
+        await client.auth.admin.getUserById(authUser.user_id);
+      const accountEmail = accountData?.user?.email;
+      if (accountError || !accountEmail) {
+        sendJson(res, 400, {
+          ok: false,
+          error: "Không xác minh được tài khoản hiện tại.",
+        });
+        return true;
+      }
+      const { error: verifyError } = await client.auth.signInWithPassword({
+        email: accountEmail,
+        password: currentPassword,
+      });
+      if (verifyError) {
+        sendJson(res, 401, {
+          ok: false,
+          error: "Mật khẩu hiện tại không chính xác.",
+        });
+        return true;
+      }
+      const { error: updateError } = await client.auth.admin.updateUserById(
+        authUser.user_id,
+        { password: newPassword },
+      );
+      if (updateError) {
+        sendJson(res, 400, { ok: false, error: updateError.message });
+        return true;
+      }
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+
+    const user = (db.users || []).find(
+      (item) => String(item.user_id) === String(authUser.user_id),
+    );
+    if (!user || user.password !== currentPassword) {
+      sendJson(res, 401, {
+        ok: false,
+        error: "Mật khẩu hiện tại không chính xác.",
+      });
+      return true;
+    }
+    user.password = newPassword;
+    user.updated_at = new Date().toISOString();
+    saveLocalDb(db);
+    sendJson(res, 200, { ok: true });
     return true;
   }
 
