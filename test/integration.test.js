@@ -376,13 +376,25 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       "/api/provider/online-gps",
       {
         provider_id: prov1Profile.provider_id,
-        is_available_online: true,
-        latitude: 10.731,
-        longitude: 106.715
+        is_available_online: false,
+        lattitude: 0,
+        longtitude: 0
       },
       { Authorization: `Bearer ${prov1Token}` }
     );
     assert.strictEqual(gpsRes.statusCode, 200);
+    assert.strictEqual(gpsRes.data.ok, true);
+    assert.strictEqual(gpsRes.data.provider_profile.user_id, prov1Profile.user_id);
+    assert.strictEqual(gpsRes.data.provider_profile.is_available_online, false);
+    assert.strictEqual(gpsRes.data.provider_profile.lattitude, 0);
+    assert.strictEqual(gpsRes.data.provider_profile.longtitude, 0);
+
+    const bootstrap = await makeRequest("GET", "/api/bootstrap", null, { Authorization: `Bearer ${prov1Token}` });
+    assert.strictEqual(bootstrap.statusCode, 200);
+    const savedProfile = bootstrap.data.db.provider_profiles.find((profile) => profile.user_id === prov1Profile.user_id);
+    assert.strictEqual(savedProfile.is_available_online, false);
+    assert.strictEqual(savedProfile.lattitude, 0);
+    assert.strictEqual(savedProfile.longtitude, 0);
 
     const addrRes = await makeRequest(
       "POST",
@@ -409,5 +421,29 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       Authorization: `Bearer ${adminToken}`
     });
     assert.strictEqual(okAdmin.statusCode, 200);
+  });
+
+  test("INT-09: Provider capabilities persist description and replace or clear areas", async () => {
+    const providerId = prov2Profile.provider_id;
+    const headers = { Authorization: `Bearer ${prov2Token}` };
+    const info = "Nhận việc theo khu vực đã đăng ký.";
+
+    for (const wardIds of [["27403"], ["27403", "27088"], []]) {
+      const result = await makeRequest("PUT", "/api/provider/capabilities", {
+        provider_id: providerId,
+        info,
+        ward_ids: wardIds
+      }, headers);
+      assert.strictEqual(result.statusCode, 200);
+      assert.strictEqual(result.data.ok, true);
+
+      const bootstrap = await makeRequest("GET", "/api/bootstrap", null, headers);
+      assert.strictEqual(bootstrap.statusCode, 200);
+      const { provider_profiles, provider_areas } = bootstrap.data.db;
+      const profile = provider_profiles.find((item) => item.user_id === prov2Profile.user_id);
+      assert.strictEqual(profile.info, info);
+      const confirmedWardIds = provider_areas.filter((area) => area.provider_id === providerId).map((area) => area.ward_id);
+      assert.deepStrictEqual(confirmedWardIds.sort(), [...wardIds].sort());
+    }
   });
 });

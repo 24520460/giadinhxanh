@@ -1,6 +1,6 @@
 import { apiRequest } from "../core/api.js";
 import { go, pushScreenUrl, renderUserTopbar, switchPortal } from "../core/router.js";
-import { state } from "../core/state.js";
+import { getCurrentProviderProfile, state } from "../core/state.js";
 import { Icons, applyUserModeCleanups, initCustomerLocationPicker, showToast } from "../shared/ui-utils.js";
 
 // =====================================================================
@@ -343,6 +343,13 @@ export function quickPersonaLogin(role) {
   handleLogin({ mockRole: { value: role } });
 }
 
+function closeProviderScheduleModal() {
+  const schedule = document.getElementById("providerScheduleModal");
+  if (!schedule) return;
+  schedule.replaceChildren();
+  if (schedule.closest("dialog")?.open) window.GDXApp.closeModal();
+}
+
 export async function handleLogin(form) {
   const hasIdentifier = Boolean(
     form &&
@@ -405,10 +412,14 @@ export async function handleLogin(form) {
   });
 
   if (res && res.ok && res.user) {
+    closeProviderScheduleModal();
     state.currentUser = res.user;
     state.activeUserId = res.user.user_id;
     state.userRole = res.user.role;
-    if (res.token) state.authToken = res.token;
+    state.authToken = res.token ?? null;
+    state.isDemoSession = false;
+    state.currentProviderProfile = getCurrentProviderProfile([res.provider_profile]);
+    state.activeProviderId = state.currentProviderProfile?.provider_id ?? null;
 
     if (window.GDX_DB && Array.isArray(window.GDX_DB.users)) {
       const uIdx = window.GDX_DB.users.findIndex(
@@ -434,15 +445,14 @@ export async function handleLogin(form) {
       }
     }
 
-    if (res.provider_profile) {
-      state.activeProviderId = res.provider_profile.provider_id;
+    if (state.currentProviderProfile) {
       if (window.GDX_DB && Array.isArray(window.GDX_DB.provider_profiles)) {
         const pIdx = window.GDX_DB.provider_profiles.findIndex(
           (p) => String(p.user_id) === String(res.user.user_id),
         );
         if (pIdx >= 0)
-          window.GDX_DB.provider_profiles[pIdx] = res.provider_profile;
-        else window.GDX_DB.provider_profiles.push(res.provider_profile);
+          window.GDX_DB.provider_profiles[pIdx] = state.currentProviderProfile;
+        else window.GDX_DB.provider_profiles.push(state.currentProviderProfile);
       }
     }
 
@@ -530,10 +540,14 @@ export async function handleRegister(form) {
   });
 
   if (res && res.ok && res.user) {
+    closeProviderScheduleModal();
     state.currentUser = res.user;
     state.activeUserId = res.user.user_id;
     state.userRole = res.user.role;
-    if (res.token) state.authToken = res.token;
+    state.authToken = res.token ?? null;
+    state.isDemoSession = false;
+    state.currentProviderProfile = null;
+    state.activeProviderId = null;
 
     if (window.GDX_DB && Array.isArray(window.GDX_DB.users)) {
       const uIdx = window.GDX_DB.users.findIndex(
@@ -565,8 +579,11 @@ export async function handleRegister(form) {
 }
 
 export function handleLogout() {
+  closeProviderScheduleModal();
   state.currentUser = null;
   state.authToken = null;
+  state.isDemoSession = false;
+  state.currentProviderProfile = null;
   state.activeUserId = null;
   state.activeCustomerId = null;
   state.activeProviderId = null;
