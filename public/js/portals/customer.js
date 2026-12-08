@@ -1329,7 +1329,7 @@ export function renderScreen_1_2(container, params = {}) {
           <div class="v3-wiz-row-2">
             <div class="v3-profile-field">
               <label for="wizScheduledTime">2. Ngày &amp; giờ phục vụ</label>
-              <input type="datetime-local" id="wizScheduledTime" class="v3-profile-input" value="${selectedTime}" min="${minBookingTime}" required>
+              <input type="datetime-local" id="wizScheduledTime" class="v3-profile-input" value="${selectedTime}" min="${minBookingTime}" required oninput="GDXApp.updateBookingDraftField('scheduled_time', this.value)">
               <p id="wizScheduledTimeError" class="accessible-error" role="alert"></p>
             </div>
             <div class="booking-address-panel">
@@ -1382,7 +1382,7 @@ export function renderScreen_1_2(container, params = {}) {
 
           <div class="v3-profile-field">
             <label for="wizNotes">Ghi chú cho nhân viên (tùy chọn)</label>
-            <input type="text" id="wizNotes" class="v3-profile-input" value="Hãy ghi điều bạn muốn nói với nhân viên." placeholder="Ví dụ: Mang theo thang chữ A, gọi chuông cửa...">
+            <input type="text" id="wizNotes" class="v3-profile-input" value="${escapeHtml(state.wizardDraft.notes || "")}" placeholder="Ví dụ: Mang theo thang chữ A, gọi chuông cửa..." oninput="GDXApp.updateBookingDraftField('notes', this.value)">
           </div>
         </div>
 
@@ -1590,6 +1590,12 @@ export function selectBookingProvider(providerId) {
   rerenderCustomerScreen("1.2");
 }
 
+export function updateBookingDraftField(field, value) {
+  if (field === "scheduled_time" || field === "notes") {
+    state.wizardDraft[field] = value;
+  }
+}
+
 export function updateBookingSubmitStatus(message, status) {
   const statusEl = document.getElementById("bookingSubmitStatus");
   if (statusEl) statusEl.textContent = status === "error" ? "" : message;
@@ -1688,9 +1694,16 @@ export async function submitNewBooking() {
   const chosenProviderId = isBroadcast ? null : state.selectedProviderId;
   if (
     !isBroadcast &&
-    (chosenProviderId == null || chosenProviderId === "")
+    (chosenProviderId == null || chosenProviderId === "" ||
+      !(db.provider_public_profiles || []).some((provider) =>
+        String(provider.provider_id) === String(chosenProviderId)) ||
+      ((db.provider_services || []).some((item) =>
+        String(item.service_id) === String(svc.service_id)) &&
+        !(db.provider_services || []).some((item) =>
+          String(item.service_id) === String(svc.service_id) &&
+          String(item.provider_id) === String(chosenProviderId))))
   ) {
-    updateBookingSubmitStatus("Vui lòng chọn thợ hoặc chuyển sang điều phối tự động.", "error");
+    showToast("Vui lòng chọn một thợ đang hoạt động cho dịch vụ này hoặc chuyển sang điều phối tự động.", { error: true });
     return;
   }
 
@@ -1718,19 +1731,40 @@ export async function submitNewBooking() {
   const isCurrentWizard = () => state.currentScreen === "1.2" && newBookingAction() === key;
   return withPendingAction(key, "Đang gửi yêu cầu đặt lịch…", async () => {
     updateBookingSubmitStatus("Đang gửi yêu cầu đặt lịch…", "loading");
-    const res = await apiRequest("/api/bookings", {
-      method: "POST",
-      body: JSON.stringify(newBooking),
-    });
-    if (
-      !res ||
-      res.ok !== true ||
-      !res.booking ||
-      res.booking.booking_id == null
-    ) {
+    let res;
+    try {
+      res = await apiRequest("/api/bookings", {
+        method: "POST",
+        body: JSON.stringify(newBooking),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Không thể kết nối máy chủ để tạo đơn.";
+      if (isCurrentWizard()) updateBookingSubmitStatus(message, "error");
+      else showToast(message, { error: true });
+      return;
+    }
+
+    const booking = res?.booking;
+    const bookingId = booking?.booking_id;
+    const validBookingId =
+      (typeof bookingId === "number" && Number.isSafeInteger(bookingId) && bookingId > 0) ||
+      (typeof bookingId === "string" &&
+        (/^[1-9]\d*$/.test(bookingId) ||
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)));
+    const responseMatchesRequest = booking &&
+      (booking.customer_id == null || String(booking.customer_id) === String(newBooking.customer_id)) &&
+      (booking.service_id == null || String(booking.service_id) === String(newBooking.service_id)) &&
+      (booking.provider_id === undefined || String(booking.provider_id ?? "") === String(newBooking.provider_id ?? "")) &&
+      (booking.address == null || booking.address === newBooking.address) &&
+      (booking.ward_id == null || String(booking.ward_id) === String(newBooking.ward_id)) &&
+      (booking.scheduled_time == null || Date.parse(booking.scheduled_time) === schedMs) &&
+      (booking.total_amount == null || Number(booking.total_amount) === totalAmount) &&
+      (booking.status == null || booking.status === "pending") &&
+      (booking.dispatch_type == null || booking.dispatch_type === (isBroadcast ? "broadcast" : "direct"));
+    if (res?.ok !== true || !validBookingId || !responseMatchesRequest) {
       const message =
         (res && res.error) ||
-        "Máy chủ chưa xác nhận tạo đơn. Vui lòng thử lại.";
+        "Phản hồi máy chủ không khớp với thông tin đặt lịch. Vui lòng kiểm tra và thử lại.";
       if (isCurrentWizard()) updateBookingSubmitStatus(message, "error");
       else showToast(message, { error: true });
       return;
@@ -1741,18 +1775,9 @@ export async function submitNewBooking() {
     db.bookings.unshift(realBooking);
 
     db.booking_status_history = db.booking_status_history || [];
-    const nowIso = new Date().toISOString();
-    db.booking_status_history.unshift({
-      history_id: Date.now(),
-      booking_id: realBooking.booking_id,
-      previous_status: null,
-      old_status: null,
-      new_status: "pending",
-      changed_by: newBooking.changed_by || "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
-      reason: "Khách hàng tạo lịch hẹn mới từ giao diện đặt lịch",
-      created_at: nowIso,
-      changed_at: nowIso,
-    });
+    if (res.history && String(res.history.booking_id) === String(realBooking.booking_id)) {
+      db.booking_status_history.unshift(res.history);
+    }
 
     showToast(isBroadcast
       ? `Đã phát đơn #${realBooking.booking_id} tới Hòm thư nhận việc của tất cả thợ trong khu vực!`
