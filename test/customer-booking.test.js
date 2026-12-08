@@ -94,6 +94,20 @@ test("Customer booking direct mode sends selected provider and matching server r
   assert.ok(h.events.some((event) => event.type === "go" && event.args[0] === "1.3"));
 });
 
+test("Customer booking accepts server-authoritative customer and ward IDs", async () => {
+  const h = createHarness({
+    response: (payload) => ({
+      ok: true,
+      booking: { booking_id: 92, ...payload, customer_id: 202, ward_id: "27404" },
+      history: { booking_id: 92, new_status: "pending" },
+    }),
+  });
+  await h.submit();
+  assert.equal(h.db.bookings[0].customer_id, 202);
+  assert.equal(h.db.bookings[0].ward_id, "27404");
+  assert.ok(h.events.some((event) => event.type === "go" && event.args[0] === "1.3"));
+});
+
 test("Customer booking missing required values does not call API", async () => {
   for (const field of ["wizAddress", "wizWardSelect", "wizScheduledTime"]) {
     const h = createHarness({ missing: field });

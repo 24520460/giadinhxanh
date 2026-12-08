@@ -1751,12 +1751,10 @@ export async function submitNewBooking() {
       (typeof bookingId === "string" &&
         (/^[1-9]\d*$/.test(bookingId) ||
           /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)));
+    // The API derives customer identity from the token and may normalize provider or ward IDs.
     const responseMatchesRequest = booking &&
-      (booking.customer_id == null || String(booking.customer_id) === String(newBooking.customer_id)) &&
       (booking.service_id == null || String(booking.service_id) === String(newBooking.service_id)) &&
-      (booking.provider_id === undefined || String(booking.provider_id ?? "") === String(newBooking.provider_id ?? "")) &&
       (booking.address == null || booking.address === newBooking.address) &&
-      (booking.ward_id == null || String(booking.ward_id) === String(newBooking.ward_id)) &&
       (booking.scheduled_time == null || Date.parse(booking.scheduled_time) === schedMs) &&
       (booking.total_amount == null || Number(booking.total_amount) === totalAmount) &&
       (booking.status == null || booking.status === "pending") &&
