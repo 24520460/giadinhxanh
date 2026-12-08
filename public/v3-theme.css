@@ -3897,7 +3897,6 @@ button.v3-address-pill-text::after {
     flex: 1 1 100%;
   }
 }
-<<<<<<< HEAD
 
 /* Responsive controls shared by the Customer and Provider portals */
 body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) #userMainNav {
@@ -4089,7 +4088,7 @@ body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) .ai-quick-p
   max-block-size: min(156px, 26svh);
   white-space: normal;
 }
-=======
+
 .auth-split-card {
   display: block !important;
   width: min(100%, 540px);
@@ -4106,4 +4105,3 @@ body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) .ai-quick-p
     padding: 32px 24px;
   }
 }
->>>>>>> origin/main

@@ -12,67 +12,6 @@ const incidentAction = (bookingId) => `provider-incident:${bookingId}`;
 const submittedLocalForms = new WeakSet();
 
 
-<<<<<<< HEAD
-// --- COMPONENT 2.5: PROVIDER STATUS & GPS TOGGLE ---
-export function toggleProviderOnline() {
-  if (isActionPending(onlineGpsAction)) return;
-  const prov = window.GDX_DB.provider_profiles.find(
-    (p) => p.provider_id === state.activeProviderId,
-  );
-  if (!prov) return;
-  const providerId = state.activeProviderId;
-  const online = !prov.is_available_online;
-  return withPendingAction(onlineGpsAction, "Đang cập nhật trạng thái…", async () => {
-    const res = await apiRequest("/api/provider/online-gps", {
-      method: "PATCH",
-      body: JSON.stringify({ provider_id: providerId, is_available_online: online }),
-    });
-    if (!res?.ok) {
-      showToast(res?.error || "Không thể cập nhật trạng thái nhận việc.", { error: true });
-      return;
-    }
-    prov.is_available_online = res.provider_profile?.is_available_online ?? online;
-    if (state.activeProviderId !== providerId) return;
-    updateProviderOnlineWidget(prov.is_available_online);
-    showToast(`Trạng thái nhận việc: ${prov.is_available_online ? "Đang trực tuyến" : "Tạm nghỉ"}`);
-    if (state.currentScreen === "2.1") go("2.1", state.currentRouteParams);
-  });
-}
-
-export function refreshProviderGPS() {
-  if (isActionPending(onlineGpsAction)) return;
-  const prov = window.GDX_DB.provider_profiles.find(
-    (p) => p.provider_id === state.activeProviderId,
-  );
-  if (!prov) return;
-  const providerId = state.activeProviderId;
-  const lattitude = Number(
-    (prov.lattitude + (Math.random() - 0.5) * 0.002).toFixed(6),
-  );
-  const longtitude = Number(
-    (prov.longtitude + (Math.random() - 0.5) * 0.002).toFixed(6),
-  );
-
-  return withPendingAction(onlineGpsAction, "Đang cập nhật tọa độ…", async () => {
-    const res = await apiRequest("/api/provider/online-gps", {
-      method: "PATCH",
-      body: JSON.stringify({ provider_id: providerId, lattitude, longtitude }),
-    });
-    if (!res?.ok) {
-      showToast(res?.error || "Không thể cập nhật tọa độ vị trí.", { error: true });
-      return;
-    }
-    prov.lattitude = res.provider_profile?.lattitude ?? lattitude;
-    prov.longtitude = res.provider_profile?.longtitude ?? longtitude;
-    if (state.activeProviderId !== providerId) return;
-    const gpsEl = document.getElementById("providerGpsText");
-    if (gpsEl) gpsEl.textContent = `${prov.lattitude}, ${prov.longtitude}`;
-    showToast(`Đã cập nhật tọa độ: ${prov.lattitude}, ${prov.longtitude}`);
-    if (state.currentScreen === "2.1" || state.currentScreen === "2.2") {
-      go(state.currentScreen, state.currentRouteParams);
-    }
-  });
-=======
 const providerForms = new WeakMap();
 
 function getProviderSession(profile) {
@@ -246,7 +185,6 @@ export function refreshProviderGPS() {
     const { latitude, longitude } = await devicePosition();
     return requireProviderCoordinates(latitude, longitude);
   }, "Đã lưu tọa độ GPS.");
->>>>>>> origin/main
 }
 
 
@@ -427,12 +365,8 @@ export async function renderScreen_2_1(container) {
   if (ownedProfile) applyProviderProfile(ownedProfile, version);
   const displayedProfile = getCurrentProviderProfile() ?? provider;
 
-<<<<<<< HEAD
-  const isOnline = provider.is_available_online;
-  updateProviderOnlineWidget(isOnline);
-=======
   const isOnline = displayedProfile.is_available_online;
->>>>>>> origin/main
+  updateProviderOnlineWidget(isOnline);
   page.querySelector(".v3-jobs-header").insertAdjacentHTML("beforeend", `
     <button type="button" id="providerJobStatus" class="v3-jobs-status-pill ${isOnline ? "is-online" : "is-offline"}" onclick="GDXApp.openModal('2.5')" style="border:none; cursor:pointer;" title="Cập nhật trạng thái nhận việc & GPS">
       <span class="v3-jobs-status-dot" aria-hidden="true"></span>
@@ -1222,31 +1156,6 @@ export function renderScreen_2_4(container) {
         </div>
       </div>
 
-<<<<<<< HEAD
-      <div class="field-group">
-        <label class="field-label" for="cfgProvInfo">Giới thiệu kinh nghiệm hiển thị với khách hàng</label>
-        <textarea id="cfgProvInfo" name="info" class="textarea" rows="2" required>${prov.info}</textarea>
-      </div>
-
-      <fieldset class="choice-fieldset">
-        <legend class="field-label">Phường / Xã đăng ký hoạt động</legend>
-        <div class="choice-grid-3">
-          ${db.ward
-            .filter((w) => w.provinceId === "79")
-            .map(
-              (w) => `
-            <label class="choice-card">
-              <input type="checkbox" name="wardIds" value="${w.ward_id}" ${myWardIds.includes(w.ward_id) ? "checked" : ""}>
-              <div>
-                <div style="font-weight:600;">${w.name}</div>
-                <div class="field-hint num">Mã: ${w.ward_id}</div>
-              </div>
-            </label>`,
-            )
-            .join("")}
-        </div>
-      </fieldset>
-=======
       <fieldset class="form-stack provider-config-fields">
         <div class="field-group">
           <label class="field-label" for="cfgProvInfo">Giới thiệu kinh nghiệm hiển thị với khách hàng</label>
@@ -1274,7 +1183,6 @@ export function renderScreen_2_4(container) {
         <p role="status"></p>
         <button type="button" class="btn btn-secondary btn-sm" data-provider-sync-retry>Kiểm tra lại trên máy chủ</button>
       </div>
->>>>>>> origin/main
 
       <p id="providerConfigError" class="accessible-error" role="alert" data-validation-error></p>
       <div style="display:flex; justify-content:flex-end;">
@@ -1294,32 +1202,6 @@ export function renderScreen_2_4(container) {
   renderProviderRequestControls();
 }
 
-<<<<<<< HEAD
-export function saveProviderConfig(form) {
-  if (!isCurrentForm(form)) return;
-  return withPendingAction(providerConfigAction(), "Đang lưu hồ sơ và khu vực…", async () => {
-    const feedback = form.querySelector("[data-validation-error]");
-    setAccessibleError(feedback, "");
-    const providerId = state.activeProviderId;
-    const info = form.info ? form.info.value : "";
-    const wardIds = Array.from(form.querySelectorAll('input[name="wardIds"]:checked'), (el) => el.value);
-    const res = await apiRequest("/api/provider/capabilities", {
-      method: "PUT",
-      body: JSON.stringify({ provider_id: providerId, info, ward_ids: wardIds }),
-    });
-    if (!res?.ok) {
-      showRequestError(feedback, res?.error || "Không thể lưu hồ sơ và khu vực nhận việc.");
-      return;
-    }
-
-    const db = window.GDX_DB;
-    const prov = db.provider_profiles.find((p) => String(p.provider_id) === String(providerId));
-    if (prov && form.info) prov.info = res.provider_profile?.info ?? info;
-    db.provider_areas = (db.provider_areas || []).filter((pa) => String(pa.provider_id) !== String(providerId));
-    db.provider_areas.push(...wardIds.map((wardId) => ({ provider_id: providerId, ward_id: wardId })));
-    showToast("Đã lưu thông tin mô tả và khu vực nhận việc!");
-    if (state.currentScreen === "2.4" && state.activeProviderId === providerId) go("2.4");
-=======
 function reportProviderConfigWarning(form, message) {
   if (!form.isConnected) {
     showToast(message);
@@ -1396,7 +1278,6 @@ export function saveProviderConfig(form) {
 
     formState.submittedConfig = config;
     await verifyProviderConfig(form, session, config);
->>>>>>> origin/main
   });
 }
 
@@ -1435,14 +1316,9 @@ export function renderModal_2_5(el) {
           <input type="number" step="any" min="-180" max="180" id="provGpsLng" name="longtitude" class="input num" value="${coordinates?.longtitude ?? ""}" required>
         </div>
       </div>
-<<<<<<< HEAD
-      <p id="providerGpsError" class="accessible-error" role="alert" data-validation-error></p>
-    </div>
-=======
       <span data-provider-pending role="status" hidden>Đang lưu và kiểm tra dữ liệu trên máy chủ…</span>
       <span data-provider-error role="alert" hidden></span>
     </fieldset>
->>>>>>> origin/main
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
       <button type="submit" class="btn btn-primary" data-pending-action="provider-online-gps">Lưu trạng thái &amp; GPS</button>
@@ -1465,27 +1341,6 @@ function submitLocalFormOnce(form) {
 }
 
 export function saveProviderOnlineGps(form) {
-<<<<<<< HEAD
-  if (isActionPending(onlineGpsAction) || !submitLocalFormOnce(form)) return;
-  const db = window.GDX_DB;
-  const prov =
-    (db.provider_profiles || []).find(
-      (p) => p.provider_id === state.activeProviderId,
-    ) || (db.provider_profiles || [])[0];
-  if (prov) {
-    prov.is_available_online = Boolean(form.is_available_online.checked);
-    prov.lattitude = Number(form.lattitude.value);
-    prov.longtitude = Number(form.longtitude.value);
-    updateProviderOnlineWidget(prov.is_available_online);
-  }
-  closeModal();
-  showToast(
-    prov && prov.is_available_online
-      ? "Đã bật nhận việc và cập nhật GPS trong phiên này."
-      : "Đã chuyển sang trạng thái tạm nghỉ trong phiên này.",
-  );
-  go(state.currentScreen);
-=======
   return saveProviderPresence(() => ({
     is_available_online: form.elements.is_available_online.checked,
     ...requireProviderCoordinates(
@@ -1493,7 +1348,6 @@ export function saveProviderOnlineGps(form) {
       form.elements.longtitude.valueAsNumber,
     ),
   }), "Đã lưu trạng thái nhận việc và GPS.", form);
->>>>>>> origin/main
 }
 
 // 2.6: Xem lịch làm việc & lịch nghỉ phép
@@ -1505,111 +1359,6 @@ export function renderModal_2_6(el, params = {}) {
       <h2 class="modal-title">Lịch làm việc &amp; lịch nghỉ phép</h2>
       <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng">&times;</button>
     </div>
-<<<<<<< HEAD
-    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng cài đặt lịch làm việc">&times;</button>
-  </div>
-  <div class="modal-body form-stack">
-    <div class="v3-seg-tabs" role="group" aria-label="Loại lịch làm việc">
-      <button type="button" id="providerWeeklySchedule" aria-pressed="${activeTab === "schedule"}" class="v3-seg-tab ${activeTab === "schedule" ? "is-active" : ""}" onclick="GDXApp.openModal('2.6', {tab: 'schedule'}); document.getElementById(this.id)?.focus({preventScroll:true});">
-        Lịch làm việc định kỳ
-      </button>
-      <button type="button" id="providerExceptionSchedule" aria-pressed="${activeTab === "exception"}" class="v3-seg-tab ${activeTab === "exception" ? "is-active" : ""}" onclick="GDXApp.openModal('2.6', {tab: 'exception'}); document.getElementById(this.id)?.focus({preventScroll:true});">
-        Xin nghỉ phép đột xuất
-      </button>
-    </div>
-
-    ${
-      activeTab === "schedule"
-        ? `
-      <form class="form-stack" onsubmit="event.preventDefault(); GDXApp.addWeeklySchedule(this);">
-        <div class="field-group">
-          <label class="field-label" for="schDay">Thứ trong tuần (day_of_week)</label>
-          <select id="schDay" name="day_of_week" class="select">
-            <option value="1">Thứ Hai (1)</option>
-            <option value="2">Thứ Ba (2)</option>
-            <option value="3">Thứ Tư (3)</option>
-            <option value="4">Thứ Năm (4)</option>
-            <option value="5">Thứ Sáu (5)</option>
-            <option value="6" selected>Thứ Bảy (6)</option>
-            <option value="0">Chủ Nhật (0)</option>
-          </select>
-        </div>
-        <div class="form-row-2">
-          <div class="field-group">
-            <label class="field-label" for="schStart">Giờ bắt đầu (start_time)</label>
-            <input type="time" id="schStart" name="start_time" class="input num" value="08:00" required>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="schEnd">Giờ kết thúc (end_time)</label>
-            <input type="time" id="schEnd" name="end_time" class="input num" value="17:30" required>
-          </div>
-        </div>
-        <p id="providerWeeklyError" class="accessible-error" role="alert" data-validation-error></p>
-        <div class="modal-footer" style="padding-inline:0; padding-bottom:0;">
-          <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
-          <button type="submit" class="btn btn-primary">Lưu khung giờ làm việc</button>
-        </div>
-      </form>`
-        : `
-      <form class="form-stack" onsubmit="event.preventDefault(); GDXApp.addExceptionSchedule(this);">
-        <div class="field-group">
-          <label class="field-label" for="excDate">Ngày xin nghỉ (exception_date)</label>
-          <input type="date" id="excDate" name="exception_date" class="input num" value="2026-10-28" required>
-        </div>
-        <div class="form-row-2">
-          <div class="field-group">
-            <label class="field-label" for="excStart">Từ giờ (start_time)</label>
-            <input type="time" id="excStart" name="start_time" class="input num" value="08:00" required>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="excEnd">Đến giờ (end_time)</label>
-            <input type="time" id="excEnd" name="end_time" class="input num" value="18:00" required>
-          </div>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="excReason">Lý do nghỉ phép (reason)</label>
-          <input type="text" id="excReason" name="reason" class="input" value="Về quê giải quyết việc gia đình" required>
-        </div>
-        <p id="providerExceptionError" class="accessible-error" role="alert" data-validation-error></p>
-        <div class="modal-footer" style="padding-inline:0; padding-bottom:0;">
-          <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
-          <button type="submit" class="btn btn-primary">Xác nhận đăng ký nghỉ</button>
-        </div>
-      </form>`
-    }
-  </div>
-`;
-}
-
-export function addWeeklySchedule(form) {
-  if (!submitLocalFormOnce(form)) return;
-  window.GDX_DB.availability_schedules.push({
-    availability_id: Date.now(),
-    provider_id: state.activeProviderId,
-    day_of_week: Number(form.day_of_week.value),
-    start_time: form.start_time.value,
-    end_time: form.end_time.value,
-  });
-  closeModal();
-  showToast("Đã cập nhật khung giờ làm việc định kỳ trong phiên này.");
-  if (state.currentScreen === "2.3") go("2.3");
-}
-
-export function addExceptionSchedule(form) {
-  if (!submitLocalFormOnce(form)) return;
-  window.GDX_DB.availability_exceptions.push({
-    exception_id: Date.now(),
-    provider_id: state.activeProviderId,
-    exception_date: form.exception_date.value,
-    start_time: form.start_time.value,
-    end_time: form.end_time.value,
-    reason: form.reason.value,
-  });
-  closeModal();
-  showToast("Đã ghi nhận lịch nghỉ phép đột xuất trong phiên này.");
-  if (state.currentScreen === "2.3") go("2.3");
-}
-=======
     <div class="modal-body form-stack" id="providerScheduleModal">
       ${profile ? `
         <p class="field-hint" role="status">${providerScheduleWriteUnavailable}</p>
@@ -1627,7 +1376,6 @@ export function addWeeklySchedule() {
 }
 
 export { addWeeklySchedule as addExceptionSchedule };
->>>>>>> origin/main
 
 // 2.7: Kê khai Chi phí phát sinh (Incidental Cost)
 export function renderModal_2_7(el, params = {}) {

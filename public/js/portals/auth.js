@@ -1,12 +1,7 @@
 import { apiRequest } from "../core/api.js";
 import { go, pushScreenUrl, renderUserTopbar, switchPortal } from "../core/router.js";
-<<<<<<< HEAD
-import { state } from "../core/state.js";
-import { Icons, applyUserModeCleanups, initCustomerLocationPicker, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
-=======
 import { getCurrentProviderProfile, state } from "../core/state.js";
-import { Icons, applyUserModeCleanups, initCustomerLocationPicker, showToast } from "../shared/ui-utils.js";
->>>>>>> origin/main
+import { Icons, applyUserModeCleanups, initCustomerLocationPicker, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
 
 // =====================================================================
 // SCREEN RENDERERS: PHÂN HỆ 0 (AUTH & ONBOARDING: 0.1 – 0.5)

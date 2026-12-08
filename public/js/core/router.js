@@ -1,12 +1,7 @@
 import { refreshDemoToken } from "./api.js";
 import { formatSeconds } from "./formatters.js";
-<<<<<<< HEAD
-import { SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
-import { applyPendingActions, applyUserModeCleanups, showToast, updateProviderOnlineWidget } from "../shared/ui-utils.js";
-=======
 import { getCurrentProviderProfile, getProviderCoordinates, isCurrentProviderSession, SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
-import { applyUserModeCleanups, showToast } from "../shared/ui-utils.js";
->>>>>>> origin/main
+import { applyPendingActions, applyUserModeCleanups, showToast, updateProviderOnlineWidget } from "../shared/ui-utils.js";
 
 export const SCREEN_RENDERERS = {};
 export function registerScreenRenderers(map) {
@@ -568,14 +563,11 @@ export function switchPortal(
     if (!state.currentUser || state.currentUser.role !== "provider") {
       refreshDemoToken("provider");
     }
-<<<<<<< HEAD
     if (provWidget) provWidget.style.display = "flex";
     const activeProvider = (db.provider_profiles || []).find((profile) =>
       String(profile.provider_id) === String(state.activeProviderId),
     );
     updateProviderOnlineWidget(activeProvider?.is_available_online);
-=======
->>>>>>> origin/main
     const dest = targetScreenId || "2.1";
     renderSidebar(dest);
     go(dest, params, options);

@@ -16,17 +16,7 @@ import {
 } from "../core/formatters.js";
 import { go, switchPortal } from "../core/router.js";
 import { state } from "../core/state.js";
-<<<<<<< HEAD
 import { Icons, applyPendingActions, applyUserModeCleanups, handleProvinceChange, initCustomerLocationPicker, isActionPending, isCurrentForm, restoreFocus, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
-=======
-import {
-  Icons,
-  applyUserModeCleanups,
-  handleProvinceChange,
-  initCustomerLocationPicker,
-  showToast,
-} from "../shared/ui-utils.js";
->>>>>>> origin/main
 
 let trackingPollTimer = null;
 let trackingPollInFlight = false;
@@ -1650,14 +1640,10 @@ export async function submitNewBooking() {
 
   const addressVal = addrEl ? addrEl.value.trim() : "";
   if (!addressVal) {
-<<<<<<< HEAD
     showToast(
       "Vui lòng lưu địa chỉ mặc định trong hồ sơ trước khi đặt lịch.",
       { error: true },
     );
-=======
-    showToast("Vui lòng lưu địa chỉ mặc định trong hồ sơ trước khi đặt lịch.");
->>>>>>> origin/main
     go("1.5");
     return;
   }
@@ -1700,16 +1686,11 @@ export async function submitNewBooking() {
 
   const isBroadcast = state.wizardProviderMode !== "direct";
   const chosenProviderId = isBroadcast ? null : state.selectedProviderId;
-<<<<<<< HEAD
   if (
     !isBroadcast &&
     (chosenProviderId == null || chosenProviderId === "")
   ) {
     updateBookingSubmitStatus("Vui lòng chọn thợ hoặc chuyển sang điều phối tự động.", "error");
-=======
-  if (!isBroadcast && (chosenProviderId == null || chosenProviderId === "")) {
-    showToast("Vui lòng chọn thợ hoặc chuyển sang điều phối tự động.");
->>>>>>> origin/main
     return;
   }
 
@@ -1780,47 +1761,11 @@ export async function submitNewBooking() {
       state.selectedBookingId = realBooking.booking_id;
       go("1.3", { bookingId: realBooking.booking_id });
     }
-<<<<<<< HEAD
   }, { announce: false });
-=======
-  }
-
-  const realBooking = res.booking;
-  db.bookings = db.bookings || [];
-  db.bookings.unshift(realBooking);
-
-  db.booking_status_history = db.booking_status_history || [];
-  const nowIso = new Date().toISOString();
-  const actorId = state.activeUserId || "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
-  db.booking_status_history.unshift({
-    history_id: Date.now(),
-    booking_id: realBooking.booking_id,
-    previous_status: null,
-    old_status: null,
-    new_status: "pending",
-    changed_by: actorId,
-    reason: "Khách hàng tạo lịch hẹn mới từ giao diện đặt lịch",
-    created_at: nowIso,
-    changed_at: nowIso,
-  });
-
-  state.selectedBookingId = realBooking.booking_id;
-  if (isBroadcast) {
-    showToast(
-      `Đã phát đơn #${realBooking.booking_id} tới Hòm thư nhận việc của tất cả thợ trong khu vực!`,
-    );
-  } else {
-    showToast(
-      `Đã tạo đơn #${realBooking.booking_id} và gửi thông báo trực tiếp tới Đối tác thợ!`,
-    );
-  }
-  go("1.3", { bookingId: realBooking.booking_id });
->>>>>>> origin/main
 }
 
 // 1.3: Theo dõi đơn hàng trực tiếp (Live Tracking)
 
-<<<<<<< HEAD
 export function closeTrackingDetailsDrawer() {
   const drawer = document.getElementById("v3TrackDetailsDrawer");
   if (!drawer?.classList.contains("is-open")) return false;
@@ -1830,9 +1775,6 @@ export function closeTrackingDetailsDrawer() {
   restoreFocus(opener);
   return true;
 }
-
-=======
->>>>>>> origin/main
 async function pollTrackingBooking(container, bookingId) {
   if (state.currentScreen !== "1.3" || !container.isConnected) {
     if (trackingPollTimer !== null) clearInterval(trackingPollTimer);
@@ -2659,20 +2601,10 @@ export async function saveCustomerProfile(form) {
   const lat = Number(form.latitude.value);
   const lng = Number(form.longitude.value);
 
-<<<<<<< HEAD
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     const invalidCoordinate = !Number.isFinite(lat) || Math.abs(lat) > 90 ? form.latitude : form.longitude;
     setAccessibleError(feedback, "Vui lòng chọn tọa độ hợp lệ trên bản đồ.", invalidCoordinate);
     invalidCoordinate.focus();
-=======
-  if (
-    !Number.isFinite(lat) ||
-    !Number.isFinite(lng) ||
-    Math.abs(lat) > 90 ||
-    Math.abs(lng) > 180
-  ) {
-    showToast("Vui lòng chọn tọa độ hợp lệ trên bản đồ.");
->>>>>>> origin/main
     return;
   }
 
@@ -2761,7 +2693,6 @@ export async function openAddAddressModal(addressId = null) {
   return withPendingAction(key, "Đang cập nhật địa chỉ…", async () => {
     const result = await apiRequest("/api/customer/addresses/" + encodeURIComponent(current.address_id), {
       method: "PUT",
-<<<<<<< HEAD
       body: JSON.stringify({ ...input, ward_id: current.ward_id }),
     });
     if (!result?.ok || !result.address) {
@@ -2773,25 +2704,6 @@ export async function openAddAddressModal(addressId = null) {
     showToast("Đã cập nhật địa chỉ.");
     if (state.currentScreen === "1.5") go("1.5");
   });
-=======
-      body: JSON.stringify({
-        tag: tag.trim(),
-        street_address: streetAddress.trim(),
-        ward_id: current.ward_id,
-      }),
-    },
-  );
-  if (!result?.ok || !result.address) {
-    showToast(
-      result?.error ||
-        "Kh\u00f4ng th\u1ec3 c\u1eadp nh\u1eadt \u0111\u1ecba ch\u1ec9.",
-    );
-    return;
-  }
-  Object.assign(current, result.address);
-  showToast("\u0110\u00e3 c\u1eadp nh\u1eadt \u0111\u1ecba ch\u1ec9.");
-  go("1.5");
->>>>>>> origin/main
 }
 
 // 1.6: Danh sách Dịch vụ & Thợ yêu thích (FR-FAV-001)
