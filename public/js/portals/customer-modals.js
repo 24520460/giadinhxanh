@@ -343,19 +343,24 @@ export function confirmBookingPayment(bookingId, method = "CASH") {
   return withPendingAction(key, "Đang xác nhận thanh toán…", async () => {
     const feedback = checkout?.dataset.pendingAction === key ? document.getElementById("checkoutPaymentError") : null;
     setAccessibleError(feedback, "");
-    const res = await apiRequest(`/api/bookings/${bookingId}/pay`, {
-      method: "POST",
-      body: JSON.stringify({
-        booking_id: bookingId,
-        method,
-        changed_by: getCustomerActorId(),
-      }),
-    });
+    let res;
+    try {
+      res = await apiRequest(`/api/bookings/${bookingId}/pay`, {
+        method: "POST",
+        body: JSON.stringify({
+          booking_id: bookingId,
+          method,
+          changed_by: getCustomerActorId(),
+        }),
+      });
+    } catch (error) {
+      res = { ok: false, error: error?.message };
+    }
     if (!paymentConfirmed(res, bookingId)) {
       showRequestError(feedback, res?.error || "Máy chủ chưa xác nhận thanh toán. Vui lòng thử lại.");
       return;
     }
-    if (bk) bk.payment_status = "paid";
+    if (bk) Object.assign(bk, res.booking || {}, { payment_status: "paid" });
     const sameCheckout = feedback?.isConnected && document.getElementById("appModal")?.open;
     if (sameCheckout) closeModal();
     showToast(`Đã ghi nhận thanh toán hóa đơn #${bookingId} thành công!`);
@@ -517,16 +522,21 @@ export function executeQrPaymentSuccess(bookingId) {
     const total = (bk.total_amount || 0) + (bk.total_incidental || 0);
     const txId = "VCB-QR" + Date.now().toString().slice(-7);
     const actorUuid = getCustomerActorId();
-    const result = await apiRequest(`/api/bookings/${actualId}/pay`, {
-      method: "POST",
-      body: JSON.stringify({
-        booking_id: actualId,
-        method: "VIETQR_BANK_TRANSFER",
-        transaction_id: txId,
-        amount: total,
-        changed_by: actorUuid,
-      }),
-    });
+    let result;
+    try {
+      result = await apiRequest(`/api/bookings/${actualId}/pay`, {
+        method: "POST",
+        body: JSON.stringify({
+          booking_id: actualId,
+          method: "VIETQR_BANK_TRANSFER",
+          transaction_id: txId,
+          amount: total,
+          changed_by: actorUuid,
+        }),
+      });
+    } catch (error) {
+      result = { ok: false, error: error?.message };
+    }
     const currentView = getQrPaymentView(actualId);
     if (!paymentConfirmed(result, actualId)) {
       showRequestError(currentView?.querySelector("#vietqrPaymentError"),
@@ -536,9 +546,11 @@ export function executeQrPaymentSuccess(bookingId) {
 
     const paidAt = result.paid_at || new Date().toISOString();
     const confirmedTxId = result.transaction_id || txId;
-    bk.payment_status = "paid";
-    bk.paid_at = paidAt;
-    bk.updated_at = result.booking?.updated_at || paidAt;
+    Object.assign(bk, result.booking || {}, {
+      payment_status: "paid",
+      paid_at: result.paid_at || result.booking?.paid_at || paidAt,
+      updated_at: result.booking?.updated_at || result.paid_at || paidAt,
+    });
     (db.booking_status_history ??= []).unshift({
       history_id: Date.now(),
       booking_id: actualId,
@@ -673,17 +685,22 @@ export function submitBookingReview(bookingId, form) {
   return withPendingAction(reviewAction(bookingId), "Đang gửi đánh giá…", async () => {
     const feedback = form.querySelector("[data-validation-error]");
     setAccessibleError(feedback, "");
-    const result = await apiRequest("/api/reviews", {
-      method: "POST",
-      body: JSON.stringify({
-        booking_id: bookingId,
-        customer_id: bk.customer_id,
-        provider_id: bk.provider_id,
-        rating: state.reviewRating,
-        comment: form.comment.value,
-      }),
-    });
-    if (!result?.ok || !result.review) {
+    let result;
+    try {
+      result = await apiRequest("/api/reviews", {
+        method: "POST",
+        body: JSON.stringify({
+          booking_id: bookingId,
+          customer_id: bk.customer_id,
+          provider_id: bk.provider_id,
+          rating: state.reviewRating,
+          comment: form.comment.value,
+        }),
+      });
+    } catch (error) {
+      result = { ok: false, error: error?.message };
+    }
+    if (result?.ok !== true || !result.review) {
       showRequestError(feedback, result?.error || "Không thể gửi đánh giá. Vui lòng thử lại.");
       return;
     }
@@ -728,11 +745,16 @@ export function confirmCancelBooking(bookingId, form) {
     setAccessibleError(feedback, "");
     const actorUuid = getCustomerActorId();
     const reason = form.reason.value;
-    const res = await apiRequest(`/api/bookings/${bookingId}/cancel`, {
-      method: "POST",
-      body: JSON.stringify({ user_id: actorUuid, reason }),
-    });
-    if (!res?.ok || res.booking?.status !== "cancelled" || String(res.booking.booking_id) !== String(bookingId)) {
+    let res;
+    try {
+      res = await apiRequest(`/api/bookings/${bookingId}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ user_id: actorUuid, reason }),
+      });
+    } catch (error) {
+      res = { ok: false, error: error?.message };
+    }
+    if (res?.ok !== true || res.booking?.status !== "cancelled" || String(res.booking.booking_id) !== String(bookingId)) {
       showRequestError(feedback, res?.error || "Máy chủ chưa xác nhận hủy lịch. Vui lòng thử lại.");
       return;
     }
@@ -741,7 +763,7 @@ export function confirmCancelBooking(bookingId, form) {
     const bk = db.bookings.find((b) => String(b.booking_id) === String(bookingId));
     if (bk && bk.status !== "cancelled") {
       const oldStatus = bk.status;
-      bk.status = "cancelled";
+      Object.assign(bk, res.booking);
       const nowIso = res.booking.updated_at || new Date().toISOString();
       (db.booking_status_history ??= []).unshift({
         history_id: Date.now(),
