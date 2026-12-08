@@ -6,7 +6,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test test/api.test.js",
-    "test:unit": "node --test test/unit.test.js",
+    "test:unit": "node --test test/unit.test.js test/customer-modals.test.js",
     "test:integration": "node --test test/integration.test.js",
     "test:e2e": "node --test test/e2e.test.js",
     "test:all": "node --test test/unit.test.js test/api.test.js test/integration.test.js test/e2e.test.js",
