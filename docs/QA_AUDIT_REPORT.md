@@ -1,3 +1,37 @@
+## Lượt tái kiểm thử workspace — 08/12/2026 (UTC+07:00)
+
+Phần này ghi kết quả chạy trên workspace hiện tại và thay thế số liệu cũ bên dưới khi đánh giá trạng thái hiện tại. Không chạy `test:all`: các suite HTTP/E2E cùng dùng cổng 3000 và gọi endpoint reset Local Store. API, Integration và E2E chạy tuần tự trong bản sao tạm ở `%TEMP%\giadinhxanh-qa-3849174dc56c428ba8c62ebd7b1dbe1a`; bản sao không chứa `.env`, `.env.local` hay `backend/data/local-db.json` ban đầu. Unit được chạy ở workspace để phát hiện lỗi ghi dữ liệu và sau đó chạy lại an toàn.
+
+### Commit và môi trường
+
+- `HEAD`: `219342c87e864cfdcb047ad09ad0a9dcecc59fe8`.
+- Hãy xem đây là kết quả trên **working tree chưa commit**, không phải checkout sạch của riêng SHA trên: các file frontend liệt kê bên dưới còn marker xung đột merge; `test/integration.test.js` và các file khác cũng có thay đổi cục bộ.
+- Windows `10.0.26300.0`; Node.js `v24.21.0`; npm `12.2.3`; Microsoft Edge `158.0.4370.61`; `puppeteer-core` `24.43.1`.
+- Không có biến môi trường Supabase/Database trong tiến trình kiểm thử. Các suite HTTP dùng Local Store của bản sao tạm. Lượt E2E sandbox ban đầu bị hủy khi browser không khởi động; lượt đo dưới đây là lần chạy đầy đủ ngoài sandbox.
+
+### Kết quả thực tế
+
+| Suite | Lệnh | Tổng | Pass | Fail | Cancelled / Skip | Exit | Kết quả |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Lint | `npm run lint` | — | — | — | — | 0 | Exit 0; lệnh hiện tại chỉ kiểm tra cú pháp `server.js`, các đối số file còn lại không được xác nhận riêng. |
+| Unit | `npm run test:unit` | 12 | 12 | 0 | 0 / 0 | 0 | Pass sau khi sửa test để không ghi fake DB xuống Local Store. |
+| API | `npm test` | 28 | 27 | 1 | 0 / 0 | 1 | Reverse geocoding trả `ok: false` thay vì giá trị kỳ vọng. |
+| Integration | `npm run test:integration` | 10 | 10 | 0 | 0 / 0 | 0 | Pass; gồm `[200, 409]`, broadcast, direct dispatch, ID giả mạo và kiểm tra owner. |
+| E2E | `npm run test:e2e` | 4 | 0 | 4 | 0 / 0 | 1 | Fail; UI không khởi tạo `window.GDXApp`, luồng booking chưa chạy được. |
+| **Tổng bốn suite** | Chạy tuần tự; không dùng `test:all` | **54** | **49** | **5** | **0 / 0** | — | **90,74% pass**; E2E booking chưa được nghiệm thu. |
+
+API thất bại tại `test/api.test.js:279`: reverse geocoding hợp lệ kỳ vọng `ok: true`, thực tế nhận `false`; lượt chạy này không thu log để xác định nguyên nhân từ dịch vụ ngoài. E2E-1 đến E2E-3 thất bại vì `window.GDXApp` là `undefined`; E2E-4 hết thời gian chờ khi mở ngăn thông báo. Bảy file frontend còn marker xung đột (`public/index.html`, `public/js/core/api.js`, `public/js/core/router.js`, `public/js/portals/auth.js`, `public/js/portals/customer.js`, `public/js/portals/provider.js`, `public/v3-theme.css`), nên E2E không xác nhận được tạo đơn, nhận, bắt đầu hay hoàn thành qua UI.
+
+### Mở rộng coverage và an toàn dữ liệu
+
+- `INT-05` thực hiện hai yêu cầu accept song song trên một booking broadcast và khẳng định trạng thái là `[200, 409]`.
+- `INT-03` kiểm tra `customer_id`/`provider_id` trong body giả mạo không thay đổi owner theo token. `INT-04` kiểm tra khách khác không đọc được booking; `INT-06` kiểm tra provider khác không thể bắt đầu booking.
+- `INT-10` mới thêm: tạo booking direct với customer giả mạo ID, khách thứ hai dùng hồ sơ thật không thể hủy booking, provider không được chỉ định nhận bị từ chối `409`, provider đúng nhận/bắt đầu/hoàn thành với các ID actor giả mạo trong body, và booking không tồn tại trả `404`.
+- **Sự cố Local Store trong lượt QA:** lần chạy Unit đầu tiên trên workspace gọi `autoExpirePendingBookings(fakeDb, ...)`; đường gửi notification gọi `saveLocalDb(fakeDb)` và ghi đè `backend/data/local-db.json`. SHA-256 ghi nhận trước suite Unit là `0B0854997C497EE0497FAB388FE1FE567F0CFE18D226DD4366ADB23DD29AF1EE`; file hiện tại là fixture Unit 1.368 byte, SHA-256 `B60198A25FBAE501ECECA3F38CA048083383B17E02FC0AA34872F1985AA669AE`. Không tìm thấy file backup trong `backend/data`; người dùng xác nhận không có backup và yêu cầu giữ nguyên file hiện tại. Không thể khôi phục chính xác dữ liệu ban đầu từ seed; **không reset file này về seed**.
+- Đã sửa unit path: `autoExpirePendingBookings` nhận `options.persist`, và `dispatchNotification` không ghi khi tùy chọn này là `false`; lần chạy Unit cuối cùng đạt 12/12 và SHA-256 không đổi trong lần chạy đó. Đây không khôi phục file Local Store đã bị lượt trước ghi đè.
+
+---
+
 # Báo cáo kiểm thử QA — nhánh `main`
 
 [Issue #15][issue-15] · Kiểm thử ngày **07/12/2026**, từ khoảng **22:08 đến 22:10 (UTC+07:00)** theo thời điểm ghi log. Chẩn đoán bổ sung kết thúc lúc khoảng **22:12**.

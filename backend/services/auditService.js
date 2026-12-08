@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 const { saveLocalDb } = require("../db/localStore");
 
-async function dispatchNotification(db, { user_id, title, body, type, link, isProd, client }) {
+async function dispatchNotification(db, { user_id, title, body, type, link, isProd, client, persist = true }) {
   const notif = {
     notification_id: isProd
       ? crypto.randomUUID()
@@ -24,7 +24,7 @@ async function dispatchNotification(db, { user_id, title, body, type, link, isPr
   } else if (db) {
     if (!Array.isArray(db.notifications)) db.notifications = [];
     db.notifications.unshift(notif);
-    saveLocalDb(db);
+    if (persist) saveLocalDb(db);
   }
   return notif;
 }

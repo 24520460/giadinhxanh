@@ -12,10 +12,10 @@ import { adminForceStatus, deleteReview, moderateReview, openModerateReviewDialo
 import { changeCustomerPassword, handleCompanyOnboarding, handleCustomerOnboarding, handleForgot, handleLogin, handleLogout, handleProviderOnboarding, handleRegister, quickPersonaLogin, renderModalCustomerPassword, renderScreen_0_1, renderScreen_0_2, renderScreen_0_3, renderScreen_0_4, renderScreen_0_5, selectOnboardingAvatar, setAuthTab, setAuthView, togglePasswordVisibility } from "./portals/auth.js";
 import { companyAddProvider, companySaveService, companyToggleProviderBan, companyToggleService, companyUpdateProviderServices, renderModal_4_4, renderModal_4_5, renderScreen_4_1, renderScreen_4_2, renderScreen_4_3, setCompanyStaffFilter } from "./portals/company.js";
 import { cancelQrPayment, confirmBookingPayment, confirmCancelBooking, executeQrPaymentSuccess, handleSupportImageSelect, renderModal_1_10, renderModal_1_11, renderModal_1_7, renderModal_1_8, renderModal_1_9, renderScreen_1_8, selectScheduleSlotInModal, setCheckoutPayMethod, setReviewStars, submitBookingReview, submitInvoicePayment, submitSupportTicket } from "./portals/customer-modals.js";
-import { addCustomerAddress, deleteCustomerAddress, handleOmniSearchSubmit, openAddAddressModal, pickSavedAddress, renderScreen_1_1, renderScreen_1_2, renderScreen_1_3, renderScreen_1_4, renderScreen_1_5, renderScreen_1_6, resetCatalogFilters, saveCustomerProfile, selectBookingProvider, setBookingHours, setBookingListFilter, setCatalogCategory, setCatalogPricingType, setCatalogSearch, setDefaultCustomerAddress, setDirectProviderCompanyFilter, setDirectProviderSearch, setWizardCategory, setWizardProviderMode, submitNewBooking, toggleFavorite, toggleProviderFavorite } from "./portals/customer.js";
+import { addCustomerAddress, closeTrackingDetailsDrawer, deleteCustomerAddress, handleOmniSearchSubmit, openAddAddressModal, pickSavedAddress, renderScreen_1_1, renderScreen_1_2, renderScreen_1_3, renderScreen_1_4, renderScreen_1_5, renderScreen_1_6, resetCatalogFilters, saveCustomerProfile, selectBookingProvider, setBookingHours, setBookingListFilter, setCatalogCategory, setCatalogPricingType, setCatalogSearch, setDefaultCustomerAddress, setDirectProviderCompanyFilter, setDirectProviderSearch, setWizardCategory, setWizardProviderMode, submitNewBooking, toggleFavorite, toggleProviderFavorite } from "./portals/customer.js";
 import { acceptJob, addExceptionSchedule, addWeeklySchedule, completeJobShift, dismissJob, refreshProviderGPS, renderModal_2_5, renderModal_2_6, renderModal_2_7, renderModal_2_8, renderModal_2_9, renderScreen_2_1, renderScreen_2_2, renderScreen_2_3, renderScreen_2_4, saveIncidentalCost, saveProviderConfig, saveProviderOnlineGps, setInboxTab, setJobBoardWard, simulateJobExpired, startShiftWork, submitProviderIncident, toggleProviderOnline, toggleShiftTimer } from "./portals/provider.js";
 import { bookRecommendedService, closeAiDrawer, sendAiChatMessage, sendAiPromptChip, toggleAiDrawer } from "./shared/ai-chat.js";
-import { closeModal, openModal, registerModalRenderers, sendTicketReply } from "./shared/modal.js";
+import { closeModal, initModal, openModal, registerModalRenderers, sendTicketReply } from "./shared/modal.js";
 import { closeNotificationsDrawer, fetchNotifications, handleNotificationClick, markAllNotificationsRead, markNotificationRead, toggleNotificationsDrawer } from "./shared/notifications.js";
 import { UserInvalidFallback, copyText, handleProvinceChange, initCustomerLocationPicker, locateUserGPS, showToast } from "./shared/ui-utils.js";
 
@@ -72,52 +72,31 @@ async function init() {
   UserInvalidFallback.init(document);
 
   const dialog = document.getElementById("appModal");
-  if (dialog) {
-    dialog.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      closeModal();
-    });
-    dialog.addEventListener("click", (e) => {
-      if (e.target === dialog) {
-        closeModal();
-      }
-    });
-  }
+  if (dialog) initModal(dialog);
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      const notifDrawer = document.getElementById("notificationsDrawer");
-      if (
-        notifDrawer &&
-        (!notifDrawer.hidden || notifDrawer.style.display === "flex")
-      ) {
-        toggleNotificationsDrawer(false);
-      }
-      const aiDrawer = document.getElementById("aiChatDrawer");
-      if (
-        aiDrawer &&
-        (!aiDrawer.hidden || aiDrawer.style.display === "flex")
-      ) {
-        toggleAiDrawer(false);
-      }
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.repeat || dialog?.open) return;
+
+    // Match the visual stacking order beneath the native dialog.
+    if (document.getElementById("notificationsDrawer")?.hidden === false) {
+      toggleNotificationsDrawer(false);
+    } else if (document.getElementById("aiChatDrawer")?.hidden === false) {
+      toggleAiDrawer(false);
+    } else if (!closeTrackingDetailsDrawer()) {
+      return;
     }
+    event.preventDefault();
   });
 
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", (event) => {
+    if (dialog?.open || !(event.target instanceof Element)) return;
     const notifDrawer = document.getElementById("notificationsDrawer");
-    const notifBell = document.getElementById("notifBellBtn");
-    if (
-      notifDrawer &&
-      !notifDrawer.hidden &&
-      notifDrawer.style.display === "flex"
-    ) {
-      if (
-        !notifDrawer.contains(e.target) &&
-        !notifBell?.contains(e.target)
-      ) {
-        toggleNotificationsDrawer(false);
-      }
-    }
+    if (notifDrawer?.hidden !== false || event.target.closest(
+      "#appModal, #notificationsDrawer, #notifBellBtn, #aiChatDrawer, #aiFabBtn, #v3TrackDetailsDrawer, #v3TrackDetailsToggle",
+    )) return;
+
+    const active = document.activeElement;
+    toggleNotificationsDrawer(false, { restore: active === document.body || notifDrawer.contains(active) });
   });
 
   const params = new URLSearchParams(window.location.search);
@@ -158,7 +137,7 @@ async function init() {
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", init);
+  document.addEventListener("DOMContentLoaded", init, { once: true });
 } else {
   init();
 }

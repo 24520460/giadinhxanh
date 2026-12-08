@@ -78,8 +78,8 @@ export function supportsTopLayerExit() {
   );
 }
 
-export async function closeTopLayer(element) {
-  if (!element) return;
+export async function closeTopLayer(element, signal) {
+  if (!element?.open || signal?.aborted) return;
   if (!supportsTopLayerExit()) {
     element.setAttribute("data-closing", "");
     const animations = element.getAnimations
@@ -91,21 +91,156 @@ export async function closeTopLayer(element) {
         new Promise((r) => setTimeout(r, 400)),
       ]);
     }
-    if (!element.hasAttribute("data-closing")) return;
+    if (signal?.aborted) return;
     element.removeAttribute("data-closing");
   }
-  if (typeof element.close === "function" && element.open) {
-    element.close();
+  if (element.open) element.close();
+}
+
+export function restoreFocus(opener) {
+  const target = opener?.isConnected
+    ? opener
+    : document.getElementById(opener?.id || "");
+  target?.focus({ preventScroll: true });
+  if (target && document.activeElement === target) return true;
+
+  const fallback = document.getElementById("mainViewport");
+  fallback?.focus({ preventScroll: true });
+  return Boolean(fallback && document.activeElement === fallback);
+}
+
+export function updateProviderOnlineWidget(online) {
+  const isOnline = Boolean(online);
+  document.getElementById("toggleOnlineBtn")?.setAttribute("aria-pressed", String(isOnline));
+  document.getElementById("providerOnlineDot")?.classList.toggle("is-online", isOnline);
+  const label = document.getElementById("providerOnlineLabel");
+  if (label) label.textContent = isOnline ? "Đang nhận việc" : "Tạm dừng nhận đơn";
+}
+
+const invalidFields = new WeakMap();
+const fieldFeedback = new WeakMap();
+
+export function setAccessibleError(region, message, field) {
+  if (!region) return;
+  const previousField = invalidFields.get(region);
+  if (previousField) {
+    const descriptions = (previousField.getAttribute("aria-describedby") || "")
+      .split(/\s+/).filter((id) => id && id !== region.id);
+    if (descriptions.length) previousField.setAttribute("aria-describedby", descriptions.join(" "));
+    else previousField.removeAttribute("aria-describedby");
+    previousField.removeAttribute("aria-invalid");
+    fieldFeedback.delete(previousField);
+    invalidFields.delete(region);
+  }
+
+  region.textContent = message;
+  if (message && field) {
+    if (fieldFeedback.has(field)) setAccessibleError(fieldFeedback.get(field), "");
+    const description = field.getAttribute("aria-describedby");
+    field.setAttribute("aria-describedby", description ? `${description} ${region.id}` : region.id);
+    field.setAttribute("aria-invalid", "true");
+    fieldFeedback.set(field, region);
+    invalidFields.set(region, field);
+  }
+}
+
+export function showRequestError(region, message) {
+  if (region?.isConnected && !region.closest("dialog:not([open]), dialog[data-closing]")) {
+    setAccessibleError(region, message);
   } else {
-    element.removeAttribute("open");
+    showToast(message, { error: true });
+  }
+}
+
+export function isCurrentForm(form) {
+  return Boolean(form?.isConnected && !form.closest("dialog:not([open]), dialog[data-closing]"));
+}
+
+const pendingActions = new Map();
+
+export function isActionPending(key) {
+  return pendingActions.has(key);
+}
+
+export function applyPendingActions(root) {
+  if (pendingActions.size === 0) return;
+  root.querySelectorAll("button[data-pending-action]").forEach((button) => {
+    const action = pendingActions.get(button.dataset.pendingAction);
+    if (!action || action.buttons.has(button)) return;
+    let content;
+    let caption;
+    // An empty pending label keeps the existing button contents.
+    if (button.dataset.pendingLabel !== "") {
+      content = document.createElement("span");
+      content.hidden = true;
+      content.append(...button.childNodes);
+      caption = document.createTextNode(button.dataset.pendingLabel || action.message);
+      button.append(content, caption);
+    }
+    action.buttons.set(button, {
+      disabled: button.disabled,
+      busy: button.getAttribute("aria-busy"),
+      content,
+      caption,
+    });
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+  });
+}
+
+function announcementRegion(error = false) {
+  const dialog = document.getElementById("appModal");
+  const scope = dialog?.open && !dialog.hasAttribute("data-closing") ? "modal" : "page";
+  return document.getElementById(`${scope}${error ? "Alert" : "Status"}`);
+}
+
+export function announcePending(message) {
+  const region = announcementRegion();
+  const text = document.createTextNode(message);
+  region?.replaceChildren(text);
+  return () => text.remove();
+}
+
+export function restoreRequestFocus(trigger) {
+  if (!trigger?.isConnected || trigger.disabled ||
+      trigger.closest("[hidden], dialog:not([open]), dialog[data-closing]")) return;
+
+  const active = document.activeElement;
+  if (active === document.body || active === document.getElementById("mainViewport") ||
+      active === trigger.closest("dialog")) {
+    trigger.focus({ preventScroll: true });
+  }
+}
+
+export async function withPendingAction(key, message, submit, { announce = true } = {}) {
+  if (isActionPending(key)) return;
+  const trigger = document.activeElement;
+  const action = { message, buttons: new Map() };
+  pendingActions.set(key, action);
+  applyPendingActions(document);
+  const clearAnnouncement = announce ? announcePending(message) : null;
+  try {
+    return await submit();
+  } finally {
+    pendingActions.delete(key);
+    clearAnnouncement?.();
+    for (const [button, previous] of action.buttons) {
+      button.disabled = previous.disabled;
+      if (previous.busy === null) button.removeAttribute("aria-busy");
+      else button.setAttribute("aria-busy", previous.busy);
+      if (previous.content) {
+        previous.caption.remove();
+        previous.content.replaceWith(...previous.content.childNodes);
+      }
+    }
+    if (action.buttons.has(trigger)) restoreRequestFocus(trigger);
   }
 }
 
 export const UserInvalidFallback = (() => {
   const dirtyState = new WeakMap();
   const updateState = (input) => {
-    if (!input.checkValidity) return;
-    const isValid = input.checkValidity();
+    const isValid = input.validity.valid && !fieldFeedback.has(input);
     input.classList.toggle("user-invalid-fallback", !isValid);
     input.classList.toggle("user-valid-fallback", isValid);
     if (!isValid) {
@@ -136,15 +271,43 @@ export const UserInvalidFallback = (() => {
     }
   };
   const init = (root = document) => {
+    const pendingValidation = new WeakSet();
+    root.addEventListener("invalid", (event) => {
+      const field = event.target;
+      const form = field.form;
+      const region = form?.querySelector("[data-validation-error]");
+      if (!region) return;
+
+      event.preventDefault();
+      if (pendingValidation.has(form)) return;
+      pendingValidation.add(form);
+      setTimeout(() => pendingValidation.delete(form), 0);
+
+      const label = field.labels?.[0]?.textContent.trim() || field.getAttribute("aria-label");
+      const name = label ? `“${label}”` : "trường này";
+      const message = field.validity.valueMissing
+        ? `Vui lòng điền ${name}.`
+        : field.dataset.validationMessage || `Vui lòng nhập giá trị hợp lệ cho ${name}.`;
+      setAccessibleError(region, message, field);
+      field.focus();
+    }, true);
+    const clearEditedError = (event) => {
+      const region = fieldFeedback.get(event.target);
+      if (region) setAccessibleError(region, "");
+    };
+    root.addEventListener("input", clearEditedError);
+    root.addEventListener("change", clearEditedError);
+
     const syncAria = (el) => {
-      if (!el || typeof el.matches !== "function" || !el.checkValidity)
+      if (!el?.willValidate)
         return;
       try {
         if (CSS.supports("selector(:user-invalid)")) {
-          el.setAttribute(
-            "aria-invalid",
-            el.matches(":user-invalid") ? "true" : "false",
-          );
+          if (fieldFeedback.has(el) || el.matches(":user-invalid")) {
+            el.setAttribute("aria-invalid", "true");
+          } else {
+            el.removeAttribute("aria-invalid");
+          }
         }
       } catch (_) {}
     };
@@ -167,7 +330,8 @@ export const UserInvalidFallback = (() => {
 
 
 let toastTimer = null;
-export function showToast(message) {
+let toastAnnouncement;
+export function showToast(message, { error = false } = {}) {
   const el = document.getElementById("toastBanner");
   if (!el) return;
   if (toastTimer) {
@@ -176,8 +340,13 @@ export function showToast(message) {
   }
   el.textContent = message;
   el.hidden = false;
+  toastAnnouncement?.remove();
+  toastAnnouncement = document.createTextNode(message ?? "");
+  announcementRegion(error)?.replaceChildren(toastAnnouncement);
   toastTimer = setTimeout(() => {
     el.hidden = true;
+    toastAnnouncement?.remove();
+    toastAnnouncement = null;
     toastTimer = null;
   }, 3600);
 }
@@ -513,8 +682,13 @@ export function initCustomerLocationPicker(opts) {
   const map = L.map(containerId, {
     center: [initialLat, initialLng],
     zoom: zoom,
-    zoomControl: true,
+    zoomControl: false,
     scrollWheelZoom: true,
+  });
+  L.control.zoom({ zoomInTitle: "Phóng to bản đồ", zoomOutTitle: "Thu nhỏ bản đồ" }).addTo(map);
+  map.on("popupopen", ({ popup }) => {
+    const close = popup.getElement()?.querySelector(".leaflet-popup-close-button");
+    close?.setAttribute("aria-label", "Đóng thông tin vị trí");
   });
 
   activeCustomerMap = map;
@@ -530,7 +704,7 @@ export function initCustomerLocationPicker(opts) {
     html: `<div class="pin-marker-wrapper">
     <div class="pin-pulse"></div>
     <div class="pin-svg-icon">
-      <svg width="34" height="42" viewBox="0 0 34 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <svg width="34" height="42" viewBox="0 0 34 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <path d="M17 0C7.61 0 0 7.61 0 17C0 29.75 17 42 17 42C17 42 34 29.75 34 17C34 7.61 26.39 0 17 0Z" fill="#1B4332"/>
         <circle cx="17" cy="17" r="7.5" fill="#FFFFFF"/>
         <circle cx="17" cy="17" r="4.5" fill="#E07A5F"/>
@@ -545,6 +719,7 @@ export function initCustomerLocationPicker(opts) {
   const marker = L.marker([initialLat, initialLng], {
     draggable: true,
     icon: brandPinIcon,
+    title: "Vị trí đã chọn",
   }).addTo(map);
 
   activeCustomerMarker = marker;
@@ -616,7 +791,7 @@ export function locateUserGPS(
   wardSelectId,
 ) {
   if (!navigator.geolocation) {
-    showToast("Trình duyệt của bạn không hỗ trợ định vị GPS.");
+    showToast("Trình duyệt của bạn không hỗ trợ định vị GPS.", { error: true });
     return;
   }
   showToast("Đang kết nối GPS thiết bị...");
@@ -670,6 +845,7 @@ export function locateUserGPS(
         "Không thể lấy GPS (" +
           (err.message || "Bị từ chối") +
           "). Vui lòng chạm vào bản đồ để ghim vị trí.",
+        { error: true },
       );
     },
     { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
@@ -704,27 +880,43 @@ export function handleProvinceChange(provinceSelectId, wardSelectId) {
 }
 
 
-export function copyText(text, btnEl) {
+const copyFeedback = new WeakMap();
+
+export async function copyText(text, btnEl) {
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(String(text));
+      await navigator.clipboard.writeText(String(text));
     } else {
+      const active = document.activeElement;
       const ta = document.createElement("textarea");
+      ta.className = "sr-only";
       ta.value = String(text);
       document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
+      try {
+        ta.select();
+        if (!document.execCommand("copy")) throw new Error("Copy failed");
+      } finally {
+        ta.remove();
+        active?.focus({ preventScroll: true });
+      }
     }
-  } catch (_) {}
-  if (btnEl) {
-    const orig = btnEl.textContent;
-    btnEl.textContent = "✓ Đã chép";
-    btnEl.style.color = "#16a34a";
-    setTimeout(() => {
-      btnEl.textContent = orig;
-      btnEl.style.color = "";
-    }, 1500);
+  } catch (_) {
+    showToast("Không thể sao chép. Vui lòng thử lại.", { error: true });
+    return;
   }
+
+  if (!btnEl?.isConnected) return;
+  const previous = copyFeedback.get(btnEl);
+  if (previous) clearTimeout(previous.timer);
+  const content = previous?.content || [...btnEl.childNodes];
+  btnEl.textContent = "✓ Đã chép";
+  btnEl.style.color = "#16a34a";
+  document.getElementById("vietqrCopyStatus")?.replaceChildren("Đã sao chép.");
+  const timer = setTimeout(() => {
+    btnEl.replaceChildren(...content);
+    btnEl.style.color = "";
+    copyFeedback.delete(btnEl);
+  }, 1500);
+  copyFeedback.set(btnEl, { content, timer });
 }
 

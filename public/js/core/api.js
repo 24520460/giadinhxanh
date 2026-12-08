@@ -27,9 +27,22 @@ export async function apiRequestWithResponse(endpoint, options = {}) {
       headers,
       ...options,
     });
+<<<<<<< HEAD
+    const body = await res.json().catch((error) => {
+      if (error instanceof SyntaxError) return null;
+      throw error;
+    });
+    if (!res.ok) {
+      return { ...body, ok: false, error: body?.error || `Máy chủ trả lỗi HTTP ${res.status}. Vui lòng thử lại.` };
+    }
+    return body ?? { ok: false, error: "Máy chủ trả phản hồi không hợp lệ. Vui lòng thử lại." };
+  } catch (_) {
+    return { ok: false, error: "Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại." };
+=======
     return { response, data: await response.json() };
   } catch (err) {
     return { response, data: { ok: false, error: err.message } };
+>>>>>>> origin/main
   }
 }
 

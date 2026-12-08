@@ -1,36 +1,36 @@
 import { apiRequest } from "../core/api.js";
-import { escapeQuotes, formatMoney, formatTimeOnly } from "../core/formatters.js";
+import { escapeHtml, formatMoney, formatTimeOnly } from "../core/formatters.js";
 import { go } from "../core/router.js";
 import { state } from "../core/state.js";
+import { applyPendingActions, isActionPending, restoreFocus, showToast, withPendingAction } from "./ui-utils.js";
 
 // =====================================================================
 // AI ASSISTANT CHATBOT MODULE (FR-AI-001 -> FR-AI-005)
 // =====================================================================
+const sendAction = "ai-chat-send";
+
 export function toggleAiDrawer(forceState) {
   const drawer = document.getElementById("aiChatDrawer");
   if (!drawer) return;
-  const isCurrentlyOpen =
-    !drawer.hidden &&
-    drawer.style.display !== "none" &&
-    !drawer.classList.contains("is-hidden");
+  const isCurrentlyOpen = !drawer.hidden;
   const shouldOpen =
     typeof forceState === "boolean" ? forceState : !isCurrentlyOpen;
+  if (shouldOpen === isCurrentlyOpen) return;
+
+  const opener = document.getElementById("aiFabBtn");
+  drawer.hidden = !shouldOpen;
+  drawer.style.display = shouldOpen ? "flex" : "none";
+  drawer.classList.toggle("is-hidden", !shouldOpen);
+  opener?.setAttribute("aria-expanded", String(shouldOpen));
 
   if (shouldOpen) {
-    drawer.hidden = false;
-    drawer.style.display = "flex";
-    drawer.classList.remove("is-hidden");
     if (!state.aiMessages || state.aiMessages.length === 0) {
       initAiChat();
     }
-    setTimeout(() => {
-      const input = document.getElementById("aiChatInput");
-      if (input) input.focus();
-    }, 100);
+    applyPendingActions(drawer);
+    document.getElementById("aiChatInput")?.focus();
   } else {
-    drawer.hidden = true;
-    drawer.style.display = "none";
-    drawer.classList.add("is-hidden");
+    restoreFocus(opener);
   }
 }
 
@@ -108,65 +108,92 @@ export function renderAiPromptChips(chips) {
     container.style.display = "none";
     return;
   }
+  const hadFocus = container.contains(document.activeElement);
   container.style.display = "flex";
   container.innerHTML = chips
     .map(
       (c) => `
-  <button type="button" class="ai-prompt-chip" onclick="GDXApp.sendAiPromptChip('${escapeQuotes(c)}')">
-    ${c}
+  <button type="button" class="ai-prompt-chip" data-pending-action="${sendAction}" data-pending-label="">
+    ${escapeHtml(c)}
   </button>
 `,
     )
     .join("");
+  container.querySelectorAll(".ai-prompt-chip").forEach((button, index) => {
+    button.addEventListener("click", () => sendAiPromptChip(chips[index]));
+  });
+  applyPendingActions(container);
+  if (hadFocus) document.getElementById("aiChatInput")?.focus({ preventScroll: true });
 }
 
 export function sendAiPromptChip(text) {
-  const input = document.getElementById("aiChatInput");
-  if (input) input.value = text;
-  sendAiChatMessage();
-}
-
-export async function sendAiChatMessage() {
+  if (isActionPending(sendAction)) return;
   const input = document.getElementById("aiChatInput");
   if (!input) return;
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = "";
+  if (!input.value.trim()) input.value = text;
+  return submitAiMessage(text, input);
+}
 
-  const nowIso = new Date().toISOString();
-  state.aiMessages.push({
-    role: "user",
-    content: text,
-    created_at: nowIso,
-  });
-  renderAiMessages();
+export function sendAiChatMessage() {
+  const input = document.getElementById("aiChatInput");
+  if (!input) return;
+  return submitAiMessage(input.value, input);
+}
 
-  const typingId = "typing_" + Date.now();
-  const body = document.getElementById("aiChatBody");
-  if (body) {
+async function submitAiMessage(text, input) {
+  if (isActionPending(sendAction)) return;
+  const message = text.trim();
+  if (!message) return;
+  const draft = input.value;
+
+  const suggestions = await withPendingAction(sendAction, "Đang gửi câu hỏi…", async () => {
+    const userId = state.activeUserId;
+    const messages = state.aiMessages ??= [];
+    const sentMessage = {
+      role: "user",
+      content: message,
+      created_at: new Date().toISOString(),
+    };
+    messages.push(sentMessage);
+    renderAiMessages();
+
+    const body = document.getElementById("aiChatBody");
     const typingEl = document.createElement("div");
-    typingEl.id = typingId;
     typingEl.className = "ai-msg bot";
+    typingEl.setAttribute("aria-hidden", "true");
     typingEl.innerHTML = `<em>Trợ lý AI đang suy nghĩ...</em>`;
-    body.appendChild(typingEl);
-    body.scrollTop = body.scrollHeight;
-  }
+    if (body) {
+      body.appendChild(typingEl);
+      body.scrollTop = body.scrollHeight;
+    }
 
-  const res = await apiRequest("/api/ai/chat", {
-    method: "POST",
-    body: JSON.stringify({
-      conversation_id: state.aiConversationId,
-      user_id: state.activeUserId,
-      message: text,
-    }),
-  });
+    const res = await apiRequest("/api/ai/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        conversation_id: state.aiConversationId,
+        user_id: userId,
+        message,
+      }),
+    });
+    typingEl.remove();
 
-  const typingEl = document.getElementById(typingId);
-  if (typingEl) typingEl.remove();
+    const isCurrentUser = state.activeUserId === userId;
+    const isCurrentChat = state.aiMessages === messages;
+    if (!isCurrentUser || !isCurrentChat || !res?.ok ||
+        typeof res.reply !== "string" || res.conversation_id == null) {
+      const index = messages.indexOf(sentMessage);
+      if (index >= 0) messages.splice(index, 1);
+      if (isCurrentChat) renderAiMessages();
+      if (isCurrentUser && isCurrentChat) {
+        const detail = res?.error || "Vui lòng thử lại sau.";
+        showToast(`Không thể nhận phản hồi từ Trợ lý AI. ${detail}`, { error: true });
+      }
+      return;
+    }
 
-  if (res && res.ok) {
+    if (input.value === draft && draft.trim() === message) input.value = "";
     state.aiConversationId = res.conversation_id;
-    state.aiMessages.push({
+    messages.push({
       role: "assistant",
       content: res.reply,
       recommended_services: res.recommended_services || [],
@@ -174,17 +201,9 @@ export async function sendAiChatMessage() {
       created_at: new Date().toISOString(),
     });
     renderAiMessages();
-    if (res.suggestions && res.suggestions.length > 0) {
-      renderAiPromptChips(res.suggestions);
-    }
-  } else {
-    state.aiMessages.push({
-      role: "assistant",
-      content: `Xin lỗi, có lỗi kết nối tới trợ lý AI: ${res ? res.error : "Vui lòng thử lại sau."}`,
-      created_at: new Date().toISOString(),
-    });
-    renderAiMessages();
-  }
+    return res.suggestions;
+  });
+  if (Array.isArray(suggestions) && suggestions.length > 0) renderAiPromptChips(suggestions);
 }
 
 export function bookRecommendedService(serviceId) {
