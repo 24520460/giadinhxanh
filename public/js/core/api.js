@@ -1,5 +1,5 @@
 import { formatMoney } from "./formatters.js";
-import { go, renderProviderHeader } from "./router.js";
+import { go, pushScreenUrl, renderProviderHeader } from "./router.js";
 import { getCurrentProviderProfile, isCurrentProviderSession, state } from "./state.js";
 import { fetchNotifications } from "../shared/notifications.js";
 import { showToast } from "../shared/ui-utils.js";
@@ -372,15 +372,30 @@ export async function syncWithBackend() {
     try {
       const savedUserRaw = localStorage.getItem("gdx_auth_user");
       const savedToken = localStorage.getItem("gdx_auth_token");
-      if (!state.currentUser && savedToken && savedToken === state.authToken && savedUserRaw) {
+      if (savedToken && savedToken === state.authToken && savedUserRaw) {
         const savedUser = JSON.parse(savedUserRaw);
+        if (savedUser.role === "business") savedUser.role = "company";
         const found = (db.users || []).find(
           (u) => u.user_id === savedUser.user_id,
         );
-        state.currentUser = found || savedUser;
+        const restoredUser = found || savedUser;
+        if (restoredUser.role === "business") restoredUser.role = "company";
+        state.currentUser = restoredUser;
         state.isDemoSession = false;
-        state.activeUserId = (found || savedUser).user_id;
-        state.userRole = (found || savedUser).role;
+        state.activeUserId = restoredUser.user_id;
+        state.userRole = restoredUser.role;
+        const roleHome = {
+          customer: { portal: 1, screen: "1.1" },
+          provider: { portal: 2, screen: "2.1" },
+          admin: { portal: 3, screen: "3.1" },
+          company: { portal: 4, screen: "4.1" },
+        }[restoredUser.role];
+        if (roleHome && state.currentPortal !== roleHome.portal) {
+          state.currentPortal = roleHome.portal;
+          state.currentScreen = roleHome.screen;
+          state.currentRouteParams = {};
+          pushScreenUrl(roleHome.screen, {}, true);
+        }
         const cp = (db.customer_profiles || []).find(
           (c) => String(c.user_id) === String(state.activeUserId),
         );

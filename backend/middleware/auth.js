@@ -21,11 +21,12 @@ function base64UrlDecode(str) {
  */
 function signAuthToken(user, ttlSeconds = 7 * 24 * 3600) {
   const { authSecret } = loadEnvConfig();
+  const role = user.role === "business" ? "company" : (user.role || "customer");
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "GDX" }));
   const payload = base64UrlEncode(
     JSON.stringify({
       sub: String(user.user_id),
-      role: String(user.role || "customer"),
+      role: String(role),
       full_name: String(user.full_name || ""),
       iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + ttlSeconds
@@ -68,7 +69,7 @@ function verifyAuthToken(token) {
     }
     return {
       user_id: decoded.sub,
-      role: decoded.role,
+      role: decoded.role === "business" ? "company" : decoded.role,
       full_name: decoded.full_name
     };
   } catch {
