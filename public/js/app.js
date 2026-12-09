@@ -8,7 +8,7 @@
 import { RPC, refreshCustomerServices, syncWithBackend } from "./core/api.js";
 import { go, goHomeByRole, handleUserRoleSwitch, pushScreenUrl, registerScreenRenderers, resolveRouteFromLocation, setViewMode, switchPortal } from "./core/router.js";
 import { SCREENS, state } from "./core/state.js";
-import { adminForceStatus, deleteReview, moderateReview, openModerateReviewDialog, refreshAdminTelemetry, renderModal_3_5, renderModal_3_6, renderModal_3_7, renderModal_3_8, renderModal_3_9, renderScreen_3_1, renderScreen_3_2, renderScreen_3_3, renderScreen_3_4, resolveMonitoringError, saveCategoryModal, saveServiceModal, setAdmin34Tab, setAdminDispatchFilter, simulateCrashEvent, toggleCompanyActive, toggleServiceActive, toggleUserActive, updateProviderKyc, updateSupportTicket, verifyCompanyKyc } from "./portals/admin.js";
+import { adminForceStatus, deleteAdminService, deleteReview, moderateReview, openModerateReviewDialog, refreshAdminTelemetry, renderModal_3_5, renderModal_3_6, renderModal_3_7, renderModal_3_8, renderModal_3_9, renderScreen_3_1, renderScreen_3_2, renderScreen_3_3, renderScreen_3_4, resolveMonitoringError, saveCategoryModal, saveServiceModal, setAdmin34Tab, setAdminDispatchFilter, simulateCrashEvent, toggleAdminServiceActive, toggleCompanyActive, toggleServiceActive, toggleUserActive, updateProviderKyc, updateSupportTicket, verifyCompanyKyc } from "./portals/admin.js";
 import { changeCustomerPassword, handleCompanyOnboarding, handleCustomerOnboarding, handleForgot, handleLogin, handleLogout, handleProviderOnboarding, handleRegister, quickPersonaLogin, renderModalCustomerPassword, renderScreen_0_1, renderScreen_0_2, renderScreen_0_3, renderScreen_0_4, renderScreen_0_5, selectOnboardingAvatar, setAuthTab, setAuthView, togglePasswordVisibility } from "./portals/auth.js";
 import { companyAddProvider, companySaveService, companyToggleProviderBan, companyToggleService, companyUpdateProviderServices, renderModal_4_4, renderModal_4_5, renderScreen_4_1, renderScreen_4_2, renderScreen_4_3, setCompanyStaffFilter } from "./portals/company.js";
 import { cancelQrPayment, confirmBookingPayment, confirmCancelBooking, executeQrPaymentSuccess, handleSupportImageSelect, renderModal_1_10, renderModal_1_11, renderModal_1_7, renderModal_1_8, renderModal_1_9, renderScreen_1_8, selectScheduleSlotInModal, setCheckoutPayMethod, setReviewStars, submitBookingReview, submitInvoicePayment, submitSupportTicket } from "./portals/customer-modals.js";
@@ -195,6 +195,8 @@ window.GDXApp = {
   saveProviderConfig,
   setAdminDispatchFilter,
   toggleServiceActive,
+  toggleAdminServiceActive,
+  deleteAdminService,
   updateProviderKyc,
   verifyCompanyKyc,
   toggleCompanyActive,

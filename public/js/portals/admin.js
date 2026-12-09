@@ -247,10 +247,13 @@ export function renderScreen_3_2(container) {
             <div class="v3-svc-admin-info">
               <div class="v3-svc-admin-name">${s.title}</div>
               <div class="v3-svc-admin-price num">Đơn giá niêm yết: ${formatMoney(s.price)}${unit}</div>
+              <div class="field-hint">${s.is_active ? "Đang hiển thị cho khách" : "Đang ẩn với khách"}</div>
             </div>
+            <button type="button" class="v3-svc-admin-edit-btn" onclick="GDXApp.toggleAdminServiceActive(${s.service_id})">${s.is_active ? "Ẩn dịch vụ" : "Hiện lại"}</button>
             <button type="button" class="v3-svc-admin-edit-btn" onclick="GDXApp.openModal('3.7', {serviceId: ${s.service_id}})">
               Chỉnh sửa
             </button>
+            <button type="button" class="v3-svc-admin-edit-btn" onclick="GDXApp.deleteAdminService(${s.service_id})">Xóa</button>
           </article>`;
         })
         .join("")}
@@ -298,6 +301,33 @@ export function renderScreen_3_2(container) {
 
 export function toggleServiceActive(serviceId) {
   return companyToggleService(serviceId);
+}
+
+export async function toggleAdminServiceActive(serviceId) {
+  const db = window.GDX_DB;
+  const service = (db.services || []).find((item) => String(item.service_id) === String(serviceId));
+  if (!service) return;
+  const result = await apiRequest(`/api/admin/services/${serviceId}/toggle`, { method: "PATCH" });
+  if (!result?.ok) {
+    showToast(result?.error || "Không thể cập nhật trạng thái dịch vụ.");
+    return;
+  }
+  service.is_active = result.is_active;
+  showToast(result.is_active ? "Dịch vụ đã hiển thị cho khách." : "Dịch vụ đã được ẩn khỏi khám phá và đặt lịch.");
+  go("3.2");
+}
+
+export async function deleteAdminService(serviceId) {
+  const service = (window.GDX_DB.services || []).find((item) => String(item.service_id) === String(serviceId));
+  if (!service || !confirm(`Xóa dịch vụ “${service.title}”? Dịch vụ đã có booking sẽ được yêu cầu ẩn thay vì xóa.`)) return;
+  const result = await apiRequest(`/api/admin/services/${serviceId}`, { method: "DELETE" });
+  if (!result?.ok) {
+    showToast(result?.error || "Không thể xóa dịch vụ.");
+    return;
+  }
+  window.GDX_DB.services = window.GDX_DB.services.filter((item) => String(item.service_id) !== String(serviceId));
+  showToast("Đã xóa dịch vụ.");
+  go("3.2");
 }
 
 // 3.3: Xét duyệt Hồ sơ Công ty Đối tác (Company Verification)

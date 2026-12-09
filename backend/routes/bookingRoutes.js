@@ -23,22 +23,15 @@ const {
 } = require("../services/bookingService");
 
 async function resolveSupabaseCustomerId(client, rawCustomerId) {
-  if (isUuid(String(rawCustomerId))) return String(rawCustomerId).trim();
-  const { data: list } = await client.from("customer_profiles").select("customer_id").limit(5);
-  if (Array.isArray(list) && list.length > 0) {
-    return list[0].customer_id;
-  }
-  return null;
+  if (!rawCustomerId || isUuid(String(rawCustomerId))) return null;
+  const { data } = await client.from("customer_profiles").select("customer_id").eq("customer_id", rawCustomerId).maybeSingle();
+  return data?.customer_id ?? null;
 }
 
 async function resolveSupabaseProviderId(client, rawProviderId) {
-  if (!rawProviderId) return null;
-  if (isUuid(String(rawProviderId))) return String(rawProviderId).trim();
-  const { data: list } = await client.from("provider_profiles").select("provider_id").limit(5);
-  if (Array.isArray(list) && list.length > 0) {
-    return list[0].provider_id;
-  }
-  return null;
+  if (!rawProviderId || isUuid(String(rawProviderId))) return null;
+  const { data } = await client.from("provider_profiles").select("provider_id").eq("provider_id", rawProviderId).maybeSingle();
+  return data?.provider_id ?? null;
 }
 
 async function handleBookingRoutes(ctx) {
@@ -253,7 +246,8 @@ async function handleBookingRoutes(ctx) {
     const address = String(body.address || "").trim();
     const wardId = String(body.ward_id || "27403").trim();
     const serviceId = normalizeId(body.service_id);
-    // New bookings always enter automatic nearby-worker dispatch.
+    // Booking creation currently always starts in the broadcast pool; a provider
+    // becomes the direct assignee only after accepting the job.
     const isBroadcast = true;
     const providerId = null;
 
@@ -303,12 +297,8 @@ async function handleBookingRoutes(ctx) {
     }
 
     if (useSupabase) {
-      let resolvedCustomerId = isUuid(String(customerId)) ? String(customerId).trim() : null;
+      let resolvedCustomerId = normalizeId(customerId);
       if (!resolvedCustomerId) {
-        if (isProd) {
-          sendJson(res, 400, { ok: false, error: "Mã khách hàng (customer_id) phải là UUID hợp lệ." });
-          return true;
-        }
         resolvedCustomerId = await resolveSupabaseCustomerId(client, customerId);
         if (!resolvedCustomerId) {
           sendJson(res, 400, { ok: false, error: "Không tìm thấy hồ sơ khách hàng tương ứng trên Supabase." });
@@ -318,12 +308,9 @@ async function handleBookingRoutes(ctx) {
 
       let targetProvId = null;
       if (!isBroadcast) {
-        targetProvId = isUuid(String(providerId)) ? String(providerId).trim() : null;
-        if (!targetProvId && !isProd) {
-          targetProvId = await resolveSupabaseProviderId(client, providerId);
-        }
-        if (!targetProvId && isProd) {
-          sendJson(res, 400, { ok: false, error: "Mã đối tác thợ (provider_id) phải là UUID hợp lệ." });
+        targetProvId = await resolveSupabaseProviderId(client, providerId);
+        if (!targetProvId) {
+          sendJson(res, 400, { ok: false, error: "Không tìm thấy đối tác thợ được chọn." });
           return true;
         }
       }
@@ -370,11 +357,15 @@ async function handleBookingRoutes(ctx) {
 
       const { data: svcRow } = await client
         .from("services")
-        .select("service_id, price")
+        .select("service_id, price, is_active")
         .eq("service_id", serviceId)
         .maybeSingle();
       if (!svcRow) {
         sendJson(res, 404, { ok: false, code: "SERVICE_NOT_FOUND", error: "Không tìm thấy dịch vụ được chọn." });
+        return true;
+      }
+      if (svcRow.is_active === false) {
+        sendJson(res, 409, { ok: false, code: "SERVICE_UNAVAILABLE", error: "Dịch vụ này hiện không nhận đặt lịch." });
         return true;
       }
 
@@ -399,6 +390,7 @@ async function handleBookingRoutes(ctx) {
         customer_id: resolvedCustomerId,
         provider_id: finalProvId,
         service_id: serviceId,
+        dispatch_type: "broadcast",
         scheduled_time: scheduledIso,
         status: "pending",
         address,
@@ -492,6 +484,10 @@ async function handleBookingRoutes(ctx) {
 
     // Local mode
     const svc = db.services.find((s) => String(s.service_id) === String(serviceId));
+    if (!svc || svc.is_active === false) {
+      sendJson(res, svc ? 409 : 404, { ok: false, code: svc ? "SERVICE_UNAVAILABLE" : "SERVICE_NOT_FOUND", error: svc ? "Dịch vụ này hiện không nhận đặt lịch." : "Không tìm thấy dịch vụ được chọn." });
+      return true;
+    }
     const nextId = Math.max(1040, ...db.bookings.map((b) => (typeof b.booking_id === "number" ? b.booking_id : 0))) + 1;
     const nowIso = new Date().toISOString();
     const chosenProviderId = isBroadcast ? null : providerId;
@@ -704,10 +700,10 @@ async function handleBookingRoutes(ctx) {
           return true;
         }
         let resolvedProvId = providerId;
-        if (!isUuid(String(resolvedProvId)) && !isProd) {
+        if (!normalizeId(resolvedProvId)) {
           resolvedProvId = await resolveSupabaseProviderId(client, resolvedProvId);
         }
-        if (!isUuid(String(resolvedProvId))) {
+        if (!normalizeId(resolvedProvId)) {
           sendJson(res, 400, { ok: false, code: "INVALID_INPUT", error: "Thiếu mã đối tác thợ (provider_id) hợp lệ." });
           return true;
         }
@@ -726,6 +722,7 @@ async function handleBookingRoutes(ctx) {
           .update({
             status: "confirmed",
             provider_id: resolvedProvId,
+            dispatch_type: "direct",
             updated_at: new Date().toISOString()
           })
           .eq("booking_id", rawBookingId)

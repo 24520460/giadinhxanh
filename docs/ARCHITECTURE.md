@@ -10,10 +10,10 @@ Tài liệu này cung cấp cái nhìn toàn cảnh về kiến trúc hệ thố
 Dự án được xây dựng theo mô hình **Modular Monolith & Two-Tier Architecture** (Kiến trúc 2 tầng dạng khối đơn mô-đun hóa) kết hợp với cơ chế **Hybrid Data Store** (Lớp dữ liệu lai):
 * **Presentation Layer (Frontend):** Ứng dụng Single Page Application (SPA) tương tác cao, xây dựng trên nền tảng Vanilla JavaScript (ES6+), HTML5 Semantic (`<dialog>`, logical properties) và CSS Custom Properties. Frontend hỗ trợ 2 chế độ vận hành song song trên cùng một mã nguồn:
   * *Chế độ Người dùng (`user mode`):* Tối giản, thân thiện, tuân thủ nguyên tắc Warm Minimalism (dựa trên bộ kỹ năng `taste-skill` và `impeccable`).
-  * *Chế độ Nhà phát triển (`dev mode`):* Hiển thị danh mục 34 UI phân theo 4 phân hệ nghiệp vụ, trực quan hóa ánh xạ 1-1 với lược đồ cơ sở dữ liệu và lời gọi hàm RPC.
+  * *Chế độ Nhà phát triển (`dev mode`):* Hiển thị danh mục 34 UI phân theo 4 phân hệ nghiệp vụ và các bảng dữ liệu liên quan.
 * **Application & Gateway Layer (Backend):** Node.js dùng HTTP module chuẩn, với entrypoint `server.js` và phần định tuyến/tĩnh trong `backend/app.js`. Backend chia theo config, db, middleware, routes, services và utils; sử dụng `@supabase/supabase-js` khi tích hợp Supabase.
 * **Hybrid Data Layer (Cơ sở dữ liệu lai):**
-  * *Primary Cloud Database:* Baseline Supabase Managed PostgreSQL mới nằm tại `database/migrations/20261124000000_gia_dinh_xanh_schema.sql`, gồm các bảng profile/customer/worker/business/service/booking, enum, RLS, trigger và RPC. Các file SQL cũ trong `database/` là schema bổ sung cần đối chiếu, chưa tạo thành chuỗi migration hoàn toàn đồng nhất.
+  * *Primary Cloud Database:* PostgreSQL contract cho backend/mock nằm tại `database/migrations/20261124000000_gia_dinh_xanh_schema.sql`, gồm users/customer/provider/company, catalog, broadcast/direct bookings, support, notifications và monitoring. Chi tiết mapping và cách áp dụng tại `docs/DATABASE.md`; booking workflow chạy qua Node routes, không gọi Supabase RPC.
   * *Persistent Local Fallback Store:* Tệp JSON runtime (`backend/data/local-db.json`) được khởi tạo từ seed/schema dùng chung tại `shared/db-mock.js`.
 
 ### 1.2. Mục tiêu Nghiệp vụ Cốt lõi (Business Objectives)
@@ -33,14 +33,14 @@ Bảng dưới đây tổng hợp đầy đủ ngăn xếp công nghệ được
 | :--- | :--- | :--- | :--- |
 | **Runtime & Language** | Node.js | `>= 20.0.0` (xác định tại `package.json`) | Môi trường thực thi phía Server |
 | | JavaScript | CommonJS phía server; browser JavaScript trong `public/js/app.js`; seed CommonJS/UMD tại `shared/db-mock.js` | Chưa dùng React, TypeScript hoặc frontend bundler |
-| | SQL / PL/pgSQL | PostgreSQL (`database/migrations/20261124000000_gia_dinh_xanh_schema.sql`) | Baseline mới; các file SQL cũ tại `database/` phải đối chiếu trước khi chạy |
+| | SQL / PL/pgSQL | PostgreSQL (`database/migrations/20261124000000_gia_dinh_xanh_schema.sql`) | Contract hiện hành; các file SQL standalone cũ đã nghỉ |
 | | HTML5 & CSS3 | Native Web Standards (CSS Variables, Logical Viewports, `:user-invalid`, Native `<dialog>`) | Không dùng Tailwind/Bootstrap; tự xây dựng Design System |
 | **Web Frameworks & Core Libs** | HTTP Server | Node.js Native `http` module (`server.js`) | Không sử dụng Express, Fastify hay Koa |
-| | Database SDK | `@supabase/supabase-js` v2.49.1 (`package.json`) | Client giao tiếp REST & RPC với Supabase |
+| | Database SDK | `@supabase/supabase-js` v2.49.1 (`package.json`) | Backend giao tiếp với Supabase qua REST; booking workflows chạy bằng Node routes |
 | | Frontend State Management | Vanilla JavaScript closure/state trong `public/js/app.js` | Quản lý trạng thái Client, đồng bộ qua REST APIs |
 | | Charts & Data Viz | HTML5 Canvas 2D (`public/assets/charts.js`) | Thư viện biểu đồ thuần vẽ KPI và đường xu hướng |
 | | Typography | Google Fonts: `Plus Jakarta Sans`, `Inter`, `IBM Plex Mono` | Tích hợp trực tiếp tại `public/index.html` và CSS |
-| **Database & Storage** | Primary Database | PostgreSQL (Hosted on Supabase) | Baseline mới gồm profile, customer, worker, business, service, booking, payment và RLS/RPC |
+| **Database & Storage** | Primary Database | PostgreSQL (Hosted on Supabase) | Schema khớp backend/mock; tiền thanh toán nằm trong bookings, không có payments ledger hay booking RPC |
 | | Fallback Store | Local Persistent JSON Store (`backend/data/local-db.json`) | Động cơ lưu trữ file cục bộ tuân thủ 100% schema |
 | | Caching Layer | **Not configured/Found** | Chưa tích hợp Redis/Memcached |
 | | Message Queues | **Not configured/Found** | Giao dịch và cập nhật xử lý đồng bộ trực tiếp |
@@ -80,12 +80,10 @@ graph TD
 
     subgraph DataLayer["Persistence & Data Layer"]
         LocalFile["Local DB File: backend/data/local-db.json (Sync File I/O)"]
-        RemoteDB["Supabase Cloud: PostgreSQL 15+ (16 Tables, 7 ENUMs, 1 View)"]
-        RpcProcedures["Atomic RPC Procedures: Security Definer Functions"]
+        RemoteDB["Supabase Cloud: PostgreSQL application contract"]
 
         LocalEngine -- "Node.js FileSystem (fs read/write)" --> LocalFile
         SupabaseClient -- "HTTPS / PostgreSQL Protocol" --> RemoteDB
-        RemoteDB --> RpcProcedures
     end
 ```
 
@@ -93,9 +91,9 @@ graph TD
 1. **Client -> Server (`HTTP/1.1 GET`):** Tải các tài nguyên tĩnh từ `public/index.html`, `public/js/app.js`, `public/*.css` và `public/assets/`.
 2. **Client -> API Gateway (`JSON over HTTP/1.1 REST`):**
    * Tải cấu hình và dữ liệu bootstrap (`GET /api/status`, `GET /api/bootstrap`).
-   * Thực hiện các thao tác chuyển đổi trạng thái đơn hàng (`POST /api/rpc/transition-status`).
-   * Cập nhật phụ phí, thanh toán, điều chỉnh đơn (`/api/rpc/*`).
-3. **API Gateway -> Supabase Cloud (`HTTPS / REST / RPC`):** Kết nối qua SDK `@supabase/supabase-js` sử dụng Service Role Key hoặc Anon Key được nạp từ [.env.local](file:///d:/hao/hao/zzz_CHUA_PHAN_LOAI/demo%20giao%20dien-giadinhxanh%202/.env.local).
+   * Thực hiện các thao tác chuyển đổi trạng thái qua Node booking routes (một số URL legacy có tiền tố `/api/rpc/`, nhưng không gọi PostgreSQL RPC).
+   * Cập nhật phụ phí, thanh toán và điều chỉnh đơn qua Node routes đã xác thực.
+3. **API Gateway -> Supabase Cloud (`HTTPS / REST`):** Kết nối qua SDK `@supabase/supabase-js` bằng service-role key phía backend.
 4. **API Gateway -> Local Fallback Store (`Native fs I/O`):** Khi chưa kết nối Supabase, hệ thống thực thi trực tiếp trên tệp JSON đồng bộ nguyên tử, tự động tính toán View và Trigger mô phỏng.
 
 ---
@@ -115,7 +113,7 @@ giadinhxanh/
 │   ├── services/                  # Booking, audit và geo logic
 │   ├── utils/                     # HTTP và validation helpers
 │   └── data/                      # Local database runtime data
-├── database/                      # SQL schema và RPC definitions
+├── database/                      # SQL contract, synthetic seed và smoke check
 ├── docs/                          # Architecture, onboarding, product và design
 ├── public/
 │   ├── assets/                    # Images, icons, charts và vendored Leaflet
@@ -149,7 +147,7 @@ Các điểm kết nối quan trọng:
     * Khách vãng lai (`anon`).
 * **Phân quyền truy cập (Role-Based Access Control - RBAC):**
   * Được phân định chặt chẽ bởi ENUM `user_role` (`customer`, `provider`, `admin`).
-  * *Ở tầng Cơ sở dữ liệu:* Kiểm soát bằng chính sách Row-Level Security (RLS) và Ma trận máy trạng thái (Role State Machine) trong các hàm RPC `SECURITY DEFINER`. Ví dụ: Khách hàng chỉ được phép hủy đơn ở trạng thái `pending`/`confirmed`; Thợ chỉ được chuyển đơn sang `in_progress` hoặc `completed`; Admin có toàn quyền can thiệp và điều chỉnh.
+  * *Ở tầng Cơ sở dữ liệu:* RLS chặn truy cập trực tiếp bảng riêng tư. Quyền theo booking và máy trạng thái được kiểm tra tại Node routes trước khi backend dùng service-role client ghi PostgreSQL.
   * *Ở tầng Giao diện:* Kiểm soát hiển thị động qua hàm `renderUserTopbar()` và bộ lọc quyền hạn màn hình trong `public/js/app.js`.
 
 ### 5.2. Quản lý Cấu hình & Biến môi trường (Configuration Management)

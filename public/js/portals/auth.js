@@ -1,7 +1,17 @@
-import { apiRequest } from "../core/api.js";
+import { apiRequest, refreshCustomerBookings } from "../core/api.js";
 import { go, pushScreenUrl, renderUserTopbar, switchPortal } from "../core/router.js";
 import { getCurrentProviderProfile, state } from "../core/state.js";
 import { Icons, applyUserModeCleanups, initCustomerLocationPicker, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
+
+function clearPrivateSessionData() {
+  state.activeCustomerId = null;
+  if (!window.GDX_DB) return;
+  window.GDX_DB.bookings = [];
+  window.GDX_DB.booking_status_history = [];
+  window.GDX_DB.favorites = [];
+  window.GDX_DB.customer_addresses = [];
+  window.GDX_DB.notifications = [];
+}
 
 // =====================================================================
 // SCREEN RENDERERS: PHÂN HỆ 0 (AUTH & ONBOARDING: 0.1 – 0.5)
@@ -421,6 +431,7 @@ export async function handleLogin(form) {
 
   if (res && res.ok && res.user) {
     closeProviderScheduleModal();
+    clearPrivateSessionData();
     state.currentUser = res.user;
     state.activeUserId = res.user.user_id;
     state.userRole = res.user.role;
@@ -480,6 +491,8 @@ export async function handleLogin(form) {
       localStorage.setItem("gdx_auth_user", JSON.stringify(res.user));
       if (res.token) localStorage.setItem("gdx_auth_token", res.token);
     } catch (_) {}
+
+    if (res.user.role === "customer") await refreshCustomerBookings();
 
     showToast(`Đăng nhập thành công! Chào mừng ${res.user.full_name}.`);
     renderUserTopbar();
@@ -549,6 +562,7 @@ export async function handleRegister(form) {
 
   if (res && res.ok && res.user) {
     closeProviderScheduleModal();
+    clearPrivateSessionData();
     state.currentUser = res.user;
     state.activeUserId = res.user.user_id;
     state.userRole = res.user.role;
@@ -570,6 +584,8 @@ export async function handleRegister(form) {
       if (res.token) localStorage.setItem("gdx_auth_token", res.token);
     } catch (_) {}
 
+    if (res.user.role === "customer") await refreshCustomerBookings();
+
     showToast(
       `Đăng ký tài khoản thành công! Chào mừng ${res.user.full_name}.`,
     );
@@ -588,6 +604,7 @@ export async function handleRegister(form) {
 
 export function handleLogout() {
   closeProviderScheduleModal();
+  clearPrivateSessionData();
   state.currentUser = null;
   state.authToken = null;
   state.isDemoSession = false;
@@ -838,6 +855,7 @@ export async function handleCustomerOnboarding(form) {
     state.wizardDraft.address = res.customer_profile.default_address;
     state.wizardDraft.latitude = res.customer_profile.latitude;
     state.wizardDraft.longitude = res.customer_profile.longitude;
+    await refreshCustomerBookings();
 
     showToast(
       "Đã lưu hồ sơ và vị trí GPS thành công! Bạn có thể đặt dịch vụ đầu tiên.",

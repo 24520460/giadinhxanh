@@ -437,6 +437,9 @@ export async function syncWithBackend() {
       }
     }
     syncActiveIdentityWithDb();
+    if (state.isProduction && state.currentUser?.role === "customer") {
+      await refreshCustomerBookings();
+    }
     fetchNotifications();
   } else {
     window.GDX_DB.services = [];
@@ -461,6 +464,24 @@ export async function refreshCustomerServices() {
   if (state.customerServiceLoadError) {
     showToast(state.customerServiceLoadError);
   }
+}
+
+export async function refreshCustomerBookings() {
+  const db = window.GDX_DB;
+  if (!db) return;
+  if (!state.currentUser || state.currentUser.role !== "customer") {
+    db.bookings = [];
+    db.booking_status_history = [];
+    return;
+  }
+  const sessionUserId = String(state.currentUser.user_id);
+  const sessionToken = state.authToken;
+  const result = await apiRequest("/api/bookings", { cache: "no-store" });
+  if (String(state.currentUser?.user_id) !== sessionUserId || state.authToken !== sessionToken) return;
+  // Fail closed: never leave another session's cached bookings visible.
+  db.bookings = result?.ok && Array.isArray(result.bookings) ? result.bookings : [];
+  const ownedBookingIds = new Set(db.bookings.map((booking) => String(booking.booking_id)));
+  db.booking_status_history = (db.booking_status_history || []).filter((row) => ownedBookingIds.has(String(row.booking_id)));
 }
 
 
