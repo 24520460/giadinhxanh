@@ -449,7 +449,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
   });
 
   test("INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned provider can accept; customer/provider IDs come from token", async () => {
-    const future = new Date(Date.now() + 7 * 86400000).toISOString();
+    const future = new Date(Date.now() + 8 * 86400000).toISOString();
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
@@ -520,5 +520,131 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       { Authorization: `Bearer ${prov1Token}` }
     );
     assert.strictEqual(missingBooking.statusCode, 404);
+  });
+
+  test("INT-11 [SECURITY REGRESSION]: Banned login 403, cross-provider incidental 403, unauth pay/gps 401, internal ticket hidden", async () => {
+    // 1. Unauthenticated payment and provider online-gps must return 401
+    const unauthPay = await makeRequest("POST", "/api/bookings/1041/pay", {});
+    assert.strictEqual(unauthPay.statusCode, 401);
+
+    const unauthGps = await makeRequest("PATCH", "/api/provider/online-gps", {
+      provider_id: prov1Profile.provider_id,
+      is_available_online: false
+    });
+    assert.strictEqual(unauthGps.statusCode, 401);
+
+    // 2. Cross-provider RPC update-incidental must return 403 (booking 1041 belongs to prov2=202)
+    const crossInc = await makeRequest(
+      "POST",
+      "/api/rpc/update-incidental",
+      { booking_id: 1041, total_incidental: 50000, notes: "unauthorized" },
+      { Authorization: `Bearer ${prov1Token}` }
+    );
+    assert.strictEqual(crossInc.statusCode, 403);
+
+    // 3. Unauthenticated GET /api/tickets/701/messages?role=admin must NOT expose internal notes
+    await makeRequest(
+      "POST",
+      "/api/tickets/701/messages",
+      { content: "Internal note regression test", visibility: "internal" },
+      { Authorization: `Bearer ${adminToken}` }
+    );
+    const unauthTickets = await makeRequest("GET", "/api/tickets/701/messages?role=admin");
+    assert.strictEqual(unauthTickets.statusCode, 200);
+    assert.strictEqual(
+      unauthTickets.data.messages.some((m) => m.visibility === "internal"),
+      false
+    );
+
+    // 4. Banned user (is_active: false) login must be rejected with 403
+    const targetCustUser = seed.users.find((u) => String(u.user_id) === String(custProfile.user_id));
+    await makeRequest(
+      "PATCH",
+      `/api/admin/users/${targetCustUser.user_id}/toggle-active`,
+      {},
+      { Authorization: `Bearer ${adminToken}` }
+    );
+    const bannedLogin = await makeRequest("POST", "/api/auth/login", {
+      identifier: targetCustUser.phone_number,
+      password: targetCustUser.password || "123456"
+    });
+    assert.strictEqual(bannedLogin.statusCode, 403);
+  });
+
+  test("INT-12 [DEVOPS, CRASHLYTICS & ANALYTICS]: Environments, error deduplication/resolve, and analytics funnel", async () => {
+    const devStatus = await makeRequest("GET", "/api/status");
+    assert.strictEqual(devStatus.statusCode, 200);
+    assert.strictEqual(devStatus.data.environment, "development");
+
+    const stgStatus = await makeRequest("GET", "/api/status?mode=staging");
+    assert.strictEqual(stgStatus.statusCode, 200);
+    assert.strictEqual(stgStatus.data.environment, "staging");
+
+    const prodStatus = await makeRequest("GET", "/api/status?mode=production");
+    assert.strictEqual(prodStatus.statusCode, 200);
+    assert.strictEqual(prodStatus.data.environment, "production");
+
+    const pubCfg = await makeRequest("GET", "/api/config/public?mode=staging");
+    assert.strictEqual(pubCfg.statusCode, 200);
+    assert.strictEqual(pubCfg.data.environment, "staging");
+
+    const err1 = await makeRequest("POST", "/api/monitoring/errors", {
+      source: "frontend",
+      severity: "error",
+      message: "INT-12 Test Crash",
+      screen: "1.2",
+      user_role: "customer"
+    });
+    assert.strictEqual(err1.statusCode, 201);
+    const errId = err1.data.error_log.error_id;
+
+    const err2 = await makeRequest("POST", "/api/monitoring/errors", {
+      source: "frontend",
+      severity: "error",
+      message: "INT-12 Test Crash",
+      screen: "1.2",
+      user_role: "customer"
+    });
+    assert.strictEqual(err2.statusCode, 201);
+    assert.strictEqual(err2.data.error_log.error_id, errId);
+    assert.strictEqual(err2.data.error_log.occurrences, 2);
+
+    const unauthErrList = await makeRequest("GET", "/api/admin/monitoring/errors");
+    assert.strictEqual(unauthErrList.statusCode, 401);
+
+    const custErrList = await makeRequest("GET", "/api/admin/monitoring/errors", null, {
+      Authorization: `Bearer ${custToken}`
+    });
+    assert.strictEqual(custErrList.statusCode, 403);
+
+    const adminErrList = await makeRequest("GET", "/api/admin/monitoring/errors", null, {
+      Authorization: `Bearer ${adminToken}`
+    });
+    assert.strictEqual(adminErrList.statusCode, 200);
+    assert.ok(adminErrList.data.summary.total >= 1);
+
+    const resolveRes = await makeRequest(
+      "PATCH",
+      `/api/admin/monitoring/errors/${encodeURIComponent(errId)}/resolve`,
+      { status: "resolved" },
+      { Authorization: `Bearer ${adminToken}` }
+    );
+    assert.strictEqual(resolveRes.statusCode, 200);
+    assert.strictEqual(resolveRes.data.error_log.status, "resolved");
+
+    const evtRes = await makeRequest("POST", "/api/analytics/events", {
+      session_id: "sess-int-12",
+      event_name: "booking_created",
+      screen: "1.2",
+      user_role: "customer"
+    });
+    assert.strictEqual(evtRes.statusCode, 201);
+
+    const analyticsRes = await makeRequest("GET", "/api/admin/analytics/summary", null, {
+      Authorization: `Bearer ${adminToken}`
+    });
+    assert.strictEqual(analyticsRes.statusCode, 200);
+    assert.ok(analyticsRes.data.summary.total_events >= 1);
+    assert.ok(Array.isArray(analyticsRes.data.summary.funnel));
   });
 });

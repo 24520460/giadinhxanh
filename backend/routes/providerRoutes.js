@@ -1,12 +1,31 @@
 const { parseBody, sendJson } = require("../utils/http");
+const { normalizeId } = require("../utils/validators");
+const { requireAuthAsync } = require("../middleware/auth");
+const { resolveActorContext } = require("../services/bookingService");
 const { saveLocalDb } = require("../db/localStore");
+
+async function resolveTargetProviderId(authUser, bodyProviderId, { isProd, db, client, res }) {
+  if (authUser.role === "provider") {
+    const actor = await resolveActorContext(authUser, { useSupabase: isProd, db, client });
+    if (!actor || !actor.providerId) {
+      sendJson(res, 403, { ok: false, code: "PROFILE_NOT_FOUND", error: "Tài khoản đối tác chưa có hồ sơ hành nghề." });
+      return null;
+    }
+    return actor.providerId;
+  }
+  return normalizeId(bodyProviderId) || 201;
+}
 
 async function handleProviderRoutes(ctx) {
   const { req, res, method, pathname, isProd, db, client } = ctx;
 
   if (method === "PATCH" && pathname === "/api/provider/online-gps") {
+    const authUser = await requireAuthAsync(req, res, client, ["provider", "admin"]);
+    if (!authUser) return true;
+
     const body = await parseBody(req);
-    const providerId = Number(body.provider_id || 201);
+    const providerId = await resolveTargetProviderId(authUser, body.provider_id, { isProd, db, client, res });
+    if (!providerId) return true;
 
     if (isProd) {
       if (!client) {
@@ -31,7 +50,7 @@ async function handleProviderRoutes(ctx) {
       return true;
     }
 
-    const pp = db.provider_profiles.find((p) => p.provider_id === providerId);
+    const pp = db.provider_profiles.find((p) => String(p.provider_id) === String(providerId));
     if (!pp) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ thợ." });
       return true;
@@ -46,8 +65,12 @@ async function handleProviderRoutes(ctx) {
   }
 
   if (method === "PUT" && pathname === "/api/provider/capabilities") {
+    const authUser = await requireAuthAsync(req, res, client, ["provider", "admin"]);
+    if (!authUser) return true;
+
     const body = await parseBody(req);
-    const providerId = Number(body.provider_id || 201);
+    const providerId = await resolveTargetProviderId(authUser, body.provider_id, { isProd, db, client, res });
+    if (!providerId) return true;
 
     if (Array.isArray(body.service_ids)) {
       sendJson(res, 403, {
@@ -62,16 +85,33 @@ async function handleProviderRoutes(ctx) {
         sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
         return true;
       }
+      const profileUpdates = { updated_at: new Date().toISOString() };
+      if (body.info !== undefined) profileUpdates.info = String(body.info).trim();
+      if (body.avatar_url !== undefined) profileUpdates.avatar_url = String(body.avatar_url).trim();
+      const { data: pp, error: ppErr } = await client
+        .from("provider_profiles")
+        .update(profileUpdates)
+        .eq("provider_id", providerId)
+        .select()
+        .maybeSingle();
+      if (ppErr) {
+        sendJson(res, 500, { ok: false, error: ppErr.message });
+        return true;
+      }
+      if (!pp) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ thợ." });
+        return true;
+      }
       if (Array.isArray(body.ward_ids)) {
         await client.from("provider_areas").delete().eq("provider_id", providerId);
         const pAreas = body.ward_ids.map((wid) => ({ provider_id: providerId, ward_id: String(wid) }));
         if (pAreas.length > 0) await client.from("provider_areas").insert(pAreas);
       }
-      sendJson(res, 200, { ok: true, message: "Đã cập nhật hồ sơ thợ vào Supabase." });
+      sendJson(res, 200, { ok: true, provider_profile: pp, message: "Đã cập nhật hồ sơ thợ vào Supabase." });
       return true;
     }
 
-    const pp = db.provider_profiles.find((p) => p.provider_id === providerId);
+    const pp = db.provider_profiles.find((p) => String(p.provider_id) === String(providerId));
     if (!pp) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ thợ." });
       return true;
@@ -81,7 +121,7 @@ async function handleProviderRoutes(ctx) {
     pp.updated_at = new Date().toISOString();
 
     if (Array.isArray(body.ward_ids)) {
-      db.provider_areas = db.provider_areas.filter((pa) => pa.provider_id !== providerId);
+      db.provider_areas = db.provider_areas.filter((pa) => String(pa.provider_id) !== String(providerId));
       body.ward_ids.forEach((wid, idx) => {
         db.provider_areas.push({ area_id: Date.now() + idx, provider_id: providerId, ward_id: String(wid) });
       });

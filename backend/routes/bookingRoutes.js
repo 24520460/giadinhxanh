@@ -759,7 +759,7 @@ async function handleBookingRoutes(ctx) {
 
   // POST /api/rpc/update-incidental — Yêu cầu xác thực Provider/Admin và chỉ chấp nhận số >= 0
   if (method === "POST" && pathname === "/api/rpc/update-incidental") {
-    const authUser = requireAuth(req, res, ["provider", "admin"]);
+    const authUser = await requireAuthAsync(req, res, client, ["provider", "admin"]);
     if (!authUser) return true;
 
     const body = await parseBody(req);
@@ -771,25 +771,41 @@ async function handleBookingRoutes(ctx) {
     }
     const incidental = incCheck.value;
     const notes = String(body.notes || "").trim();
+    const useSupabase = Boolean(isProd || (client && isUuid(String(bookingId))));
 
-    if (isProd || (client && isUuid(String(bookingId)))) {
+    if (useSupabase) {
       if (!client) {
         sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase." });
         return true;
       }
-      const { data: curBk } = await client
+      const { data: curBk, error: curErr } = await client
         .from("bookings")
-        .select("total_amount, total_incidental")
+        .select("booking_id, provider_id, total_amount, total_incidental, notes")
         .eq("booking_id", bookingId)
-        .single();
-      const basePrice = curBk ? Math.max(0, curBk.total_amount - curBk.total_incidental) : 0;
+        .maybeSingle();
+      if (curErr || !curBk) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy đơn hàng." });
+        return true;
+      }
+      if (authUser.role === "provider") {
+        const actor = await resolveActorContext(authUser, { useSupabase: true, db, client });
+        if (!actor || !actor.providerId || String(curBk.provider_id) !== String(actor.providerId)) {
+          sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
+          return true;
+        }
+      }
+      const basePrice = Math.max(0, Number(curBk.total_amount || 0) - Number(curBk.total_incidental || 0));
+      const supaUpdates = {
+        total_incidental: incidental,
+        total_amount: basePrice + incidental,
+        updated_at: new Date().toISOString()
+      };
+      if (notes) {
+        supaUpdates.notes = (curBk.notes ? curBk.notes + "\n" : "") + `[Phát sinh: ${incidental} đ] ${notes}`;
+      }
       const { data: updatedBk, error: updErr } = await client
         .from("bookings")
-        .update({
-          total_incidental: incidental,
-          total_amount: basePrice + incidental,
-          updated_at: new Date().toISOString()
-        })
+        .update(supaUpdates)
         .eq("booking_id", bookingId)
         .select()
         .single();
@@ -805,6 +821,13 @@ async function handleBookingRoutes(ctx) {
     if (!bk) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy đơn hàng." });
       return true;
+    }
+    if (authUser.role === "provider") {
+      const actor = await resolveActorContext(authUser, { useSupabase: false, db, client });
+      if (!actor || !actor.providerId || String(bk.provider_id) !== String(actor.providerId)) {
+        sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
+        return true;
+      }
     }
     const basePrice = Math.max(0, bk.total_amount - (bk.total_incidental || 0));
     bk.total_incidental = incidental;
@@ -823,6 +846,9 @@ async function handleBookingRoutes(ctx) {
     method === "POST" &&
     (pathname === "/api/rpc/confirm-payment" || (pathname.startsWith("/api/bookings/") && pathname.endsWith("/pay")))
   ) {
+    const authUser = await requireAuthAsync(req, res, client, ["customer", "provider", "admin"]);
+    if (!authUser) return true;
+
     const body = await parseBody(req);
     let bookingId = body.booking_id != null ? body.booking_id : null;
     if (!bookingId && pathname.startsWith("/api/bookings/")) {
@@ -1108,13 +1134,17 @@ async function handleBookingRoutes(ctx) {
         }
       }
       const basePrice = Math.max(0, Number(curBk.total_amount || 0) - Number(curBk.total_incidental || 0));
+      const supaUpdates = {
+        total_incidental: incidental,
+        total_amount: basePrice + incidental,
+        updated_at: new Date().toISOString()
+      };
+      if (notes) {
+        supaUpdates.notes = (curBk.notes ? curBk.notes + "\n" : "") + `[Phát sinh: ${incidental.toLocaleString("vi-VN")} đ] ${notes}`;
+      }
       const { data: updatedBk, error: updErr } = await client
         .from("bookings")
-        .update({
-          total_incidental: incidental,
-          total_amount: basePrice + incidental,
-          updated_at: new Date().toISOString()
-        })
+        .update(supaUpdates)
         .eq("booking_id", bookingId)
         .select()
         .single();

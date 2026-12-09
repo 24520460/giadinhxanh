@@ -4435,3 +4435,42 @@ button:disabled[aria-busy="true"] {
 }
 
 
+
+/* Environment Banner (Staging) */
+.env-banner {
+  background: linear-gradient(90deg, #92400e 0%, #b45309 100%);
+  color: #fffbeb;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 6px 12px;
+}
+.env-banner[hidden] {
+  display: none !important;
+}
+
+/* Telemetry: Funnel & Crashlytics */
+.v3-funnel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.v3-funnel-row {
+  display: grid;
+  grid-template-columns: 180px 1fr 90px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.v3-funnel-track {
+  height: 12px;
+  background: #e9ecef;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.v3-funnel-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1b4332 0%, #40916c 100%);
+  border-radius: 999px;
+}

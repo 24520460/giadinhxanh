@@ -2,6 +2,7 @@ import { apiRequest } from "../core/api.js";
 import { escapeHtml, formatMoney, formatTimeOnly } from "../core/formatters.js";
 import { go } from "../core/router.js";
 import { state } from "../core/state.js";
+import { toggleNotificationsDrawer } from "./notifications.js";
 import { applyPendingActions, isActionPending, restoreFocus, showToast, withPendingAction } from "./ui-utils.js";
 
 // =====================================================================
@@ -24,6 +25,7 @@ export function toggleAiDrawer(forceState) {
   opener?.setAttribute("aria-expanded", String(shouldOpen));
 
   if (shouldOpen) {
+    toggleNotificationsDrawer(false, { restore: false });
     if (!state.aiMessages || state.aiMessages.length === 0) {
       initAiChat();
     }

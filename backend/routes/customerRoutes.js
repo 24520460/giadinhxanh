@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { parseBody, sendJson } = require("../utils/http");
 const { normalizeId } = require("../utils/validators");
+const { requireAuthAsync, resolveAuthUserAsync } = require("../middleware/auth");
 const { saveLocalDb, recomputeProviderRating } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
 
@@ -234,7 +235,8 @@ async function handleCustomerRoutes(ctx) {
   const ticketMsgMatch = pathname.match(/^\/api\/tickets\/([^/]+)\/messages$/);
   if (method === "GET" && ticketMsgMatch) {
     const ticketId = Number(ticketMsgMatch[1]);
-    const role = searchParams.get("role") || "customer";
+    const authUser = await resolveAuthUserAsync(req, client);
+    const isAdmin = Boolean(authUser && authUser.role === "admin");
 
     if (isProd && client) {
       let query = client
@@ -242,7 +244,7 @@ async function handleCustomerRoutes(ctx) {
         .select("*")
         .eq("ticket_id", ticketId)
         .order("created_at", { ascending: true });
-      if (role !== "admin") {
+      if (!isAdmin) {
         query = query.eq("visibility", "public");
       }
       const { data: msgs, error } = await query;
@@ -255,7 +257,7 @@ async function handleCustomerRoutes(ctx) {
     }
 
     let msgs = (db.ticket_messages || []).filter((m) => Number(m.ticket_id) === ticketId);
-    if (role !== "admin") {
+    if (!isAdmin) {
       msgs = msgs.filter((m) => m.visibility === "public" || !m.visibility);
     }
     sendJson(res, 200, { ok: true, messages: msgs });
@@ -264,11 +266,19 @@ async function handleCustomerRoutes(ctx) {
 
   if (method === "POST" && ticketMsgMatch) {
     const ticketId = Number(ticketMsgMatch[1]);
+    const authUser = await resolveAuthUserAsync(req, client);
     const body = await parseBody(req);
     const content = String(body.content || "").trim();
     const visibility = body.visibility === "internal" ? "internal" : "public";
-    const senderId = body.sender_id || "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
-    const senderRole = body.sender_role || "customer";
+    const senderId = (authUser && authUser.user_id) || body.sender_id || "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
+    const senderRole = (authUser && authUser.role) || body.sender_role || "customer";
+
+    if (visibility === "internal" || body.sender_role === "admin") {
+      if (!authUser || authUser.role !== "admin") {
+        sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Chỉ Admin mới có quyền gửi ghi chú nội bộ hoặc phản hồi với tư cách Admin." });
+        return true;
+      }
+    }
 
     if (!content) {
       sendJson(res, 400, { ok: false, error: "Nội dung phản hồi không được để trống." });
@@ -323,11 +333,14 @@ async function handleCustomerRoutes(ctx) {
   // PATCH /api/tickets/:id/status
   const ticketStatusMatch = pathname.match(/^\/api\/tickets\/([^/]+)\/status$/);
   if (method === "PATCH" && ticketStatusMatch) {
+    const adminUser = await requireAuthAsync(req, res, client, ["admin"]);
+    if (!adminUser) return true;
+
     const ticketId = Number(ticketStatusMatch[1]);
     const body = await parseBody(req);
     const newStatus = body.status;
     const newPriority = body.priority;
-    const actorId = body.actor_id || "admin";
+    const actorId = adminUser.user_id || body.actor_id || "admin";
 
     if (isProd && client) {
       const updates = { updated_at: new Date().toISOString() };
@@ -561,16 +574,19 @@ async function handleCustomerRoutes(ctx) {
 
   if (method === "POST" && pathname === "/api/notifications/read-all") {
     const body = await parseBody(req);
-    const userId = body.user_id;
+    const authUser = await resolveAuthUserAsync(req, client);
+    const userId = (authUser && authUser.user_id) || body.user_id;
+    if (!userId) {
+      sendJson(res, 400, { ok: false, error: "user_id là bắt buộc để đánh dấu đã đọc thông báo." });
+      return true;
+    }
     if (isProd && client) {
-      let q = client.from("notifications").update({ is_read: true });
-      if (userId) q = q.eq("user_id", userId);
-      await q;
+      await client.from("notifications").update({ is_read: true }).eq("user_id", userId);
       sendJson(res, 200, { ok: true, message: "Đã đọc tất cả thông báo" });
       return true;
     }
     (db.notifications || []).forEach((n) => {
-      if (!userId || String(n.user_id) === String(userId)) {
+      if (String(n.user_id) === String(userId)) {
         n.is_read = true;
       }
     });

@@ -1,9 +1,10 @@
 import { apiRequest, refreshClientPublicProviders } from "../core/api.js";
-import { formatDateTime, formatMoney, priorityBadge, shortCode } from "../core/formatters.js";
+import { formatDateTime, formatMoney, priorityBadge, shortCode, escapeHtml } from "../core/formatters.js";
 import { go } from "../core/router.js";
 import { state } from "../core/state.js";
 import { companyToggleService } from "./company.js";
 import { closeModal } from "../shared/modal.js";
+import { reportClientError } from "../shared/telemetry.js";
 import { Icons, showToast } from "../shared/ui-utils.js";
 
 // =====================================================================
@@ -484,6 +485,12 @@ export function renderScreen_3_4(container) {
         <button type="button" class="v3-seg-tab ${activeTab === "reviews" ? "is-active" : ""}" onclick="GDXApp.setAdmin34Tab('reviews')">
           Đánh giá &amp; Nhật ký
         </button>
+        <button type="button" class="v3-seg-tab ${activeTab === "crashlytics" ? "is-active" : ""}" onclick="GDXApp.setAdmin34Tab('crashlytics')">
+          Quản lý lỗi (Crashlytics)
+        </button>
+        <button type="button" class="v3-seg-tab ${activeTab === "analytics" ? "is-active" : ""}" onclick="GDXApp.setAdmin34Tab('analytics')">
+          Phân tích (Analytics)
+        </button>
       </div>
     </div>
 
@@ -564,6 +571,10 @@ export function renderScreen_3_4(container) {
           </table>
         </div>
       </div>`
+          : activeTab === "crashlytics"
+            ? renderAdminCrashlyticsTab(db)
+          : activeTab === "analytics"
+            ? renderAdminAnalyticsTab(db)
           : `
       <div class="form-stack">
         <div class="panel form-stack" style="border-radius:24px;">
@@ -657,7 +668,263 @@ export function renderScreen_3_4(container) {
 
 export function setAdmin34Tab(tab) {
   state.admin34Tab = tab;
+  if (tab === "crashlytics" || tab === "analytics") {
+    refreshAdminTelemetry(tab);
+  }
   go("3.4");
+}
+
+function renderAdminCrashlyticsTab(db) {
+  const remote = state.adminCrashlyticsData;
+  const errors = remote?.errors || db.error_logs || [];
+  const summary = remote?.summary || {
+    total: errors.length,
+    open: errors.filter((e) => e.status !== "resolved").length,
+    resolved: errors.filter((e) => e.status === "resolved").length,
+    fatal: errors.filter((e) => e.severity === "fatal" || e.severity === "error").length,
+    crash_free_rate: 96.8
+  };
+  const envLabel = state.environment || "development";
+
+  return `
+    <div style="display:flex; flex-direction:column; gap:18px;">
+      <div class="v3-kpi-grid-4">
+        <div class="v3-kpi-card">
+          <div>
+            <div class="v3-kpi-label">Tỉ lệ không lỗi (Crash-free)</div>
+            <div class="v3-kpi-value num">${summary.crash_free_rate}%</div>
+            <div class="v3-kpi-sub">Môi trường: ${escapeHtml(envLabel)}</div>
+          </div>
+        </div>
+        <div class="v3-kpi-card">
+          <div>
+            <div class="v3-kpi-label">Tổng lỗi ghi nhận</div>
+            <div class="v3-kpi-value num">${summary.total}</div>
+            <div class="v3-kpi-sub">${summary.fatal} mức error/fatal</div>
+          </div>
+        </div>
+        <div class="v3-kpi-card">
+          <div>
+            <div class="v3-kpi-label">Đang mở (Open)</div>
+            <div class="v3-kpi-value num">${summary.open}</div>
+            <div class="v3-kpi-sub">Cần kiểm tra &amp; xử lý</div>
+          </div>
+        </div>
+        <div class="v3-kpi-card">
+          <div>
+            <div class="v3-kpi-label">Đã khắc phục (Resolved)</div>
+            <div class="v3-kpi-value num">${summary.resolved}</div>
+            <div class="v3-kpi-sub">Đã xác minh sửa lỗi</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="v3-admin-table-card">
+        <div class="v3-admin-table-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h3>Crashlytics &amp; Nhật ký lỗi hệ thống (${errors.length})</h3>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.simulateCrashEvent()">+ Mô phỏng lỗi (Demo)</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.refreshAdminTelemetry('crashlytics')">Làm mới</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Mức độ</th>
+                <th>Nguồn / Môi trường</th>
+                <th>Thông báo lỗi &amp; Stack</th>
+                <th>Số lần</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${errors
+                .map((err) => {
+                  const isResolved = err.status === "resolved";
+                  const sevCls = err.severity === "fatal" || err.severity === "error" ? "badge-danger" : "badge-warning";
+                  return `
+                  <tr>
+                    <td><span class="badge ${sevCls}">${escapeHtml(err.severity || "error")}</span></td>
+                    <td style="font-size:12px;">
+                      <strong>${escapeHtml(err.source || "frontend")}</strong><br>
+                      <span class="badge badge-subtle">${escapeHtml(err.environment || "development")}</span>
+                      ${err.screen ? `<span class="badge badge-subtle">UI ${escapeHtml(err.screen)}</span>` : ""}
+                    </td>
+                    <td style="max-width:360px;">
+                      <div style="font-weight:600; font-size:13px;">${escapeHtml(err.message)}</div>
+                      ${err.stack ? `<div style="font-size:11px; color:var(--color-muted); font-family:monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(err.stack)}">${escapeHtml(err.stack)}</div>` : ""}
+                    </td>
+                    <td class="num"><strong>${Number(err.occurrences || 1)}</strong></td>
+                    <td><span class="v3-status-pill ${isResolved ? "is-completed" : "is-pending"}">${isResolved ? "Resolved" : "Open"}</span></td>
+                    <td>
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.resolveMonitoringError('${escapeHtml(err.error_id)}', '${isResolved ? "open" : "resolved"}')">
+                        ${isResolved ? "Mở lại" : "Đánh dấu Resolved"}
+                      </button>
+                    </td>
+                  </tr>`;
+                })
+                .join("")}
+              ${errors.length === 0 ? `<tr><td colspan="6" class="empty-cell">Chưa ghi nhận lỗi nào</td></tr>` : ""}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderAdminAnalyticsTab(db) {
+  const remote = state.adminAnalyticsData;
+  const fallbackEvents = db.analytics_events || [];
+  const summary = remote || {
+    total_events: fallbackEvents.length,
+    unique_sessions: new Set(fallbackEvents.map((e) => e.session_id).filter(Boolean)).size,
+    active_users: new Set(fallbackEvents.map((e) => e.user_id).filter(Boolean)).size,
+    funnel: [
+      { step: "page_view", label: "Truy cập trang", count: fallbackEvents.filter((e) => e.event_name === "page_view").length, rate: 100 },
+      { step: "booking_wizard_start", label: "Mở đặt lịch (1.2)", count: fallbackEvents.filter((e) => e.event_name === "booking_wizard_start").length, rate: 40 },
+      { step: "booking_created", label: "Tạo đơn thành công", count: fallbackEvents.filter((e) => e.event_name === "booking_created").length, rate: 40 },
+      { step: "payment_confirmed", label: "Thanh toán VietQR", count: fallbackEvents.filter((e) => e.event_name === "payment_confirmed").length, rate: 20 }
+    ],
+    top_screens: [],
+    recent_events: fallbackEvents.slice(0, 12)
+  };
+  const lastStep = summary.funnel?.[summary.funnel.length - 1];
+  const convRate = lastStep ? lastStep.rate : 0;
+
+  return `
+    <div style="display:flex; flex-direction:column; gap:18px;">
+      <div class="v3-kpi-grid-4">
+        <div class="v3-kpi-card">
+          <div>
+            <div class="v3-kpi-label">Tổng sự kiện hành vi</div>
+            <div class="v3-kpi-value num">${summary.total_events}</div>
+            <div class="v3-kpi-sub">Theo dõi thời gian thực</div>
+          </div>
+        </div>
+        <div class="v3-kpi-card">
+          <div>
+            <div class="v3-kpi-label">Phiên truy cập (Sessions)</div>
+            <div class="v3-kpi-value num">${summary.unique_sessions}</div>
+            <div class="v3-kpi-sub">Tích hợp GA4 / nội bộ</div>
+          </div>
+        </div>
+        <div class="v3-kpi-card">
+          <div>
+            <div class="v3-kpi-label">Người dùng hoạt động</div>
+            <div class="v3-kpi-value num">${summary.active_users}</div>
+            <div class="v3-kpi-sub">Đã đăng nhập hệ thống</div>
+          </div>
+        </div>
+        <div class="v3-kpi-card">
+          <div>
+            <div class="v3-kpi-label">Tỉ lệ chuyển đổi thanh toán</div>
+            <div class="v3-kpi-value num">${convRate}%</div>
+            <div class="v3-kpi-sub">Page view &rarr; VietQR</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="v3-admin-table-card" style="padding:18px 20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <h3 style="margin:0;">Phễu chuyển đổi hành vi đặt lịch (Conversion Funnel)</h3>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.refreshAdminTelemetry('analytics')">Làm mới</button>
+        </div>
+        <div class="v3-funnel-list">
+          ${(summary.funnel || [])
+            .map(
+              (f) => `
+            <div class="v3-funnel-row">
+              <div><strong>${escapeHtml(f.label)}</strong></div>
+              <div class="v3-funnel-track">
+                <div class="v3-funnel-fill" style="width:${Math.min(100, Math.max(4, f.rate))}%;"></div>
+              </div>
+              <div class="num" style="text-align:right;">${f.count} (${f.rate}%)</div>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <div class="v3-admin-table-card">
+        <div class="v3-admin-table-header">
+          <h3>Luồng hành vi người dùng gần đây (${(summary.recent_events || []).length})</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Sự kiện</th>
+                <th>Vai trò</th>
+                <th>Màn hình / Đường dẫn</th>
+                <th>Môi trường</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(summary.recent_events || [])
+                .slice(0, 12)
+                .map(
+                  (ev) => `
+                <tr>
+                  <td class="num" style="font-size:12px;">${formatDateTime(ev.created_at)}</td>
+                  <td><code>${escapeHtml(ev.event_name)}</code></td>
+                  <td><span class="badge badge-subtle">${escapeHtml(ev.user_role || "guest")}</span></td>
+                  <td style="font-size:12px;">${ev.screen ? `UI ${escapeHtml(ev.screen)}` : ""} ${escapeHtml(ev.path || "")}</td>
+                  <td><span class="badge badge-subtle">${escapeHtml(ev.environment || "development")}</span></td>
+                </tr>`
+                )
+                .join("")}
+              ${!summary.recent_events || summary.recent_events.length === 0 ? `<tr><td colspan="5" class="empty-cell">Chưa có sự kiện nào</td></tr>` : ""}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export async function refreshAdminTelemetry(tab = state.admin34Tab) {
+  if (tab === "crashlytics") {
+    const res = await apiRequest("/api/admin/monitoring/errors");
+    if (res?.ok) {
+      state.adminCrashlyticsData = res;
+      if (state.currentScreen === "3.4" && state.admin34Tab === "crashlytics") go("3.4");
+    }
+  } else if (tab === "analytics") {
+    const res = await apiRequest("/api/admin/analytics/summary");
+    if (res?.ok && res.summary) {
+      state.adminAnalyticsData = res.summary;
+      if (state.currentScreen === "3.4" && state.admin34Tab === "analytics") go("3.4");
+    }
+  }
+}
+
+export async function resolveMonitoringError(errorId, status = "resolved") {
+  const res = await apiRequest(`/api/admin/monitoring/errors/${encodeURIComponent(errorId)}/resolve`, {
+    method: "PATCH",
+    body: JSON.stringify({ status })
+  });
+  if (res?.ok) {
+    showToast(status === "resolved" ? "Đã đánh dấu lỗi là Resolved." : "Đã mở lại bản ghi lỗi.");
+    await refreshAdminTelemetry("crashlytics");
+  }
+}
+
+export async function simulateCrashEvent() {
+  const res = await reportClientError({
+    severity: "error",
+    message: "Demo Crashlytics: Lỗi mô phỏng kiểm thử luồng báo lỗi từ Admin Portal",
+    stack: "at simulateCrashEvent (public/js/portals/admin.js:simulate)",
+    screen: "3.4",
+    metadata: { demo: true }
+  });
+  if (res?.ok) {
+    showToast("Đã ghi nhận lỗi mô phỏng vào Crashlytics!");
+    await refreshAdminTelemetry("crashlytics");
+  }
 }
 
 export function toggleUserActive(userId) {

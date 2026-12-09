@@ -1077,6 +1077,90 @@
       }
     });
 
+    const error_logs = [
+      {
+        error_id: 'err-seed-1',
+        fingerprint: 'frontend:ResizeObserver loop limit exceeded:1.2',
+        environment: 'staging',
+        source: 'frontend',
+        severity: 'warning',
+        message: 'ResizeObserver loop completed with undelivered notifications.',
+        stack: 'at BookingMapContainer (public/js/portals/customer.js:412)',
+        screen: '1.2',
+        url: '/bookings/new',
+        user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+        user_role: 'customer',
+        user_agent: 'Mozilla/5.0 Chrome/131.0',
+        occurrences: 3,
+        status: 'resolved',
+        resolved_by: 'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99',
+        resolved_at: '2026-12-08T10:30:00.000Z',
+        metadata: { note: 'Đã xử lý debounce map invalidateSize' },
+        first_seen_at: '2026-12-08T08:15:00.000Z',
+        last_seen_at: '2026-12-08T09:45:00.000Z',
+        created_at: '2026-12-08T08:15:00.000Z'
+      },
+      {
+        error_id: 'err-seed-2',
+        fingerprint: 'backend:Reverse geocoding timeout:1.4',
+        environment: 'staging',
+        source: 'backend',
+        severity: 'error',
+        message: 'Nominatim reverse geocoding upstream timeout (fallback local ward)',
+        stack: 'at reverseGeocode (backend/services/geoService.js:48)',
+        screen: '1.4',
+        url: '/api/geo/reverse?lat=10.73&lng=106.71',
+        user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+        user_role: 'customer',
+        user_agent: 'Node/20',
+        occurrences: 2,
+        status: 'resolved',
+        resolved_by: 'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99',
+        resolved_at: '2026-12-08T14:20:00.000Z',
+        metadata: { fallback: 'ward_cache' },
+        first_seen_at: '2026-12-08T11:00:00.000Z',
+        last_seen_at: '2026-12-08T12:10:00.000Z',
+        created_at: '2026-12-08T11:00:00.000Z'
+      },
+      {
+        error_id: 'err-seed-3',
+        fingerprint: 'frontend:NetworkError when fetching VietQR preview:1.8',
+        environment: 'production',
+        source: 'frontend',
+        severity: 'warning',
+        message: 'Mạng di động chập chờn khi tải ảnh QR thanh toán (đã tự động retry)',
+        stack: 'at renderQrStep (public/js/portals/customer-modals.js:321)',
+        screen: '1.8',
+        url: '/bookings/1041/checkout',
+        user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+        user_role: 'customer',
+        user_agent: 'Mozilla/5.0 Mobile Safari',
+        occurrences: 1,
+        status: 'open',
+        resolved_by: null,
+        resolved_at: null,
+        metadata: { retry: 1 },
+        first_seen_at: '2026-12-09T02:10:00.000Z',
+        last_seen_at: '2026-12-09T02:10:00.000Z',
+        created_at: '2026-12-09T02:10:00.000Z'
+      }
+    ];
+
+    const analytics_events = [
+      { event_id: 'evt-seed-1', session_id: 'sess-u1', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', user_role: 'customer', environment: 'production', event_name: 'page_view', screen: '1.1', path: '/home', metadata: {}, created_at: '2026-12-09T01:00:00.000Z' },
+      { event_id: 'evt-seed-2', session_id: 'sess-u1', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', user_role: 'customer', environment: 'production', event_name: 'service_view', screen: '1.1', path: '/home', metadata: { service_id: 301 }, created_at: '2026-12-09T01:01:00.000Z' },
+      { event_id: 'evt-seed-3', session_id: 'sess-u1', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', user_role: 'customer', environment: 'production', event_name: 'booking_wizard_start', screen: '1.2', path: '/bookings/new', metadata: { service_id: 301 }, created_at: '2026-12-09T01:02:00.000Z' },
+      { event_id: 'evt-seed-4', session_id: 'sess-u1', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', user_role: 'customer', environment: 'production', event_name: 'booking_created', screen: '1.2', path: '/bookings/new', metadata: { booking_id: 1041 }, created_at: '2026-12-09T01:04:00.000Z' },
+      { event_id: 'evt-seed-5', session_id: 'sess-u1', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', user_role: 'customer', environment: 'production', event_name: 'payment_confirmed', screen: '1.8', path: '/bookings/1041/checkout', metadata: { method: 'VIETQR' }, created_at: '2026-12-09T01:06:00.000Z' },
+      { event_id: 'evt-seed-6', session_id: 'sess-u2', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', user_role: 'customer', environment: 'production', event_name: 'page_view', screen: '1.1', path: '/home', metadata: {}, created_at: '2026-12-09T02:00:00.000Z' },
+      { event_id: 'evt-seed-7', session_id: 'sess-u2', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', user_role: 'customer', environment: 'production', event_name: 'ai_chat_sent', screen: '1.1', path: '/home', metadata: { topic: 'pricing' }, created_at: '2026-12-09T02:01:00.000Z' },
+      { event_id: 'evt-seed-8', session_id: 'sess-u2', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', user_role: 'customer', environment: 'production', event_name: 'booking_wizard_start', screen: '1.2', path: '/bookings/new', metadata: { service_id: 304 }, created_at: '2026-12-09T02:03:00.000Z' },
+      { event_id: 'evt-seed-9', session_id: 'sess-u2', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', user_role: 'customer', environment: 'production', event_name: 'booking_created', screen: '1.2', path: '/bookings/new', metadata: { booking_id: 1042 }, created_at: '2026-12-09T02:05:00.000Z' },
+      { event_id: 'evt-seed-10', session_id: 'sess-p1', user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21', user_role: 'provider', environment: 'production', event_name: 'page_view', screen: '2.1', path: '/provider/jobs', metadata: {}, created_at: '2026-12-09T03:00:00.000Z' },
+      { event_id: 'evt-seed-11', session_id: 'sess-p1', user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21', user_role: 'provider', environment: 'production', event_name: 'page_view', screen: '2.2', path: '/provider/shift', metadata: {}, created_at: '2026-12-09T03:02:00.000Z' },
+      { event_id: 'evt-seed-12', session_id: 'sess-g1', user_id: null, user_role: 'guest', environment: 'staging', event_name: 'page_view', screen: '1.1', path: '/home', metadata: {}, created_at: '2026-12-09T04:00:00.000Z' }
+    ];
+
     const session = {
       customer_user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
       customer_id: 101,
@@ -1114,6 +1198,8 @@
       audit_logs,
       ai_conversations,
       ai_messages,
+      error_logs,
+      analytics_events,
       getProviderPublicProfiles,
       get provider_public_profiles() {
         return getProviderPublicProfiles();

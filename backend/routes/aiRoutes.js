@@ -15,10 +15,20 @@ async function handleAiRoutes(ctx) {
       return true;
     }
 
-    const availableServices = (db ? db.services : []).filter((s) => s.is_active);
-    const availableProviders = (db ? db.provider_public_profiles : []).filter(
+    let availableServices = (db ? db.services : []).filter((s) => s.is_active);
+    let availableProviders = (db ? db.provider_public_profiles : []).filter(
       (p) => p.verification_status === "verified"
     );
+    if (isProd && client) {
+      try {
+        const [{ data: svcRows }, { data: provRows }] = await Promise.all([
+          client.from("services").select("*").eq("is_active", true).limit(30),
+          client.from("provider_profiles").select("*").eq("verification_status", "verified").limit(20)
+        ]);
+        if (Array.isArray(svcRows)) availableServices = svcRows;
+        if (Array.isArray(provRows)) availableProviders = provRows;
+      } catch (_) {}
+    }
 
     const qLower = userMessage.toLowerCase();
     let reply = "";
@@ -188,7 +198,11 @@ async function handleAiRoutes(ctx) {
       sendJson(res, 400, { ok: false, error: "conversation_id là bắt buộc." });
       return true;
     }
-    if (isProd && client) {
+    if (isProd) {
+      if (!client) {
+        sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
+        return true;
+      }
       const { data: msgs } = await client
         .from("ai_messages")
         .select("*")
@@ -197,7 +211,7 @@ async function handleAiRoutes(ctx) {
       sendJson(res, 200, { ok: true, messages: msgs || [] });
       return true;
     }
-    const msgs = (db.ai_messages || []).filter((m) => m.conversation_id === convId);
+    const msgs = ((db && db.ai_messages) || []).filter((m) => m.conversation_id === convId);
     sendJson(res, 200, { ok: true, messages: msgs });
     return true;
   }

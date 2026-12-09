@@ -14,6 +14,7 @@ const handleBookingRoutes = require("./routes/bookingRoutes");
 const handleCustomerRoutes = require("./routes/customerRoutes");
 const handleAdminRoutes = require("./routes/adminRoutes");
 const handleAiRoutes = require("./routes/aiRoutes");
+const { handleMonitoringRoutes, recordErrorLog } = require("./routes/monitoringRoutes");
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -58,7 +59,8 @@ const ROUTE_HANDLERS = [
   handleBookingRoutes,
   handleCustomerRoutes,
   handleAdminRoutes,
-  handleAiRoutes
+  handleAiRoutes,
+  handleMonitoringRoutes
 ];
 
 async function handleApiRequest(req, res, pathname, searchParams = new URLSearchParams()) {
@@ -153,6 +155,22 @@ async function appHandler(req, res) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("404 Not Found");
   } catch (err) {
+    try {
+      const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+      const isProd = isProductionMode(req, parsed.searchParams);
+      const db = isProd ? null : ensureLocalDb();
+      const { client } = getSupabaseClient();
+      await recordErrorLog(
+        { req, searchParams: parsed.searchParams, isProd, db, client },
+        {
+          source: "backend",
+          severity: "fatal",
+          message: err.message,
+          stack: err.stack,
+          url: parsed.pathname
+        }
+      );
+    } catch (_) {}
     sendJson(res, 500, { ok: false, error: err.message });
   }
 }

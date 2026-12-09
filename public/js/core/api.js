@@ -2,6 +2,7 @@ import { formatMoney } from "./formatters.js";
 import { go, pushScreenUrl, renderProviderHeader } from "./router.js";
 import { getCurrentProviderProfile, isCurrentProviderSession, state } from "./state.js";
 import { fetchNotifications } from "../shared/notifications.js";
+import { initExternalAnalytics } from "../shared/telemetry.js";
 import { showToast } from "../shared/ui-utils.js";
 
 // --- BACKEND API & SUPABASE (.env.local) CLIENT HELPER ---
@@ -186,6 +187,21 @@ export async function syncWithBackend() {
 
   if (statusRes && statusRes.ok) {
     state.backendStatus = statusRes;
+    state.environment = statusRes.environment || "development";
+    state.telemetry = statusRes.telemetry || {};
+    if (statusRes.telemetry?.gaMeasurementId) {
+      initExternalAnalytics(statusRes.telemetry.gaMeasurementId);
+    }
+    const envBanner = document.getElementById("envBanner");
+    if (envBanner) {
+      if (state.environment === "staging") {
+        const shortSha = statusRes.commitSha ? ` · Commit ${String(statusRes.commitSha).slice(0, 7)}` : "";
+        envBanner.textContent = `STAGING ENVIRONMENT · Môi trường kiểm thử nội bộ trước khi phát hành Production${shortSha}`;
+        envBanner.hidden = false;
+      } else {
+        envBanner.hidden = true;
+      }
+    }
     if (statusRes.isProduction) {
       state.isProduction = true;
       if (state.viewMode !== "dev") {

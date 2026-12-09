@@ -191,69 +191,11 @@ async function fetchBootstrapData(isProd = false) {
   }
 
   const localDb = ensureLocalDb();
-  if (client) {
-    try {
-      const cacheScope = config.supabaseUrl || "default";
-      const results = await Promise.all(BOOTSTRAP_TABLES.map((t) => fetchSupabaseTable(client, t, cacheScope)));
-      const hasError = results.some((r) => r.error && r.name !== "company_profiles");
-      if (!hasError) {
-        const remoteDb = { session: localDb.session };
-        results.forEach((r) => {
-          if (r.name === "company_profiles" && (r.error || !Array.isArray(r.data) || r.data.length === 0)) {
-            remoteDb.company_profiles = localDb.company_profiles || [];
-          } else {
-            remoteDb[r.name] = r.data || [];
-          }
-        });
-        // Hybrid backfill for B2B2C company_id if Supabase has not migrated company_schema_migration.sql yet
-        const seedCompanyMapProv = new Map((localDb.provider_profiles || []).map((p) => [Number(p.provider_id), p.company_id]));
-        const seedCompanyMapSvc = new Map((localDb.services || []).map((s) => [Number(s.service_id), s.company_id]));
-        const seedCompanyMapBk = new Map((localDb.bookings || []).map((b) => [Number(b.booking_id), b.company_id]));
-        (remoteDb.provider_profiles || []).forEach((p, idx) => {
-          if (p.company_id == null) {
-            p.company_id = seedCompanyMapProv.get(Number(p.provider_id)) ?? (idx % 2 === 0 ? 501 : 502);
-          }
-        });
-        (remoteDb.services || []).forEach((s, idx) => {
-          if (s.company_id == null) {
-            s.company_id = seedCompanyMapSvc.get(Number(s.service_id)) ?? (idx % 2 === 0 ? 501 : 502);
-          }
-        });
-        (remoteDb.bookings || []).forEach((b) => {
-          if (b.company_id == null && seedCompanyMapBk.has(Number(b.booking_id))) {
-            b.company_id = seedCompanyMapBk.get(Number(b.booking_id));
-          }
-        });
-        const existingUserIds = new Set((remoteDb.users || []).map((u) => String(u.user_id)));
-        (localDb.users || []).forEach((u) => {
-          if (u.role === "company" && !existingUserIds.has(String(u.user_id))) {
-            remoteDb.users.push(u);
-          }
-        });
-        remoteDb.provinces = remoteDb.province;
-        remoteDb.wards = remoteDb.ward;
-        sanitizeServicesAndCategories(remoteDb);
-
-        if ((remoteDb.province || []).length > 0 && (remoteDb.services || []).length > 0) {
-          remoteDb.provider_public_profiles = computeProviderPublicProfiles(remoteDb);
-          return {
-            ok: true,
-            mode: "supabase",
-            connected: true,
-            isProduction: false,
-            supabaseUrl: config.supabaseUrl,
-            data: remoteDb
-          };
-        }
-      }
-    } catch (_) {}
-  }
-
   sanitizeServicesAndCategories(localDb);
   localDb.provider_public_profiles = computeProviderPublicProfiles(localDb);
   return {
     ok: true,
-    mode: client ? "supabase_unseeded_fallback" : "local_sql_store",
+    mode: "local_sql_store",
     connected: Boolean(client),
     isProduction: false,
     supabaseUrl: config.supabaseUrl || null,

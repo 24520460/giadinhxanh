@@ -1,4 +1,5 @@
 const zlib = require("zlib");
+const { getAppEnvironment } = require("../config/env");
 const { sendJson } = require("../utils/http");
 const { fetchBootstrapData } = require("../db/bootstrap");
 const { resetLocalDb } = require("../db/localStore");
@@ -6,6 +7,19 @@ const { reverseGeocode } = require("../services/geoService");
 
 async function handleSystemRoutes(ctx) {
   const { req, res, method, pathname, searchParams, isProd, db, client, config } = ctx;
+  const environment = getAppEnvironment(req, searchParams);
+
+  if (method === "GET" && pathname === "/api/config/public") {
+    sendJson(res, 200, {
+      ok: true,
+      environment,
+      isProduction: isProd,
+      commitSha: config.commitSha || null,
+      gaMeasurementId: config.gaMeasurementId || null,
+      sentryEnabled: Boolean(config.sentryDsn)
+    });
+    return true;
+  }
 
   if (method === "GET" && pathname === "/api/status") {
     let supabaseReachable = false;
@@ -73,7 +87,14 @@ async function handleSystemRoutes(ctx) {
     sendJson(res, 200, {
       ok: true,
       mode: isProd ? "production" : supabaseReachable ? "supabase" : "local_sql_store",
+      environment,
       isProduction: isProd,
+      commitSha: config.commitSha || null,
+      telemetry: {
+        sentryEnabled: Boolean(config.sentryDsn),
+        gaEnabled: Boolean(config.gaMeasurementId),
+        gaMeasurementId: config.gaMeasurementId || null
+      },
       envFile: ".env.local",
       hasSupabaseUrl: Boolean(config.supabaseUrl),
       hasAnonKey: Boolean(config.supabaseAnonKey),

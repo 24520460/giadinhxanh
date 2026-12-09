@@ -168,7 +168,7 @@ async function handleAuthRoutes(ctx) {
   }
 
   if (method === "POST" && pathname === "/api/auth/change-password") {
-    const authUser = await requireAuthAsync(req, res, client, ["customer"]);
+    const authUser = await requireAuthAsync(req, res, client, ["customer", "provider", "company", "admin"]);
     if (!authUser) return true;
 
     const body = await parseBody(req);
@@ -336,6 +336,14 @@ async function handleAuthRoutes(ctx) {
         sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ người dùng trong hệ thống." });
         return true;
       }
+      if (matchedUser.is_active === false) {
+        sendJson(res, 403, {
+          ok: false,
+          code: "ACCOUNT_DISABLED",
+          error: "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."
+        });
+        return true;
+      }
 
       if (matchedUser.role === "business") matchedUser.role = "company";
       let customerProfile = null;
@@ -386,13 +394,18 @@ async function handleAuthRoutes(ctx) {
       sendJson(res, 404, { ok: false, error: "Tài khoản không tồn tại trên hệ thống. Vui lòng đăng ký mới." });
       return true;
     }
-    if (found.password && found.password !== password) {
-      sendJson(res, 401, { ok: false, error: "Mật khẩu không chính xác. Vui lòng kiểm tra lại." });
+    if (found.is_active === false) {
+      sendJson(res, 403, {
+        ok: false,
+        code: "ACCOUNT_DISABLED",
+        error: "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên."
+      });
       return true;
     }
-    if (!found.password) {
-      found.password = password;
-      saveLocalDb(db);
+    const expectedPassword = found.password || "123456";
+    if (expectedPassword !== password) {
+      sendJson(res, 401, { ok: false, error: "Mật khẩu không chính xác. Vui lòng kiểm tra lại." });
+      return true;
     }
 
     if (found.role === "business") found.role = "company";
@@ -561,7 +574,8 @@ async function handleAuthRoutes(ctx) {
       db.customer_profiles.push(cp);
     }
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, customer_profile: cp, user: u });
+    const safeUserOnb = u ? (({ password: _pw, ...rest }) => rest)(u) : u;
+    sendJson(res, 200, { ok: true, customer_profile: cp, user: safeUserOnb });
     return true;
   }
 
@@ -708,7 +722,8 @@ async function handleAuthRoutes(ctx) {
     cp.updated_at = new Date().toISOString();
 
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, user: u, customer_profile: cp });
+    const safeUserProf = u ? (({ password: _pw, ...rest }) => rest)(u) : u;
+    sendJson(res, 200, { ok: true, user: safeUserProf, customer_profile: cp });
     return true;
   }
 

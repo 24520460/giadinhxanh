@@ -376,14 +376,15 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.ok(targetBooking, 'Should have at least one booking');
     const targetId = targetBooking.booking_id;
 
-    // 2. Pay for target booking via VietQR
+    // 2. Pay for target booking via VietQR (with authenticated customer session)
+    const custSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'customer' });
     const payRes = await makeRequest('POST', `/api/bookings/${targetId}/pay`, {
       booking_id: targetId,
       method: 'VIETQR_BANK_TRANSFER',
       transaction_id: 'VCB-QR-TEST-9988',
       amount: 240000,
       changed_by: 1
-    });
+    }, { Authorization: `Bearer ${custSess.data.token}` });
     assert.strictEqual(payRes.statusCode, 200);
     assert.strictEqual(payRes.data.ok, true);
     assert.strictEqual(payRes.data.booking.payment_status, 'paid');
@@ -482,13 +483,15 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(pubRes.statusCode, 201);
     assert.strictEqual(pubRes.data.ok, true);
 
-    // 2. Post an internal note by admin
+    // 2. Post an internal note by admin (requires Admin Bearer token)
+    const adminSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'admin' });
+    const adminAuth = { Authorization: `Bearer ${adminSess.data.token}` };
     const intRes = await makeRequest('POST', '/api/tickets/701/messages', {
       sender_id: 'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99',
       sender_role: 'admin',
       content: 'Ghi chú nội bộ: Khách VIP, ưu tiên giải quyết ngay.',
       visibility: 'internal'
-    });
+    }, adminAuth);
     assert.strictEqual(intRes.statusCode, 201);
     assert.strictEqual(intRes.data.ok, true);
 
@@ -499,7 +502,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(hasInternal, false, 'Customer should not see internal notes');
 
     // 4. Admin GET tickets messages SHOULD see internal notes
-    const adminMsgs = await makeRequest('GET', '/api/tickets/701/messages?role=admin');
+    const adminMsgs = await makeRequest('GET', '/api/tickets/701/messages?role=admin', null, adminAuth);
     assert.strictEqual(adminMsgs.statusCode, 200);
     const adminHasInternal = adminMsgs.data.messages.some(m => m.visibility === 'internal');
     assert.strictEqual(adminHasInternal, true, 'Admin should see internal notes');

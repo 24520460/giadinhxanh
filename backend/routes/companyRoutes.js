@@ -1,12 +1,18 @@
 const crypto = require("crypto");
 const { parseBody, sendJson } = require("../utils/http");
 const { isValidPhoneVN, isValidEmail, validateNonNegativeAmount } = require("../utils/validators");
-const { requireAuth } = require("../middleware/auth");
+const { requireAuthAsync } = require("../middleware/auth");
 const { saveLocalDb, computeProviderPublicProfiles } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
 
+function stripPassword(user) {
+  if (!user || typeof user !== "object") return user;
+  const { password: _pw, ...safe } = user;
+  return safe;
+}
+
 function resolveCompanyForUser(db, user, requestedCompanyId = null) {
-  const companies = db.company_profiles || [];
+  const companies = (db && db.company_profiles) || [];
   if (requestedCompanyId) {
     const byCid = companies.find((c) => String(c.company_id) === String(requestedCompanyId));
     if (byCid && (user.role === "admin" || String(byCid.user_id) === String(user.user_id))) {
@@ -14,6 +20,25 @@ function resolveCompanyForUser(db, user, requestedCompanyId = null) {
     }
   }
   return companies.find((c) => String(c.user_id) === String(user.user_id)) || null;
+}
+
+async function resolveCompanySupabase(client, user, requestedCompanyId = null) {
+  if (requestedCompanyId) {
+    const { data: byCid } = await client
+      .from("company_profiles")
+      .select("*")
+      .eq("company_id", requestedCompanyId)
+      .maybeSingle();
+    if (byCid && (user.role === "admin" || String(byCid.user_id) === String(user.user_id))) {
+      return byCid;
+    }
+  }
+  const { data: own } = await client
+    .from("company_profiles")
+    .select("*")
+    .eq("user_id", user.user_id)
+    .maybeSingle();
+  return own || null;
 }
 
 async function handleCompanyRoutes(ctx) {
@@ -120,7 +145,7 @@ async function handleCompanyRoutes(ctx) {
       u.updated_at = nowIso;
     }
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, company_profile: comp, user: u });
+    sendJson(res, 200, { ok: true, company_profile: comp, user: stripPassword(u) });
     return true;
   }
 
@@ -128,8 +153,13 @@ async function handleCompanyRoutes(ctx) {
     return false;
   }
 
-  const companyUser = requireAuth(req, res, ["company", "admin"]);
+  const companyUser = await requireAuthAsync(req, res, client, ["company", "admin"]);
   if (!companyUser) return true;
+
+  if (isProd && !client) {
+    sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
+    return true;
+  }
 
   // POST /api/company/providers — Company thêm hồ sơ nhân viên (Provider)
   if (method === "POST" && pathname === "/api/company/providers") {
@@ -158,6 +188,82 @@ async function handleCompanyRoutes(ctx) {
     }
     if (password.length < 6) {
       sendJson(res, 400, { ok: false, error: "Mật khẩu tối thiểu 6 ký tự." });
+      return true;
+    }
+
+    if (isProd) {
+      const comp = await resolveCompanySupabase(client, companyUser, body.company_id);
+      if (!comp) {
+        sendJson(res, 403, { ok: false, error: "Không tìm thấy hồ sơ Công ty hợp lệ cho tài khoản này." });
+        return true;
+      }
+      if (comp.verification_status !== "verified" && companyUser.role !== "admin") {
+        sendJson(res, 403, { ok: false, error: "Công ty chưa được Admin xác minh nên chưa thể thêm nhân viên." });
+        return true;
+      }
+      const { data: dupPhone } = await client.from("users").select("user_id").eq("phone_number", phone).maybeSingle();
+      if (dupPhone) {
+        sendJson(res, 409, { ok: false, error: "Số điện thoại đã tồn tại trong hệ thống." });
+        return true;
+      }
+      const { data: dupCccd } = await client.from("provider_profiles").select("provider_id").eq("id_card_number", idCard).maybeSingle();
+      if (dupCccd) {
+        sendJson(res, 409, { ok: false, error: "Số CCCD đã tồn tại trong hồ sơ nhân viên khác." });
+        return true;
+      }
+      const nowIso = new Date().toISOString();
+      const newUserId = crypto.randomUUID();
+      const newUserRow = {
+        user_id: newUserId,
+        full_name: fullName,
+        phone_number: phone,
+        role: "provider",
+        is_active: true,
+        created_at: nowIso,
+        updated_at: nowIso
+      };
+      const { data: createdUser, error: uErr } = await client.from("users").insert([newUserRow]).select().single();
+      if (uErr) {
+        sendJson(res, 500, { ok: false, error: uErr.message });
+        return true;
+      }
+      const newProvRow = {
+        user_id: newUserId,
+        company_id: comp.company_id,
+        info: info || `Nhân viên kỹ thuật thuộc ${comp.company_name}`,
+        id_card_number: idCard,
+        avatar_url: avatarUrl,
+        verification_status: "verified",
+        average_rating: 5.0,
+        total_reviews: 0,
+        lattitude: 10.7412,
+        longtitude: 106.7021,
+        is_available_online: true,
+        created_at: nowIso,
+        updated_at: nowIso
+      };
+      const { data: createdProv, error: pErr } = await client.from("provider_profiles").insert([newProvRow]).select().single();
+      if (pErr) {
+        sendJson(res, 500, { ok: false, error: pErr.message });
+        return true;
+      }
+      if (serviceIds.length > 0) {
+        await client.from("provider_services").insert(serviceIds.map((sid) => ({ provider_id: createdProv.provider_id, service_id: sid })));
+      }
+      const targetWards = wardIds.length > 0 ? wardIds : [comp.ward_id || "27403"];
+      if (targetWards.length > 0) {
+        await client.from("provider_areas").insert(targetWards.map((wid) => ({ provider_id: createdProv.provider_id, ward_id: String(wid) })));
+      }
+      await logAudit(null, {
+        actor_id: companyUser.user_id,
+        action: "COMPANY_CREATE_PROVIDER",
+        target_entity: "provider_profiles",
+        target_id: createdProv.provider_id,
+        details: { company_id: comp.company_id, full_name: fullName },
+        isProd: true,
+        client
+      });
+      sendJson(res, 201, { ok: true, user: stripPassword(createdUser), provider_profile: createdProv });
       return true;
     }
 
@@ -244,15 +350,64 @@ async function handleCompanyRoutes(ctx) {
     });
     saveLocalDb(db);
 
-    sendJson(res, 201, { ok: true, user: newUser, provider_profile: newProv });
+    sendJson(res, 201, { ok: true, user: stripPassword(newUser), provider_profile: newProv });
     return true;
   }
 
   // PATCH /api/company/providers/:id/toggle-ban — Company Ban / Mở ban nhân viên
   const provBanMatch = pathname.match(/^\/api\/company\/providers\/([^/]+)\/toggle-ban$/);
   if (method === "PATCH" && provBanMatch) {
-    const providerId = Number(provBanMatch[1]);
+    const rawProvId = provBanMatch[1];
+    const providerId = isNaN(Number(rawProvId)) ? rawProvId : Number(rawProvId);
     const body = await parseBody(req);
+
+    if (isProd) {
+      const comp = await resolveCompanySupabase(client, companyUser, body.company_id);
+      if (!comp && companyUser.role !== "admin") {
+        sendJson(res, 403, { ok: false, error: "Không tìm thấy hồ sơ Công ty hợp lệ." });
+        return true;
+      }
+      const { data: pp } = await client.from("provider_profiles").select("*").eq("provider_id", providerId).maybeSingle();
+      if (!pp) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ nhân viên." });
+        return true;
+      }
+      if (companyUser.role !== "admin" && String(pp.company_id) !== String(comp.company_id)) {
+        sendJson(res, 403, { ok: false, error: "Bạn không có quyền khóa/mở khóa nhân viên của công ty khác." });
+        return true;
+      }
+      const { data: u } = await client.from("users").select("is_active").eq("user_id", pp.user_id).maybeSingle();
+      const nextActive = u ? !u.is_active : pp.verification_status === "banned";
+      if (u) {
+        await client.from("users").update({ is_active: nextActive, updated_at: new Date().toISOString() }).eq("user_id", pp.user_id);
+      }
+      const { data: updProv, error: updErr } = await client
+        .from("provider_profiles")
+        .update({
+          verification_status: nextActive ? "verified" : "banned",
+          ...(nextActive ? {} : { is_available_online: false }),
+          updated_at: new Date().toISOString()
+        })
+        .eq("provider_id", providerId)
+        .select()
+        .single();
+      if (updErr) {
+        sendJson(res, 500, { ok: false, error: updErr.message });
+        return true;
+      }
+      await logAudit(null, {
+        actor_id: companyUser.user_id,
+        action: nextActive ? "COMPANY_UNBAN_PROVIDER" : "COMPANY_BAN_PROVIDER",
+        target_entity: "provider_profiles",
+        target_id: providerId,
+        details: { company_id: pp.company_id, is_active: nextActive },
+        isProd: true,
+        client
+      });
+      sendJson(res, 200, { ok: true, is_active: nextActive, provider_profile: updProv });
+      return true;
+    }
+
     const comp = resolveCompanyForUser(db, companyUser, body.company_id);
     if (!comp && companyUser.role !== "admin") {
       sendJson(res, 403, { ok: false, error: "Không tìm thấy hồ sơ Công ty hợp lệ." });
@@ -296,8 +451,37 @@ async function handleCompanyRoutes(ctx) {
   // PUT /api/company/providers/:id/services — Company gán dịch vụ & khu vực cho nhân viên
   const provSvcMatch = pathname.match(/^\/api\/company\/providers\/([^/]+)\/services$/);
   if (method === "PUT" && provSvcMatch) {
-    const providerId = Number(provSvcMatch[1]);
+    const rawProvId = provSvcMatch[1];
+    const providerId = isNaN(Number(rawProvId)) ? rawProvId : Number(rawProvId);
     const body = await parseBody(req);
+
+    if (isProd) {
+      const comp = await resolveCompanySupabase(client, companyUser, body.company_id);
+      const { data: pp } = await client.from("provider_profiles").select("*").eq("provider_id", providerId).maybeSingle();
+      if (!pp) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy nhân viên." });
+        return true;
+      }
+      if (companyUser.role !== "admin" && (!comp || String(pp.company_id) !== String(comp.company_id))) {
+        sendJson(res, 403, { ok: false, error: "Không có quyền cập nhật nhân viên của công ty khác." });
+        return true;
+      }
+      if (Array.isArray(body.service_ids)) {
+        await client.from("provider_services").delete().eq("provider_id", providerId);
+        if (body.service_ids.length > 0) {
+          await client.from("provider_services").insert(body.service_ids.map((sid) => ({ provider_id: providerId, service_id: sid })));
+        }
+      }
+      if (Array.isArray(body.ward_ids)) {
+        await client.from("provider_areas").delete().eq("provider_id", providerId);
+        if (body.ward_ids.length > 0) {
+          await client.from("provider_areas").insert(body.ward_ids.map((wid) => ({ provider_id: providerId, ward_id: String(wid) })));
+        }
+      }
+      sendJson(res, 200, { ok: true, provider_profile: pp });
+      return true;
+    }
+
     const comp = resolveCompanyForUser(db, companyUser, body.company_id);
     const pp = (db.provider_profiles || []).find((p) => Number(p.provider_id) === providerId);
     if (!pp) {
@@ -336,11 +520,6 @@ async function handleCompanyRoutes(ctx) {
   // POST /api/company/services — Company tạo dịch vụ mới
   if (method === "POST" && pathname === "/api/company/services") {
     const body = await parseBody(req);
-    const comp = resolveCompanyForUser(db, companyUser, body.company_id);
-    if (!comp) {
-      sendJson(res, 403, { ok: false, error: "Không tìm thấy hồ sơ Công ty hợp lệ." });
-      return true;
-    }
     const title = String(body.title || "").trim();
     if (!title) {
       sendJson(res, 400, { ok: false, error: "Tên dịch vụ là bắt buộc." });
@@ -349,6 +528,55 @@ async function handleCompanyRoutes(ctx) {
     const priceCheck = validateNonNegativeAmount(body.price ?? 100000, "Đơn giá dịch vụ");
     if (!priceCheck.ok) {
       sendJson(res, 400, { ok: false, error: priceCheck.error });
+      return true;
+    }
+
+    if (isProd) {
+      const comp = await resolveCompanySupabase(client, companyUser, body.company_id);
+      if (!comp) {
+        sendJson(res, 403, { ok: false, error: "Không tìm thấy hồ sơ Công ty hợp lệ." });
+        return true;
+      }
+      const nowIso = new Date().toISOString();
+      const { data: created, error: insErr } = await client
+        .from("services")
+        .insert([
+          {
+            category_id: Number(body.category_id) || 1,
+            company_id: comp.company_id,
+            title,
+            description: String(body.description || "").trim(),
+            price: priceCheck.value,
+            pricing_type: body.pricing_type === "fixed" ? "fixed" : "hourly",
+            estimated_duration: Number(body.estimated_duration || body.duration_minutes) || 120,
+            is_active: true,
+            image_url: String(body.image_url || "/assets/cleaning-livingroom.jpg"),
+            created_at: nowIso,
+            updated_at: nowIso
+          }
+        ])
+        .select()
+        .single();
+      if (insErr) {
+        sendJson(res, 500, { ok: false, error: insErr.message });
+        return true;
+      }
+      await logAudit(null, {
+        actor_id: companyUser.user_id,
+        action: "COMPANY_CREATE_SERVICE",
+        target_entity: "services",
+        target_id: created.service_id,
+        details: { company_id: comp.company_id, title },
+        isProd: true,
+        client
+      });
+      sendJson(res, 201, { ok: true, service: created });
+      return true;
+    }
+
+    const comp = resolveCompanyForUser(db, companyUser, body.company_id);
+    if (!comp) {
+      sendJson(res, 403, { ok: false, error: "Không tìm thấy hồ sơ Công ty hợp lệ." });
       return true;
     }
 
@@ -385,8 +613,36 @@ async function handleCompanyRoutes(ctx) {
   // PUT /api/company/services/:id & PATCH /api/company/services/:id/toggle
   const svcToggleMatch = pathname.match(/^\/api\/company\/services\/([^/]+)\/toggle$/);
   if ((method === "PATCH" || method === "POST") && svcToggleMatch) {
-    const svcId = Number(svcToggleMatch[1]);
+    const rawSvcId = svcToggleMatch[1];
+    const svcId = isNaN(Number(rawSvcId)) ? rawSvcId : Number(rawSvcId);
     const body = await parseBody(req);
+
+    if (isProd) {
+      const comp = await resolveCompanySupabase(client, companyUser, body.company_id);
+      const { data: svc } = await client.from("services").select("*").eq("service_id", svcId).maybeSingle();
+      if (!svc) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy dịch vụ." });
+        return true;
+      }
+      if (companyUser.role !== "admin" && (!comp || String(svc.company_id) !== String(comp.company_id))) {
+        sendJson(res, 403, { ok: false, error: "Bạn không có quyền chỉnh dịch vụ của công ty khác." });
+        return true;
+      }
+      const nextActive = !svc.is_active;
+      const { data: upd, error: updErr } = await client
+        .from("services")
+        .update({ is_active: nextActive, updated_at: new Date().toISOString() })
+        .eq("service_id", svcId)
+        .select()
+        .single();
+      if (updErr) {
+        sendJson(res, 500, { ok: false, error: updErr.message });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, is_active: nextActive, service: upd });
+      return true;
+    }
+
     const comp = resolveCompanyForUser(db, companyUser, body.company_id);
     const svc = (db.services || []).find((s) => Number(s.service_id) === svcId);
     if (!svc) {
@@ -406,8 +662,51 @@ async function handleCompanyRoutes(ctx) {
 
   const svcEditMatch = pathname.match(/^\/api\/company\/services\/([^/]+)$/);
   if (method === "PUT" && svcEditMatch) {
-    const svcId = Number(svcEditMatch[1]);
+    const rawSvcId = svcEditMatch[1];
+    const svcId = isNaN(Number(rawSvcId)) ? rawSvcId : Number(rawSvcId);
     const body = await parseBody(req);
+
+    if (isProd) {
+      const comp = await resolveCompanySupabase(client, companyUser, body.company_id);
+      const { data: svc } = await client.from("services").select("*").eq("service_id", svcId).maybeSingle();
+      if (!svc) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy dịch vụ." });
+        return true;
+      }
+      if (companyUser.role !== "admin" && (!comp || String(svc.company_id) !== String(comp.company_id))) {
+        sendJson(res, 403, { ok: false, error: "Bạn không có quyền chỉnh dịch vụ của công ty khác." });
+        return true;
+      }
+      const updates = { updated_at: new Date().toISOString() };
+      if (body.title) updates.title = String(body.title).trim();
+      if (body.description !== undefined) updates.description = String(body.description).trim();
+      if (body.price !== undefined) {
+        const pCheck = validateNonNegativeAmount(body.price, "Đơn giá");
+        if (!pCheck.ok) {
+          sendJson(res, 400, { ok: false, error: pCheck.error });
+          return true;
+        }
+        updates.price = pCheck.value;
+      }
+      if (body.category_id) updates.category_id = Number(body.category_id);
+      if (body.pricing_type) updates.pricing_type = body.pricing_type === "fixed" ? "fixed" : "hourly";
+      if (body.estimated_duration || body.duration_minutes) {
+        updates.estimated_duration = Number(body.estimated_duration || body.duration_minutes);
+      }
+      const { data: upd, error: updErr } = await client
+        .from("services")
+        .update(updates)
+        .eq("service_id", svcId)
+        .select()
+        .single();
+      if (updErr) {
+        sendJson(res, 500, { ok: false, error: updErr.message });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, service: upd });
+      return true;
+    }
+
     const comp = resolveCompanyForUser(db, companyUser, body.company_id);
     const svc = (db.services || []).find((s) => Number(s.service_id) === svcId);
     if (!svc) {

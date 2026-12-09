@@ -1,6 +1,7 @@
 import { refreshDemoToken } from "./api.js";
 import { formatSeconds } from "./formatters.js";
 import { getCurrentProviderProfile, getProviderCoordinates, isCurrentProviderSession, SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
+import { trackEvent } from "../shared/telemetry.js";
 import { applyPendingActions, applyUserModeCleanups, showToast, updateProviderOnlineWidget } from "../shared/ui-utils.js";
 
 export const SCREEN_RENDERERS = {};
@@ -705,4 +706,5 @@ export function go(screenId, params = {}, options = {}) {
 
   applyUserModeCleanups(viewport, screenId);
   applyPendingActions(viewport);
+  trackEvent("page_view", { screen: screenId, portal: state.currentPortal });
 }

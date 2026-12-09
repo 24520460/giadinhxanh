@@ -287,7 +287,8 @@ async function handleAdminRoutes(ctx) {
             title,
             price,
             category_id: categoryId,
-            duration_minutes: Number(body.duration_minutes) || 120,
+            duration_minutes: Number(body.duration_minutes || body.estimated_duration) || 120,
+            estimated_duration: Number(body.estimated_duration || body.duration_minutes) || 120,
             pricing_type: body.pricing_type || "hourly",
             description: body.description || "",
             image_url: body.image_url || "/assets/cleaning-livingroom.jpg",
@@ -310,7 +311,8 @@ async function handleAdminRoutes(ctx) {
       category_id: categoryId,
       title,
       price,
-      duration_minutes: Number(body.duration_minutes) || 120,
+      duration_minutes: Number(body.duration_minutes || body.estimated_duration) || 120,
+      estimated_duration: Number(body.estimated_duration || body.duration_minutes) || 120,
       pricing_type: body.pricing_type || "hourly",
       description: body.description || "",
       image_url: body.image_url || "/assets/cleaning-livingroom.jpg",
@@ -369,11 +371,56 @@ async function handleAdminRoutes(ctx) {
   // PATCH /api/admin/companies/:id/verify — Admin duyệt / từ chối hồ sơ Công ty
   const compVerifyMatch = pathname.match(/^\/api\/admin\/companies\/([^/]+)\/verify$/);
   if (method === "PATCH" && compVerifyMatch) {
-    const companyId = Number(compVerifyMatch[1]);
+    const rawCompId = compVerifyMatch[1];
+    const companyId = isNaN(Number(rawCompId)) ? rawCompId : Number(rawCompId);
     const body = await parseBody(req);
     const nextStatus = ["verified", "rejected", "pending", "banned"].includes(body.verification_status)
       ? body.verification_status
       : "verified";
+
+    if (isProd) {
+      if (!client) {
+        sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
+        return true;
+      }
+      const { data: comp, error: fetchErr } = await client
+        .from("company_profiles")
+        .select("*")
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (fetchErr) {
+        sendJson(res, 500, { ok: false, error: fetchErr.message });
+        return true;
+      }
+      if (!comp) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ công ty." });
+        return true;
+      }
+      const { data: updatedComp, error: updErr } = await client
+        .from("company_profiles")
+        .update({ verification_status: nextStatus, updated_at: new Date().toISOString() })
+        .eq("company_id", companyId)
+        .select()
+        .single();
+      if (updErr) {
+        sendJson(res, 500, { ok: false, error: updErr.message });
+        return true;
+      }
+      if (comp.user_id && (nextStatus === "banned" || nextStatus === "verified")) {
+        await client.from("users").update({ is_active: nextStatus === "verified" }).eq("user_id", comp.user_id);
+      }
+      await logAudit(null, {
+        actor_id: adminUser.user_id,
+        action: "VERIFY_COMPANY",
+        target_entity: "company_profiles",
+        target_id: companyId,
+        details: { verification_status: nextStatus },
+        isProd: true,
+        client
+      });
+      sendJson(res, 200, { ok: true, company_profile: updatedComp });
+      return true;
+    }
 
     const comp = (db.company_profiles || []).find((c) => Number(c.company_id) === companyId);
     if (!comp) {
@@ -423,7 +470,55 @@ async function handleAdminRoutes(ctx) {
   // PATCH /api/admin/companies/:id/toggle-active — Admin khóa / mở khóa Công ty
   const compToggleMatch = pathname.match(/^\/api\/admin\/companies\/([^/]+)\/toggle-active$/);
   if (method === "PATCH" && compToggleMatch) {
-    const companyId = Number(compToggleMatch[1]);
+    const rawCompId = compToggleMatch[1];
+    const companyId = isNaN(Number(rawCompId)) ? rawCompId : Number(rawCompId);
+
+    if (isProd) {
+      if (!client) {
+        sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
+        return true;
+      }
+      const { data: comp, error: fetchErr } = await client
+        .from("company_profiles")
+        .select("*")
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (fetchErr) {
+        sendJson(res, 500, { ok: false, error: fetchErr.message });
+        return true;
+      }
+      if (!comp) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ công ty." });
+        return true;
+      }
+      const { data: u } = await client.from("users").select("is_active").eq("user_id", comp.user_id).maybeSingle();
+      const nextActive = u ? !u.is_active : comp.verification_status === "banned";
+      if (u) {
+        await client.from("users").update({ is_active: nextActive, updated_at: new Date().toISOString() }).eq("user_id", comp.user_id);
+      }
+      const { data: updatedComp, error: updErr } = await client
+        .from("company_profiles")
+        .update({ verification_status: nextActive ? "verified" : "banned", updated_at: new Date().toISOString() })
+        .eq("company_id", companyId)
+        .select()
+        .single();
+      if (updErr) {
+        sendJson(res, 500, { ok: false, error: updErr.message });
+        return true;
+      }
+      await logAudit(null, {
+        actor_id: adminUser.user_id,
+        action: nextActive ? "UNBAN_COMPANY" : "BAN_COMPANY",
+        target_entity: "company_profiles",
+        target_id: companyId,
+        details: { company_name: comp.company_name, is_active: nextActive },
+        isProd: true,
+        client
+      });
+      sendJson(res, 200, { ok: true, is_active: nextActive, company_profile: updatedComp });
+      return true;
+    }
+
     const comp = (db.company_profiles || []).find((c) => Number(c.company_id) === companyId);
     if (!comp) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ công ty." });

@@ -60,15 +60,36 @@ function loadEnvConfig() {
     supabaseServiceKey ||
     "gdx-local-auth-secret-2026";
   const port = Number(envVars.PORT || process.env.PORT || 3000);
-  const env = (
+  const appEnvRaw = (
+    envVars.APP_ENV ||
+    process.env.APP_ENV ||
     envVars.ENV ||
     envVars.NODE_ENV ||
     process.env.ENV ||
     process.env.NODE_ENV ||
-    "development"
+    ""
   )
     .trim()
     .toLowerCase();
+  const vercelEnv = (envVars.VERCEL_ENV || process.env.VERCEL_ENV || "").trim().toLowerCase();
+  let appEnv = "development";
+  if (appEnvRaw === "production" || vercelEnv === "production") {
+    appEnv = "production";
+  } else if (appEnvRaw === "staging" || appEnvRaw === "preview" || vercelEnv === "preview") {
+    appEnv = "staging";
+  } else if (appEnvRaw) {
+    appEnv = appEnvRaw;
+  }
+
+  const sentryDsn = (envVars.SENTRY_DSN || process.env.SENTRY_DSN || "").trim();
+  const gaMeasurementId = (envVars.GA_MEASUREMENT_ID || process.env.GA_MEASUREMENT_ID || "").trim();
+  const commitSha = (
+    envVars.VERCEL_GIT_COMMIT_SHA ||
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    envVars.GITHUB_SHA ||
+    process.env.GITHUB_SHA ||
+    ""
+  ).trim();
 
   return {
     rootDir: ROOT_DIR,
@@ -77,24 +98,33 @@ function loadEnvConfig() {
     supabaseServiceKey: supabaseServiceKey.trim(),
     authSecret: authSecret.trim(),
     port,
-    env
+    env: appEnv,
+    appEnv,
+    sentryDsn,
+    gaMeasurementId,
+    commitSha
   };
 }
 
-function isProductionMode(req, searchParams) {
-  const cfg = loadEnvConfig();
-  if (cfg.env === "production") return true;
+function getAppEnvironment(req, searchParams) {
   if (searchParams) {
-    const mode = searchParams.get("mode") || searchParams.get("env");
-    if (mode === "production") return true;
+    const mode = (searchParams.get("mode") || searchParams.get("env") || "").trim().toLowerCase();
+    if (mode === "production") return "production";
+    if (mode === "staging") return "staging";
   }
-  if (
-    req &&
-    (req.headers["x-gdx-mode"] === "production" || req.headers["x-mode"] === "production")
-  ) {
-    return true;
+  if (req && req.headers) {
+    const headerMode = (req.headers["x-gdx-mode"] || req.headers["x-mode"] || "").trim().toLowerCase();
+    if (headerMode === "production") return "production";
+    if (headerMode === "staging") return "staging";
   }
-  return false;
+  const cfg = loadEnvConfig();
+  if (cfg.appEnv === "production") return "production";
+  if (cfg.appEnv === "staging") return "staging";
+  return "development";
+}
+
+function isProductionMode(req, searchParams) {
+  return getAppEnvironment(req, searchParams) === "production";
 }
 
 function getSupabaseClient() {
@@ -116,6 +146,7 @@ function getSupabaseClient() {
 module.exports = {
   ROOT_DIR,
   loadEnvConfig,
+  getAppEnvironment,
   isProductionMode,
   getSupabaseClient
 };
