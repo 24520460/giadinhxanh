@@ -1822,37 +1822,43 @@ export function renderScreen_1_3(
   };
   const statusMeta = statusMetaMap[bk.status] || statusMetaMap.pending;
 
-  const getStepTime = (targetStatus) => {
+  const getStepFullTime = (targetStatus) => {
     const match = history.find((h) => h.new_status === targetStatus);
     const raw = match && (match.changed_at || match.created_at);
     if (!raw) return "";
     const date = new Date(raw);
     if (Number.isNaN(date.getTime())) return "";
-    return date.toLocaleTimeString("vi-VN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
+    return formatDateTime(raw);
   };
 
   const timelineSteps = [
     {
-      title: "Đã nhận việc",
-      time: getStepTime("confirmed"),
+      title: "Đã đặt lịch",
+      time: getStepFullTime("pending"),
       state:
-        currentStepIdx >= 1
+        currentStepIdx > 0
           ? "is-done"
           : currentStepIdx === 0
             ? "is-current"
             : "is-upcoming",
     },
     {
-      title: "Đã đến địa điểm",
-      time: getStepTime("confirmed"),
+      title: "Đã nhận việc",
+      time: getStepFullTime("confirmed"),
       state:
-        currentStepIdx >= 2
+        currentStepIdx > 1
           ? "is-done"
           : currentStepIdx === 1
+            ? "is-current"
+            : "is-upcoming",
+    },
+    {
+      title: "Đã đến địa điểm",
+      time: getStepFullTime("confirmed"),
+      state:
+        currentStepIdx > 2
+          ? "is-done"
+          : currentStepIdx === 2
             ? "is-current"
             : "is-upcoming",
     },
@@ -1861,7 +1867,7 @@ export function renderScreen_1_3(
         bk.status === "in_progress"
           ? `Đang thực hiện (${formatTimer(state.liveTimerSeconds || state.timerSeconds || 4365)})`
           : "Đang thực hiện",
-      time: getStepTime("in_progress"),
+      time: getStepFullTime("in_progress"),
       state:
         currentStepIdx > 2
           ? "is-done"
@@ -1871,7 +1877,7 @@ export function renderScreen_1_3(
     },
     {
       title: "Nghiệm thu & Đánh giá",
-      time: getStepTime("completed"),
+      time: getStepFullTime("completed"),
       state: currentStepIdx === 3 ? "is-done" : "is-upcoming",
     },
   ];
@@ -1999,7 +2005,10 @@ export function renderScreen_1_3(
             (step) => `
           <div class="v3-track-step ${step.state}" role="listitem">
             <span class="v3-track-step-icon" aria-hidden="true">${stepIcon(step.state)}</span>
-            <span class="v3-track-step-text">${step.time ? `${step.time} &middot; ` : ""}${step.title}</span>
+            <span class="v3-track-step-text">
+              ${step.title}
+              ${step.time ? `<span class="v3-track-step-time">${escapeHtml(step.time)}</span>` : ""}
+            </span>
           </div>`,
           )
           .join("")}
