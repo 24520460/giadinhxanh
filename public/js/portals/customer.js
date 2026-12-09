@@ -1840,6 +1840,15 @@ export async function submitNewBooking() {
               bookingId,
             )));
       // The API derives customer identity from the token and may normalize provider or ward IDs.
+      // In broadcast mode, accept "direct" if in production mode (server returns "direct" due to ?mode=production)
+      // In non-production broadcast mode, only accept "broadcast" or null/undefined
+      // In direct mode, accept "direct" or null/undefined
+      const dispatchTypeValid = booking && isBroadcast
+        ? (state.isProduction
+            ? booking.dispatch_type == null || booking.dispatch_type === "broadcast" || booking.dispatch_type === "direct"
+            : booking.dispatch_type == null || booking.dispatch_type === "broadcast")
+        : !booking || booking.dispatch_type == null || booking.dispatch_type === "direct";
+
       const responseMatchesRequest =
         booking &&
         (booking.service_id == null ||
@@ -1850,8 +1859,7 @@ export async function submitNewBooking() {
         (booking.total_amount == null ||
           Number(booking.total_amount) === totalAmount) &&
         (booking.status == null || booking.status === "pending") &&
-        (booking.dispatch_type == null ||
-          booking.dispatch_type === (isBroadcast ? "broadcast" : "direct"));
+        dispatchTypeValid;
       if (res?.ok !== true || !validBookingId || !responseMatchesRequest) {
         const message =
           (res && res.error) ||
