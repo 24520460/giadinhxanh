@@ -831,7 +831,7 @@ export function renderScreen_1_1(container) {
                       <button type="button" class="ghost-btn btn-sm" onclick="GDXApp.openModal('1.7', {providerId: ${inlineIdentifier(p.provider_id)}})">
                         Xem lịch rảnh
                       </button>
-                      ${bookingService ? `<button type="button" class="primary-btn btn-sm" onclick="GDXApp.go('1.2', {serviceId: ${inlineIdentifier(bookingService.service_id)}, providerId: ${inlineIdentifier(p.provider_id)}})">Đặt lịch</button>` : ""}
+                      ${bookingService ? `<button type="button" class="primary-btn btn-sm" onclick="GDXApp.go('1.2', {serviceId: ${inlineIdentifier(bookingService.service_id)}})">Đặt lịch</button>` : ""}
                     </div>
                   </div>
                 </article>`;
@@ -1131,11 +1131,7 @@ export function renderScreen_1_2(container, params = {}) {
       ? String(params.serviceId)
       : Number(params.serviceId);
   }
-  if (params.providerId) {
-    state.selectedProviderId = isNaN(Number(params.providerId))
-      ? String(params.providerId)
-      : Number(params.providerId);
-  }
+  // All new bookings use automatic matching; providerId deep links are ignored.
   if (params.wardId) state.wizardDraft.ward_id = params.wardId;
   if (params.scheduledTime)
     state.wizardDraft.scheduled_time = params.scheduledTime;
@@ -1243,64 +1239,6 @@ export function renderScreen_1_2(container, params = {}) {
   const selectedTime = params.scheduledTime || validDraftTime;
   const minBookingTime = getMinDateTimeLocal();
 
-  const matchingProviderIds = (db.provider_services || [])
-    .filter((ps) => String(ps.service_id) === String(svc.service_id))
-    .map((ps) => ps.provider_id);
-
-  const baseEligibleProviders = (db.provider_public_profiles || []).filter(
-    (p) => {
-      if (
-        matchingProviderIds.length > 0 &&
-        !matchingProviderIds.some((id) => String(id) === String(p.provider_id))
-      ) {
-        return false;
-      }
-      return true;
-    },
-  );
-
-  const verifiedCompanies = (db.company_profiles || []).filter(
-    (c) => c.verification_status === "verified",
-  );
-  const searchKw = (state.directProviderSearch || "").trim().toLowerCase();
-  const companyFilterId = state.directProviderCompanyId || "all";
-
-  const eligibleProviders = baseEligibleProviders.filter((p) => {
-    const comp = (db.company_profiles || []).find(
-      (c) => Number(c.company_id) === Number(p.company_id),
-    );
-    const compName = p.company_name || (comp && comp.company_name) || "";
-    if (
-      companyFilterId !== "all" &&
-      String(p.company_id) !== String(companyFilterId)
-    ) {
-      return false;
-    }
-    if (searchKw) {
-      const provMatch = (p.full_name || "").toLowerCase().includes(searchKw);
-      const compMatch = compName.toLowerCase().includes(searchKw);
-      if (!provMatch && !compMatch) return false;
-    }
-    return true;
-  });
-
-  if (state.wizardProviderMode === "direct") {
-    if (
-      !eligibleProviders.some(
-        (p) => String(p.provider_id) === String(state.selectedProviderId),
-      ) &&
-      eligibleProviders.length > 0
-    ) {
-      state.selectedProviderId = eligibleProviders[0].provider_id;
-    }
-  } else {
-    state.selectedProviderId = null;
-  }
-
-  const selectedProv =
-    eligibleProviders.find(
-      (p) => String(p.provider_id) === String(state.selectedProviderId),
-    ) || eligibleProviders[0];
   const totalAmount =
     svc.pricing_type === "hourly" ? svc.price * state.bookingHours : svc.price;
 
@@ -1439,111 +1377,18 @@ export function renderScreen_1_2(container, params = {}) {
           </div>
         </div>
 
-        <!-- 3. Chọn Nhân viên đề xuất / Tự chọn nhân viên cụ thể -->
         <div class="v3-wiz-section">
           <div class="v3-wiz-sec-head">
-            <h2 class="v3-wiz-sec-title">3. Chọn Nhân viên đề xuất gần bạn</h2>
-            <div class="v3-seg-tabs" style="padding:3px;">
-              <button type="button" id="wizardProviderBroadcast" aria-pressed="${state.wizardProviderMode !== "direct"}" class="v3-seg-tab ${state.wizardProviderMode !== "direct" ? "is-active" : ""}" style="padding:5px 12px; font-size:12.5px;" onclick="GDXApp.setWizardProviderMode('broadcast')">
-                <span aria-hidden="true">&#9889;</span> Rải đơn nhanh
-              </button>
-              <button type="button" id="wizardProviderDirect" aria-pressed="${state.wizardProviderMode === "direct"}" class="v3-seg-tab ${state.wizardProviderMode === "direct" ? "is-active" : ""}" style="padding:5px 12px; font-size:12.5px;" onclick="GDXApp.setWizardProviderMode('direct')">
-                <span aria-hidden="true">&#128100;</span> Tự chọn nhân viên (${baseEligibleProviders.length})
-              </button>
-            </div>
+            <h2 class="v3-wiz-sec-title">3. Tìm thợ phù hợp</h2>
           </div>
-
-          ${
-            state.wizardProviderMode === "direct"
-              ? `
-            <div class="v3-wiz-row-2" style="margin-bottom:4px;">
-              <input
-                type="text"
-                id="directProviderSearchInput"
-                class="v3-profile-input"
-                aria-label="Tìm theo tên thợ hoặc công ty"
-                value="${escapeQuotes(state.directProviderSearch || "")}"
-                placeholder="Tìm theo tên Thợ hoặc Công ty..."
-                oninput="GDXApp.setDirectProviderSearch(this.value)"
-              >
-              <select
-                id="directProviderCompanySelect"
-                class="v3-profile-input"
-                onchange="GDXApp.setDirectProviderCompanyFilter(this.value)"
-                aria-label="Lọc theo Công ty Đối tác"
-              >
-                <option value="all" ${companyFilterId === "all" ? "selected" : ""}>Tất cả Công ty (${verifiedCompanies.length})</option>
-                ${verifiedCompanies.map((c) => `<option value="${c.company_id}" ${String(companyFilterId) === String(c.company_id) ? "selected" : ""}>${c.company_name}</option>`).join("")}
-              </select>
-            </div>
-
-            <div class="v3-wiz-prov-list">
-              ${
-                eligibleProviders.length > 0
-                  ? eligibleProviders
-                      .map((p) => {
-                        const fullProv = (db.provider_profiles || []).find(
-                          (fp) => fp.provider_id === p.provider_id,
-                        );
-                        const compObj = (db.company_profiles || []).find(
-                          (c) =>
-                            Number(c.company_id) ===
-                            Number(
-                              p.company_id || (fullProv && fullProv.company_id),
-                            ),
-                        );
-                        const companyLabel =
-                          p.company_name ||
-                          (compObj && compObj.company_name) ||
-                          "Công ty Đối tác";
-                        const distKm =
-                          cust && fullProv
-                            ? calcDistanceKm(
-                                cust.latitude,
-                                cust.longitude,
-                                fullProv.lattitude,
-                                fullProv.longtitude,
-                              )
-                            : "1.4";
-                        const isSelected =
-                          selectedProv &&
-                          selectedProv.provider_id === p.provider_id;
-
-                        return `
-                      <div class="v3-wiz-prov-card ${isSelected ? "is-selected" : ""}">
-                        <img src="${p.avatar_url || "/assets/provider-lan.jpg"}" onerror="this.onerror=null; this.src='/assets/provider-lan.jpg';" alt="${p.full_name}" class="v3-wiz-prov-avatar">
-                        <div class="v3-wiz-prov-info">
-                          <div class="v3-wiz-prov-name">
-                            ${p.full_name} &middot; <span class="num">&#9733; ${Number(p.average_rating || 5).toFixed(2)} (${p.total_reviews || 42} đánh giá)</span>
-                          </div>
-                          <div class="v3-wiz-prov-meta">
-                            Cách bạn ~${distKm} km &middot; ${companyLabel} &middot;
-                            <button type="button" class="v3-prov-expand-btn" style="font-size:12.5px;" aria-label="Xem hồ sơ ${escapeHtml(p.full_name)}" onclick="GDXApp.openModal('1.7', {providerId: ${inlineIdentifier(p.provider_id)}})">
-                              Xem hồ sơ
-                            </button>
-                          </div>
-                        </div>
-                         <button type="button" id="wizardProvider-${escapeHtml(String(p.provider_id))}" class="v3-wiz-prov-pick ${isSelected ? "is-selected" : ""}" aria-label="Chọn thợ ${escapeHtml(p.full_name)}" aria-pressed="${Boolean(isSelected)}" onclick="GDXApp.selectBookingProvider(${inlineIdentifier(p.provider_id)})">
-                           ${isSelected ? '<span aria-hidden="true">&#10003;</span> Đã chọn' : "Chọn thợ"}
-                         </button>
-                      </div>`;
-                      })
-                      .join("")
-                  : `<div class="panel-subtle" style="text-align:center; padding:20px;">
-                      Chưa có thợ phù hợp bộ lọc. Bạn có thể chuyển sang <strong>Rải đơn nhanh</strong> để hệ thống tự điều phối.
-                    </div>`
-              }
-            </div>`
-              : `
-             <button type="button" id="wizardProviderRecommendation" class="v3-wiz-prov-card is-selected" aria-label="Chuyển sang tự chọn thợ" onclick="GDXApp.setWizardProviderMode('direct')">
-               <span class="v3-kyc-avatar" style="width:52px; height:52px; font-size:20px;" aria-hidden="true">&#9889;</span>
-               <span class="v3-wiz-prov-info">
-                 <span class="v3-wiz-prov-name">Rải đơn toàn mạng lưới thợ quanh bạn</span>
-                 <span class="v3-wiz-prov-meta">Hệ thống tự động gửi thông báo tới tất cả thợ xác minh gần nhất · Bấm nếu muốn tự chọn thợ cụ thể</span>
-               </span>
-               <span class="v3-wiz-prov-pick is-selected" aria-hidden="true">&#10003; Khuyên dùng</span>
-             </button>`
-          }
+          <div class="v3-wiz-prov-card is-selected" role="status">
+            <span class="v3-kyc-avatar" style="width:52px; height:52px; font-size:20px;" aria-hidden="true">&#9889;</span>
+            <span class="v3-wiz-prov-info">
+              <span class="v3-wiz-prov-name">Hệ thống tự động tìm thợ gần bạn</span>
+              <span class="v3-wiz-prov-meta">Yêu cầu sẽ được gửi tới thợ đang bật nhận việc, có kỹ năng phù hợp và đang hoạt động tại khu vực này. Thợ nhận trước sẽ được giao ca.</span>
+            </span>
+            <span class="v3-wiz-prov-pick is-selected" aria-hidden="true">&#10003; Tự động</span>
+          </div>
         </div>
       </div>
 
@@ -1559,11 +1404,7 @@ export function renderScreen_1_2(container, params = {}) {
             ${formatDateTime(selectedTime)} &middot; ${currentBookingWard ? currentBookingWard.name : ""}
           </div>
           <div class="v3-wiz-sum-line">
-            Thợ: ${
-              state.wizardProviderMode === "direct" && selectedProv
-                ? `${selectedProv.full_name} (&#9733; ${Number(selectedProv.average_rating || 5).toFixed(2)})`
-                : "Điều phối tự động (Rải đơn)"
-            }
+            Thợ: Điều phối tự động
           </div>
         </div>
 
@@ -1599,50 +1440,8 @@ export function setWizardCategory(catId) {
   rerenderCustomerScreen("1.2");
 }
 
-export function setWizardProviderMode(mode) {
-  state.wizardProviderMode = mode;
-  if (mode === "broadcast") {
-    state.selectedProviderId = null;
-  }
-  const fromRecommendation =
-    document.activeElement?.id === "wizardProviderRecommendation";
-  if (fromRecommendation) {
-    go("1.2");
-    document
-      .getElementById("wizardProviderDirect")
-      ?.focus({ preventScroll: true });
-  } else {
-    rerenderCustomerScreen("1.2");
-  }
-}
-
-export function setDirectProviderSearch(val) {
-  state.directProviderSearch = val || "";
-  const activeId = document.activeElement && document.activeElement.id;
-  go("1.2");
-  if (activeId === "directProviderSearchInput") {
-    const inp = document.getElementById("directProviderSearchInput");
-    if (inp) {
-      inp.focus();
-      const len = inp.value.length;
-      inp.setSelectionRange(len, len);
-    }
-  }
-}
-
-export function setDirectProviderCompanyFilter(companyId) {
-  state.directProviderCompanyId = companyId || "all";
-  rerenderCustomerScreen("1.2");
-}
-
 export function setBookingHours(h) {
   state.bookingHours = h;
-  rerenderCustomerScreen("1.2");
-}
-
-export function selectBookingProvider(providerId) {
-  state.wizardProviderMode = "direct";
-  state.selectedProviderId = providerId;
   rerenderCustomerScreen("1.2");
 }
 
@@ -1757,30 +1556,7 @@ export async function submitNewBooking() {
         ? Number(cust.longitude)
         : 106.70211;
 
-  const isBroadcast = state.wizardProviderMode !== "direct";
-  const chosenProviderId = isBroadcast ? null : state.selectedProviderId;
-  if (
-    !isBroadcast &&
-    (chosenProviderId == null ||
-      chosenProviderId === "" ||
-      !(db.provider_public_profiles || []).some(
-        (provider) => String(provider.provider_id) === String(chosenProviderId),
-      ) ||
-      ((db.provider_services || []).some(
-        (item) => String(item.service_id) === String(svc.service_id),
-      ) &&
-        !(db.provider_services || []).some(
-          (item) =>
-            String(item.service_id) === String(svc.service_id) &&
-            String(item.provider_id) === String(chosenProviderId),
-        )))
-  ) {
-    showToast(
-      "Vui lòng chọn một thợ đang hoạt động cho dịch vụ này hoặc chuyển sang điều phối tự động.",
-      { error: true },
-    );
-    return;
-  }
+  const chosenProviderId = null;
 
   const wardVal = wardEl && wardEl.value ? String(wardEl.value).trim() : "";
   if (!wardVal) {
@@ -1840,14 +1616,7 @@ export async function submitNewBooking() {
               bookingId,
             )));
       // The API derives customer identity from the token and may normalize provider or ward IDs.
-      // In broadcast mode, accept "direct" if in production mode (server returns "direct" due to ?mode=production)
-      // In non-production broadcast mode, only accept "broadcast" or null/undefined
-      // In direct mode, accept "direct" or null/undefined
-      const dispatchTypeValid = booking && isBroadcast
-        ? (state.isProduction
-            ? booking.dispatch_type == null || booking.dispatch_type === "broadcast" || booking.dispatch_type === "direct"
-            : booking.dispatch_type == null || booking.dispatch_type === "broadcast")
-        : !booking || booking.dispatch_type == null || booking.dispatch_type === "direct";
+      const dispatchTypeValid = !booking || booking.dispatch_type == null || booking.dispatch_type === "broadcast";
 
       const responseMatchesRequest =
         booking &&
@@ -1882,9 +1651,7 @@ export async function submitNewBooking() {
       }
 
       showToast(
-        isBroadcast
-          ? `Đã phát đơn #${realBooking.booking_id} tới Hòm thư nhận việc của tất cả thợ trong khu vực!`
-          : `Đã tạo đơn #${realBooking.booking_id} và gửi thông báo trực tiếp tới Đối tác thợ!`,
+        `Đã gửi đơn #${realBooking.booking_id} tới các thợ phù hợp gần bạn. Thợ nhận trước sẽ được giao ca.`,
       );
       if (isCurrentWizard()) {
         state.selectedBookingId = realBooking.booking_id;
@@ -2259,7 +2026,6 @@ export function renderScreen_1_3(
       </div>
 
       <${providerCardTag} class="v3-track-provider-card" ${prov ? `type="button" aria-label="Xem hồ sơ ${escapeHtml(provName)}" aria-describedby="trackingProviderMeta" onclick="GDXApp.openModal('1.7', {providerId: ${inlineIdentifier(prov.provider_id)}})"` : ""}>
-        <img src="${prov ? prov.avatar_url : "/assets/provider-lan.jpg"}" alt="" class="v3-track-provider-avatar">
         <span class="v3-track-provider-info">
           <span class="v3-track-provider-name">${provName}</span>
           <span class="v3-track-provider-meta" id="trackingProviderMeta">
@@ -2972,7 +2738,7 @@ export function renderScreen_1_6(container) {
                   </div>
                   <div class="v3-fav-card-footer" style="padding:10px 4px 4px;">
                     <button type="button" class="v3-addr-mini-btn is-del" data-pending-action="${escapeHtml(favoriteAction("provider", p.provider_id))}" data-pending-label="Đang cập nhật…" aria-label="Bỏ lưu thợ ${escapeHtml(p.full_name)}" onclick="GDXApp.toggleProviderFavorite(${inlineIdentifier(p.provider_id)})">Bỏ lưu</button>
-                    <button type="button" class="v3-fav-rebook-btn" onclick="GDXApp.go('1.2', {providerId: ${inlineIdentifier(p.provider_id)}})">Đặt lịch &rarr;</button>
+                    <button type="button" class="v3-fav-rebook-btn" onclick="GDXApp.go('1.2')">Đặt lịch &rarr;</button>
                   </div>
                 </article>
               `;

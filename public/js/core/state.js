@@ -65,8 +65,6 @@ export const state = {
     query: "",
     searchQuery: "",
   },
-  directProviderSearch: "",
-  directProviderCompanyId: "all",
   companyStaffFilter: "",
   supportTicketImageDraft: null,
   bookingListFilter: "all",
@@ -76,8 +74,6 @@ export const state = {
   },
   adminDispatchFilter: "all",
   selectedServiceId: null,
-  selectedProviderId: 201,
-  wizardProviderMode: "broadcast", // 'broadcast' (rải đơn cho tất cả thợ khả dụng) | 'direct' (tự chọn thợ)
   wizardCategory: "1", // '1' (Home Cleaning) | '2' (Home Cooking)
   inboxTab: "available", // 'available' (Hộp thư đến) | 'expired' (Đơn đã hết hạn)
   expiredJobIds: [],

@@ -195,6 +195,7 @@ export function refreshProviderGPS() {
 // 2.1: Hòm thư nhận việc làm (Job Inbox & Dispatch Board)
 let pendingJobBoardLoad;
 let jobBoardPartner;
+let jobBoardRefreshTimer;
 const dismissedJobsByPartner = new Map();
 const acceptingJobIds = new Set();
 
@@ -236,6 +237,38 @@ function isBroadcastJob(booking) {
     booking.provider_id == null ||
     (typeof booking.notes === "string" && booking.notes.startsWith("[BROADCAST_POOL]"))
   );
+}
+
+function isEligibleForBroadcastJob(booking, provider, db) {
+  if (!provider || provider.is_available_online !== true || provider.verification_status !== "verified") return false;
+  const company = (db.company_profiles || []).find((row) => String(row.company_id) === String(provider.company_id));
+  if (company && company.verification_status !== "verified") return false;
+  if (!(db.provider_services || []).some((row) =>
+    String(row.provider_id) === String(provider.provider_id) && String(row.service_id) === String(booking.service_id))) return false;
+  if (!(db.provider_areas || []).some((row) =>
+    String(row.provider_id) === String(provider.provider_id) && String(row.ward_id) === String(booking.ward_id))) return false;
+
+  const scheduled = new Date(booking.scheduled_time);
+  if (!Number.isFinite(scheduled.getTime())) return false;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Ho_Chi_Minh", weekday: "short", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(scheduled).map((part) => [part.type, part.value]));
+  const date = `${parts.year}-${parts.month}-${parts.day}`;
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday);
+  const time = `${parts.hour}:${parts.minute}`;
+  const exceptions = (db.availability_exceptions || []).filter((row) =>
+    String(row.provider_id) === String(provider.provider_id) && row.exception_date === date);
+  if (exceptions.some((row) => row.is_available !== true &&
+    (!row.start_time || !row.end_time || (time >= row.start_time && time < row.end_time)))) return false;
+  const schedules = (db.availability_schedules || []).filter((row) =>
+    String(row.provider_id) === String(provider.provider_id));
+  if (schedules.length && !schedules.some((row) => Number(row.day_of_week) === day && time >= row.start_time && time < row.end_time)) return false;
+  return !(db.bookings || []).some((row) => {
+    if (String(row.provider_id) !== String(provider.provider_id) || !["confirmed", "in_progress"].includes(row.status)) return false;
+    const activeTime = new Date(row.scheduled_time).getTime();
+    return Number.isFinite(activeTime) && Math.abs(activeTime - scheduled.getTime()) < 2 * 60 * 60 * 1000;
+  });
 }
 
 function renderJobBoardMessage(list, title, { detail, loading, error, retry } = {}) {
@@ -284,6 +317,25 @@ function renderAvailableJob(booking, service, ward, provider) {
     </article>`;
 }
 
+function renderJobList(list, jobs, db, wards, provider) {
+  list.setAttribute("aria-busy", "false");
+  list.innerHTML = jobs.map((booking) => {
+    const service = db.services.find((entry) => String(entry.service_id) === String(booking.service_id));
+    const ward = wards.find((entry) => String(entry.ward_id) === String(booking.ward_id));
+    return renderAvailableJob(booking, service, ward, provider);
+  }).join("");
+  const jobsById = new Map(jobs.map((booking) => [String(booking.booking_id), booking]));
+  list.querySelectorAll("[data-job-action]").forEach((button) => {
+    const booking = jobsById.get(button.dataset.bookingId);
+    if (acceptingJobIds.has(button.dataset.bookingId)) setJobActionBusy(button, true);
+    button.addEventListener("click", () => {
+      if (button.dataset.jobAction === "dismiss") dismissJob(booking.booking_id);
+      else acceptJob(booking.booking_id);
+    });
+  });
+  return jobsById;
+}
+
 function rememberJobForExistingActions(booking) {
   // Các màn và thao tác hiện có tra đơn qua bộ nhớ dùng chung.
   const bookings = window.GDX_DB.bookings;
@@ -308,6 +360,8 @@ function setBookingAcceptanceBusy(bookingId, busy) {
 }
 
 export async function renderScreen_2_1(container) {
+  if (jobBoardRefreshTimer) clearInterval(jobBoardRefreshTimer);
+  jobBoardRefreshTimer = null;
   jobBoardPartner = null;
   container.innerHTML = `
     <div class="v3-jobs-page">
@@ -364,6 +418,17 @@ export async function renderScreen_2_1(container) {
   const ownedProfile = getCurrentProviderProfile([provider]);
   if (ownedProfile) applyProviderProfile(ownedProfile, version);
   const displayedProfile = getCurrentProviderProfile() ?? provider;
+  const jobsResult = await apiRequest("/api/provider/jobs", { cache: "no-store" });
+  const currentUserAfterJobsLoad = getJobBoardUser();
+  if (container.firstElementChild !== page || state.currentScreen !== "2.1" ||
+    state.authToken !== authToken || currentUserAfterJobsLoad?.role !== "provider" ||
+    String(currentUserAfterJobsLoad.user_id) !== String(user.user_id)) return;
+  if (jobsResult?.ok !== true || !Array.isArray(jobsResult.jobs)) {
+    renderJobBoardMessage(list, "Không thể tải danh sách việc chờ nhận.", {
+      detail: jobsResult?.error || "Hãy tải lại để thử kết nối với máy chủ.", error: true, retry: true,
+    });
+    return;
+  }
 
   const isOnline = displayedProfile.is_available_online;
   updateProviderOnlineWidget(isOnline);
@@ -401,13 +466,22 @@ export async function renderScreen_2_1(container) {
   const excludedIds = new Set(state.expiredJobIds.map(String));
   const dismissedIds = dismissedJobsByPartner.get(String(user.user_id));
   const wardId = state.jobBoardFilter.wardId;
-  const availableJobs = db.bookings.filter((booking) => {
+  const wards = Array.isArray(db.wards) && db.wards.length ? db.wards : db.ward ?? [];
+  const filterAndSortJobs = (jobs) => jobs.filter((booking) => {
     const id = String(booking.booking_id);
+    const broadcast = isBroadcastJob(booking);
     return booking.booking_id != null && booking.status === "pending" &&
-      (isBroadcastJob(booking) || String(booking.provider_id) === providerId) &&
+      (broadcast ? isEligibleForBroadcastJob(booking, displayedProfile, db) : String(booking.provider_id) === providerId) &&
       (wardId === "all" || String(booking.ward_id) === String(wardId)) &&
       !excludedIds.has(id) && !dismissedIds?.has(id);
+  }).sort((a, b) => {
+    const distance = (booking) => Number(calcDistanceKm(
+      Number(displayedProfile.lattitude), Number(displayedProfile.longtitude),
+      Number(booking.latitude), Number(booking.longitude),
+    )) || Number.POSITIVE_INFINITY;
+    return distance(a) - distance(b);
   });
+  let availableJobs = filterAndSortJobs(jobsResult.jobs);
   const jobsById = new Map(availableJobs.map((booking) => [String(booking.booking_id), booking]));
   jobBoardPartner = { authToken, userId: user.user_id, providerId: provider.provider_id, jobsById };
 
@@ -416,28 +490,27 @@ export async function renderScreen_2_1(container) {
       detail: "Đơn khu vực và đơn chỉ định cho bạn sẽ hiển thị tại đây khi có việc chờ nhận.",
       retry: true,
     });
-    return;
+  } else {
+    renderJobList(list, availableJobs, db, wards, displayedProfile);
   }
-
-  const wards = Array.isArray(db.wards) && db.wards.length ? db.wards : db.ward ?? [];
-  list.setAttribute("aria-busy", "false");
-  list.innerHTML = availableJobs.map((booking) => {
-    const service = db.services.find((entry) => String(entry.service_id) === String(booking.service_id));
-    const ward = wards.find((entry) => String(entry.ward_id) === String(booking.ward_id));
-    return renderAvailableJob(booking, service, ward, displayedProfile);
-  }).join("");
-
-  list.querySelectorAll("[data-job-action]").forEach((button) => {
-    const booking = jobsById.get(button.dataset.bookingId);
-    if (acceptingJobIds.has(button.dataset.bookingId)) setJobActionBusy(button, true);
-    button.addEventListener("click", () => {
-      if (button.dataset.jobAction === "dismiss") {
-        dismissJob(booking.booking_id);
-      } else {
-        acceptJob(booking.booking_id);
-      }
+  const refreshSession = { authToken, userId: user.user_id, providerId: provider.provider_id };
+  jobBoardRefreshTimer = setInterval(async () => {
+    if (state.currentScreen !== "2.1" || state.authToken !== refreshSession.authToken ||
+      String(state.currentUser?.user_id) !== String(refreshSession.userId)) {
+      clearInterval(jobBoardRefreshTimer);
+      jobBoardRefreshTimer = null;
+      return;
+    }
+    const refreshed = await apiRequest("/api/provider/jobs", { cache: "no-store" });
+    if (refreshed?.ok !== true || !Array.isArray(refreshed.jobs) ||
+      state.currentScreen !== "2.1" || state.authToken !== refreshSession.authToken) return;
+    availableJobs = filterAndSortJobs(refreshed.jobs);
+    jobBoardPartner = { ...refreshSession, jobsById: new Map(availableJobs.map((booking) => [String(booking.booking_id), booking])) };
+    if (availableJobs.length) renderJobList(list, availableJobs, db, wards, displayedProfile);
+    else renderJobBoardMessage(list, "Hiện chưa có việc mới phù hợp quanh bạn", {
+      detail: "Đơn sẽ tự xuất hiện khi có khách đặt lịch phù hợp.", retry: true,
     });
-  });
+  }, 15000);
 }
 
 export function setJobBoardWard(wardId) {
