@@ -471,8 +471,12 @@ export function renderModal_4_4(el, params = {}) {
         </div>
         <div class="field-group">
           <label class="field-label" for="cpProvPass">Mật khẩu cấp cho Thợ</label>
-          <input type="password" id="cpProvPass" name="password" class="input" value="123456" minlength="6" required>
-        </div>
+          <div class="pw-input-wrap">
+            <input type="password" id="cpProvPass" name="password" class="input" value="123456" minlength="6" required>
+            <button type="button" class="btn-toggle-pw" onclick="GDXApp.togglePasswordVisibility('cpProvPass', this)" aria-label="Hiển thị mật khẩu">
+              ${Icons.eye()}
+            </button>
+          </div>
       </div>
       <div class="field-group">
         <label class="field-label" for="cpProvCccd">Số CCCD (id_card_number)</label>
