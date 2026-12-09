@@ -337,6 +337,7 @@ async function handleAuthRoutes(ctx) {
         return true;
       }
 
+      if (matchedUser.role === "business") matchedUser.role = "company";
       let customerProfile = null;
       let providerProfile = null;
       let companyProfile = null;
@@ -394,6 +395,7 @@ async function handleAuthRoutes(ctx) {
       saveLocalDb(db);
     }
 
+    if (found.role === "business") found.role = "company";
     const customerProfile = db.customer_profiles
       ? db.customer_profiles.find((c) => String(c.user_id) === String(found.user_id))
       : null;

@@ -6,6 +6,22 @@ export const isDevFromUrl =
   initialModeParam === "dev" || urlParams.get("dev") === "1";
 export const isProdFromUrl = initialModeParam === "production";
 export const initialViewMode = isDevFromUrl ? "dev" : "production";
+function readSavedAuth() {
+  try {
+    const token = localStorage.getItem("gdx_auth_token");
+    const rawUser = localStorage.getItem("gdx_auth_user");
+    const user = rawUser ? JSON.parse(rawUser) : null;
+    if (!token || !user || typeof user !== "object" || !user.user_id) {
+      return { token: null, user: null };
+    }
+    // Older builds used "business" for the company portal role.
+    if (user.role === "business") user.role = "company";
+    return { token, user };
+  } catch (_) {
+    return { token: null, user: null };
+  }
+}
+const savedAuth = readSavedAuth();
 if (typeof document !== "undefined" && document.body) {
   document.body.setAttribute(
     "data-dev-enabled",
@@ -19,15 +35,9 @@ export const state = {
   isProduction: isProdFromUrl,
   currentPortal: 1, // 0: Auth, 1: Customer, 2: Provider, 3: Admin, 4: Company
   currentScreen: "1.1",
-  currentUser: null,
+  currentUser: savedAuth.user,
   isDemoSession: false,
-  authToken: (() => {
-    try {
-      return localStorage.getItem("gdx_auth_token");
-    } catch (_) {
-      return null;
-    }
-  })(),
+  authToken: savedAuth.token,
   activeModal: null,
   activeBookingId: 1042,
   activeProviderId: null,
@@ -40,10 +50,11 @@ export const state = {
   activeCustomerId: !isDevFromUrl || isProdFromUrl ? null : 101,
   activeCompanyId: !isDevFromUrl || isProdFromUrl ? null : 501,
   activeUserId:
-    !isDevFromUrl || isProdFromUrl
+    savedAuth.user?.user_id ||
+    (!isDevFromUrl || isProdFromUrl
       ? null
-      : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
-  userRole: !isDevFromUrl || isProdFromUrl ? "anon" : "customer",
+      : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"),
+  userRole: savedAuth.user?.role || (!isDevFromUrl || isProdFromUrl ? "anon" : "customer"),
   timerInterval: null,
   timerSeconds: 1 * 3600 + 45 * 60 + 22,
   isTimerRunning: true,
