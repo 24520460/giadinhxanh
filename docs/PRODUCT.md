@@ -9,11 +9,11 @@ Gia Đình Xanh là nền tảng kết nối trực tiếp giữa Khách hàng h
 3. **Quản trị viên (Admin):** Kiểm duyệt hồ sơ thợ (CCCD, chuyên môn), quản lý danh mục và dịch vụ, giám sát và điều phối đơn hàng, giải quyết khiếu nại (support tickets) và kích hoạt/vô hiệu hóa tài khoản.
 
 ## Data & Database Alignment
-- Schema Supabase baseline gồm các nhóm dữ liệu profile, customer, worker, business, service, booking, payment, review, support và notification. Chi tiết được lưu tại `database/migrations/20261124000000_gia_dinh_xanh_schema.sql` và `docs/DATABASE.md`.
+- Schema PostgreSQL/Supabase theo backend gồm users, customer/provider/company profiles, service catalog, bookings, reviews, support, notifications và monitoring. Booking mới vào broadcast pool rồi provider nhận việc; chi tiết ở `database/migrations/20261124000000_gia_dinh_xanh_schema.sql` và `docs/DATABASE.md`.
 - Hỗ trợ lưu trữ bền vững tại chỗ (`backend/data/local-db.json`) và sẵn sàng kết nối trực tiếp với Supabase qua SDK `@supabase/supabase-js` và `.env.local`.
 
 ## Experience Philosophy
 - **Anti-slop & Trung thực:** Không sử dụng các cam kết viển vông (không quảng cáo bảo hiểm 10 tỷ nếu DB không có bảng bảo hiểm; không dùng radar quét vệ tinh GPS giả; không tích hợp webhook ngân hàng tự động ảo).
 - **Trải nghiệm 2 chế độ:**
   - **Chế độ Người dùng (User Flow):** Trực quan, tinh giản, thân thiện, ẩn hoàn toàn thuật ngữ kỹ thuật/schema.
-  - **Chế độ Dev (34 UI Spec):** Đầy đủ 34 màn hình/hộp thoại, hiển thị mapping bảng SQL, trường dữ liệu và kết nối RPC/Supabase.
+  - **Chế độ Dev (34 UI Spec):** Đầy đủ 34 màn hình/hộp thoại, hiển thị mapping bảng SQL và trường dữ liệu.

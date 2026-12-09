@@ -4,6 +4,8 @@ const { sendJson } = require("../utils/http");
 const { fetchBootstrapData } = require("../db/bootstrap");
 const { resetLocalDb } = require("../db/localStore");
 const { reverseGeocode } = require("../services/geoService");
+const { resolveAuthUserAsync } = require("../middleware/auth");
+const { resolveActorContext } = require("../services/bookingService");
 
 async function handleSystemRoutes(ctx) {
   const { req, res, method, pathname, searchParams, isProd, db, client, config } = ctx;
@@ -114,6 +116,45 @@ async function handleSystemRoutes(ctx) {
     if (isProd && !boot.ok) {
       sendJson(res, 503, boot);
       return true;
+    }
+    if (isProd && boot.data) {
+      // Bootstrap contains public catalog data, never an unscoped dump of customer records.
+      const authUser = await resolveAuthUserAsync(req, client);
+      const actor = authUser
+        ? await resolveActorContext(authUser, { useSupabase: true, db: null, client })
+        : null;
+      const data = boot.data;
+      const isAdmin = authUser?.role === "admin";
+      const bookings = Array.isArray(data.bookings) ? data.bookings : [];
+      if (isAdmin) {
+        // Admins are authorized to inspect all operational records.
+      } else if (authUser?.role === "customer" && actor?.customerId) {
+        data.bookings = bookings.filter((b) => String(b.customer_id) === String(actor.customerId));
+      } else if (authUser?.role === "provider" && actor?.providerId) {
+        data.bookings = bookings.filter((b) => String(b.provider_id) === String(actor.providerId));
+      } else if (authUser?.role === "company" && actor?.companyId) {
+        data.bookings = bookings.filter((b) => String(b.company_id) === String(actor.companyId));
+      } else {
+        data.bookings = [];
+      }
+      const bookingIds = new Set(data.bookings.map((b) => String(b.booking_id)));
+      data.booking_status_history = (data.booking_status_history || []).filter((h) => bookingIds.has(String(h.booking_id)));
+      const userId = authUser ? String(authUser.user_id) : null;
+      const customerId = actor?.customerId == null ? null : String(actor.customerId);
+      data.users = isAdmin ? (data.users || []) : userId ? (data.users || []).filter((u) => String(u.user_id) === userId) : [];
+      data.customer_profiles = isAdmin ? (data.customer_profiles || []) : userId ? (data.customer_profiles || []).filter((p) => String(p.user_id) === userId) : [];
+      data.provider_profiles = isAdmin ? (data.provider_profiles || []) : userId ? (data.provider_profiles || []).filter((p) => String(p.user_id) === userId) : [];
+      data.company_profiles = isAdmin ? (data.company_profiles || []) : userId ? (data.company_profiles || []).filter((p) => String(p.user_id) === userId) : [];
+      data.favorites = isAdmin ? (data.favorites || []) : customerId ? (data.favorites || []).filter((f) => String(f.customer_id) === customerId) : [];
+      data.customer_addresses = isAdmin ? (data.customer_addresses || []) : customerId ? (data.customer_addresses || []).filter((a) => String(a.customer_id) === customerId) : [];
+      data.notifications = isAdmin ? (data.notifications || []) : userId ? (data.notifications || []).filter((n) => String(n.user_id) === userId) : [];
+      data.support_tickets = isAdmin ? (data.support_tickets || []) : userId ? (data.support_tickets || []).filter((t) => String(t.user_id) === userId) : [];
+      const ticketIds = new Set(data.support_tickets.map((t) => String(t.ticket_id)));
+      data.ticket_messages = ticketIds.size ? (data.ticket_messages || []).filter((m) => ticketIds.has(String(m.ticket_id))) : [];
+      data.audit_logs = isAdmin ? (data.audit_logs || []) : [];
+      data.ai_conversations = userId ? (data.ai_conversations || []).filter((c) => String(c.user_id) === userId) : [];
+      const conversationIds = new Set(data.ai_conversations.map((c) => String(c.conversation_id)));
+      data.ai_messages = conversationIds.size ? (data.ai_messages || []).filter((m) => conversationIds.has(String(m.conversation_id))) : [];
     }
     const payloadJson = JSON.stringify({
       ok: true,

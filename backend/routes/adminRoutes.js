@@ -268,6 +268,69 @@ async function handleAdminRoutes(ctx) {
     return true;
   }
 
+  // DELETE /api/admin/services/:id — chỉ xóa dịch vụ chưa từng được đặt
+  const svcDeleteMatch = pathname.match(/^\/api\/admin\/services\/([^/]+)$/);
+  if (method === "DELETE" && svcDeleteMatch) {
+    const serviceId = Number(svcDeleteMatch[1]);
+    const actorId = adminUser.user_id;
+
+    if (isProd && client) {
+      const { data: service, error: serviceError } = await client
+        .from("services").select("service_id, title").eq("service_id", serviceId).maybeSingle();
+      if (serviceError) {
+        sendJson(res, 500, { ok: false, error: serviceError.message });
+        return true;
+      }
+      if (!service) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy dịch vụ." });
+        return true;
+      }
+      const { data: bookings, error: bookingError } = await client
+        .from("bookings").select("booking_id").eq("service_id", serviceId).limit(1);
+      if (bookingError) {
+        sendJson(res, 500, { ok: false, error: bookingError.message });
+        return true;
+      }
+      if (bookings?.length) {
+        sendJson(res, 409, { ok: false, code: "SERVICE_HAS_BOOKINGS", error: "Dịch vụ đã có booking nên không thể xóa để giữ lịch sử. Hãy ẩn dịch vụ." });
+        return true;
+      }
+      for (const table of ["provider_services", "service_workers", "service_images", "service_categories_map", "favorites"]) {
+        const { error } = await client.from(table).delete().eq("service_id", serviceId);
+        if (error && !/does not exist|Could not find the table/i.test(error.message || "")) {
+          sendJson(res, 500, { ok: false, error: error.message });
+          return true;
+        }
+      }
+      const { error } = await client.from("services").delete().eq("service_id", serviceId);
+      if (error) {
+        sendJson(res, 500, { ok: false, error: error.message });
+        return true;
+      }
+      await logAudit(null, { actor_id: actorId, action: "DELETE_SERVICE", target_entity: "services", target_id: serviceId, details: { service: service.title }, isProd: true, client });
+      sendJson(res, 200, { ok: true, service_id: serviceId });
+      return true;
+    }
+
+    const index = (db.services || []).findIndex((s) => Number(s.service_id) === serviceId);
+    if (index === -1) {
+      sendJson(res, 404, { ok: false, error: "Không tìm thấy dịch vụ." });
+      return true;
+    }
+    if ((db.bookings || []).some((booking) => String(booking.service_id) === String(serviceId))) {
+      sendJson(res, 409, { ok: false, code: "SERVICE_HAS_BOOKINGS", error: "Dịch vụ đã có booking nên không thể xóa để giữ lịch sử. Hãy ẩn dịch vụ." });
+      return true;
+    }
+    const [service] = db.services.splice(index, 1);
+    for (const table of ["provider_services", "service_workers", "service_images", "service_categories_map", "favorites"]) {
+      if (Array.isArray(db[table])) db[table] = db[table].filter((row) => String(row.service_id) !== String(serviceId));
+    }
+    logAudit(db, { actor_id: actorId, action: "DELETE_SERVICE", target_entity: "services", target_id: serviceId, details: { service: service.title }, isProd: false });
+    saveLocalDb(db);
+    sendJson(res, 200, { ok: true, service_id: serviceId });
+    return true;
+  }
+
   // POST /api/admin/services
   if (method === "POST" && pathname === "/api/admin/services") {
     const body = await parseBody(req);

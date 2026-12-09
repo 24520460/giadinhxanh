@@ -143,9 +143,9 @@ Tùy theo chế độ bạn lựa chọn ở Bước 1:
 #### Kịch bản B: Chạy với Supabase PostgreSQL
 Nếu bạn đã điền `NEXT_PUBLIC_SUPABASE_URL` và Keys vào `.env.local`:
 1. Mở giao diện **Supabase Studio -> SQL Editor**.
-2. Trước tiên thực thi baseline mới `database/migrations/20261124000000_gia_dinh_xanh_schema.sql` trên database thử nghiệm sạch.
-3. Chưa chạy `database/company_schema_migration.sql` hay `database/supabase_rpc_functions.sql` trước khi đối chiếu, vì đây là tài sản SQL từ schema cũ và có thể sử dụng tên bảng, kiểu ID và trạng thái không tương thích với baseline mới.
-4. Sau khi Backend, Frontend và Database thống nhất API contract, bổ sung migration adapter/seed cần thiết thay vì ghi đè schema baseline.
+2. Thực thi `database/migrations/20261124000000_gia_dinh_xanh_schema.sql`, sau đó seed và smoke check theo `docs/DATABASE.md` trên database thử nghiệm sạch.
+3. Không áp dụng `database/company_schema_migration.sql`, `database/monitoring_analytics_migration.sql` hoặc `database/supabase_rpc_functions.sql`; đây là các file notice-only đã nghỉ.
+4. Backend, mock, migration và seed cùng dùng contract đã mô tả trong `docs/DATABASE.md`.
 
 ---
 
@@ -176,7 +176,7 @@ make start
 | **Phân hệ Khách hàng (Customer Portal)** | [http://localhost:3000/?mode=user#customer](http://localhost:3000/?mode=user#customer) | Khám phá dịch vụ, đặt lịch hẹn (Booking Wizard) và theo dõi trạng thái đơn hàng trực tiếp |
 | **Phân hệ Đối tác Thợ (Provider Portal)** | [http://localhost:3000/?mode=user#provider](http://localhost:3000/?mode=user#provider) | Sàn nhận việc (Job Board), ca làm việc bấm giờ (Live Timer), cập nhật chi phí phát sinh và ví thu nhập |
 | **Phân hệ Quản trị (Admin Portal)** | [http://localhost:3000/?mode=user#admin](http://localhost:3000/?mode=user#admin) | Xét duyệt hồ sơ thợ (KYC CCCD), biểu giá dịch vụ, quản lý tài khoản và hỗ trợ xử lý khiếu nại |
-| **Đặc tả 34 Màn hình (Dev Spec Flow)** | [http://localhost:3000/?mode=dev](http://localhost:3000/?mode=dev) | Chế độ dành cho Developer xem chi tiết 34 màn hình UI, ánh xạ bảng SQL và các hàm RPC |
+| **Đặc tả 34 Màn hình (Dev Spec Flow)** | [http://localhost:3000/?mode=dev](http://localhost:3000/?mode=dev) | Chế độ Developer xem màn hình UI và bảng dữ liệu liên quan |
 | **Kiểm tra trạng thái hệ thống (API Health Check)** | [http://localhost:3000/api/status](http://localhost:3000/api/status) | Trả về JSON trạng thái kết nối DB (Local Store hoặc Supabase) và số lượng bản ghi 16 bảng |
 | **Tải cấu trúc dữ liệu khởi tạo (Bootstrap API)** | [http://localhost:3000/api/bootstrap](http://localhost:3000/api/bootstrap) | API cung cấp 16 bảng dữ liệu và View `provider_public_profiles` cho Frontend |
 | **Hộp thư thử nghiệm Mailpit (Nếu chạy Docker)** | [http://localhost:8025](http://localhost:8025) | Giao diện Web xem email thông báo đặt lịch, xác nhận đơn hàng |
@@ -188,7 +188,7 @@ make start
 Mọi kiểm thử và công cụ đo lường chất lượng mã nguồn được tích hợp sẵn thông qua package manager scripts và test runner nội vi của Node.js:
 
 ### 1. Bộ kiểm thử tự động (Unit & Integration Tests)
-Kiểm tra tính toàn vẹn của mô hình 16 bảng dữ liệu, quan hệ khóa ngoại (foreign key referential integrity), quy tắc trạng thái đơn hàng và các endpoint REST/RPC:
+Kiểm tra tính toàn vẹn của PostgreSQL contract, quan hệ khóa ngoại (foreign key referential integrity), quy tắc trạng thái đơn hàng và các endpoint REST:
 
 ```bash
 # Chạy bộ test tự động tích hợp
@@ -288,9 +288,9 @@ Dưới đây là các sự cố thường gặp nhất trong quá trình thiế
   ```
 - **Nguyên nhân:** Dự án Supabase của bạn mới được tạo và chưa được nạp schema cơ sở dữ liệu.
 - **Cách khắc phục:**
-  - Chạy baseline [database/migrations/20261124000000_gia_dinh_xanh_schema.sql](../database/migrations/20261124000000_gia_dinh_xanh_schema.sql) trên database thử nghiệm sạch.
-  - Đối chiếu tên bảng, kiểu UUID/ID số, vai trò và trạng thái với [docs/DATABASE.md](DATABASE.md) trước khi kích hoạt backend Supabase.
-  - Không chạy mặc nhiên `database/company_schema_migration.sql` và `database/supabase_rpc_functions.sql` sau baseline, vì đây là tài sản SQL của schema cũ và chưa được chứng minh tương thích.
+  - Chạy migration, seed và smoke check tại [docs/DATABASE.md](DATABASE.md) trên database Supabase thử nghiệm sạch.
+  - Dùng bảng mapping trong [docs/DATABASE.md](DATABASE.md) làm contract cho table, ID, role và status.
+  - Không chạy các file standalone notice-only trong `database/`.
   - Hoặc tạm thời xóa giá trị biến `NEXT_PUBLIC_SUPABASE_URL` trong `.env.local`, máy chủ sẽ tự động chuyển sang vận hành trên **Persistent Local SQL Store** giúp bạn tiếp tục làm việc mà không bị gián đoạn.
 
 ### 5. Lỗi phân quyền ghi tệp Local Store trong Docker / Linux (`EACCES: permission denied`)

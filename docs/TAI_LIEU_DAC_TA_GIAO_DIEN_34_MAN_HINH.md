@@ -1,13 +1,13 @@
 # TÀI LIỆU ĐẶC TẢ GIAO DIỆN HỆ THỐNG (PRODUCTION UI SPECIFICATION)
 ## DỰ ÁN: GIA ĐÌNH XANH - ĐẶT LỊCH DỊCH VỤ GIA ĐÌNH (HOME SERVICE BOOKING)
-**Tài liệu giao diện hiện hành; schema Supabase baseline chuẩn được mô tả tại `docs/DATABASE.md`**
+**Tài liệu đặc tả giao diện; database contract hiện hành được mô tả tại `docs/DATABASE.md`. Tên RPC trong các ví dụ lịch sử là mô tả UI, không phải lời gọi backend đang dùng.**
 
 ---
 
 ### TỔNG QUAN QUY MÔ HỆ THỐNG
 * **Tổng số lượng:** **34 màn hình & hộp thoại (19 Pages + 15 Modals / Drawers / Components)**.
 * **Số phân hệ:** **4 phân hệ nghiệp vụ** độc lập, bảo mật phân quyền theo `users.role` (`customer`, `provider`, `admin`).
-* **Database liên kết:** Màn hình đang dùng bộ seed/Local Store hiện hành làm nguồn dữ liệu demo. Baseline Supabase chuẩn nằm tại `database/migrations/20261124000000_gia_dinh_xanh_schema.sql`; cần adapter và migration contract trước khi thay toàn bộ bảng giao diện.
+* **Database liên kết:** Màn hình dùng Local Store cho dữ liệu demo; PostgreSQL/Supabase contract được định nghĩa tại `database/migrations/20261124000000_gia_dinh_xanh_schema.sql` và `docs/DATABASE.md`.
 * **Phong cách thiết kế:** 
   - Khách hàng (Trang chủ & Đặt lịch): *The page is the object* (Stationery, Care Charter, Menu Pricing).
   - Khung ứng dụng & Vận hành (Thợ & Admin): *Framed sheet* (L-frame tinted, white inset sheet, typography chuẩn IBM Plex Sans & STIX Two Text, tabular-nums).

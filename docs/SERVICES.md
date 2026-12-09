@@ -2,8 +2,8 @@
 
 > **Dự án:** Gia Đình Xanh — Hệ thống Đặt lịch Dịch vụ Gia đình (Home Service Booking)  
 > **Kiến trúc:** Vanilla JavaScript SPA + Node.js HTTP API + Supabase PostgreSQL SDK
-> **Lưu ý schema:** Mô tả 16 bảng dưới đây phản ánh Local Store/schema lịch sử hiện tại. Baseline Supabase mới nằm trong `database/migrations/20261124000000_gia_dinh_xanh_schema.sql` và `docs/DATABASE.md`; hai bộ contract chưa được coi là tự động đồng bộ.
-> **Tài liệu tham chiếu mã nguồn:** `server.js`, `backend/app.js`, `database/supabase_rpc_functions.sql`, `shared/db-mock.js`, `backend/data/local-db.json`. Tài liệu `docs/NEXTJS_APP_ROUTER_SPEC_VA_MIDDLEWARE.md` là đề xuất Next.js, không phải kiến trúc đang chạy.
+> **Nguồn contract:** Các mô tả schema/API trong tài liệu này có phần lịch sử và phần đề xuất chưa triển khai. Contract hiện hành cho backend, mock, migration và seed là `docs/DATABASE.md`; backend không gọi `database/supabase_rpc_functions.sql` hay Supabase `.rpc()`.
+> **Tài liệu tham chiếu mã nguồn:** `server.js`, `backend/app.js`, `shared/db-mock.js`, `backend/data/local-db.json`. Tài liệu `docs/NEXTJS_APP_ROUTER_SPEC_VA_MIDDLEWARE.md` là đề xuất Next.js, không phải kiến trúc đang chạy.
 
 ---
 
@@ -80,7 +80,9 @@
 
 ---
 
-### Module: Transactional RPC & Audit Log Service
+### Module: Booking State & Audit Log Service (Node API)
+
+> **Ghi chú contract:** Nội dung RPC trong module, endpoint catalog và sequence diagram bên dưới là đề xuất lịch sử, chưa phản ánh implementation hiện hành. Backend xử lý booking qua các Node API routes; `database/supabase_rpc_functions.sql` đã retired và không có stored procedure nào cần cài đặt. Xem `docs/DATABASE.md` để biết schema và luồng đang dùng.
 * **Đường dẫn mã nguồn:** `backend/routes/bookingRoutes.js`, `backend/services/auditService.js`, `database/supabase_rpc_functions.sql`
 * **Trách nhiệm chính (Core Responsibility):** Thực thi các giao dịch chuyển đổi trạng thái nguyên tử (Atomic State Machine), khóa dòng chống tương tranh (`SELECT FOR UPDATE`), cập nhật phụ phí phát sinh minh bạch, xác nhận hoàn tất thanh toán và điều phối/hoàn tiền dành cho Admin kèm ghi vết kiểm toán tự động vào `booking_status_history`.
 * **Dependencies:**
