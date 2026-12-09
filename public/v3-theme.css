@@ -520,7 +520,7 @@ textarea:focus {
 }
 
 .status-dot.is-online {
-  animation: v3Pulse 2s infinite;
+  animation: none;
 }
 
 /* 10. V3 Hero Pill & Auth Editorial Quote Card */
@@ -601,7 +601,6 @@ textarea:focus {
 .quick-chips,
 .hero-wizard-prompt,
 .section-services .section-subtitle,
-.section-services .filter-toolbar,
 .services-wizard-callout,
 .section-gallery-showcase,
 .section-providers,
@@ -4094,5 +4093,726 @@ body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) .ai-quick-p
 @media (max-width: 600px) {
   .auth-form-side {
     padding: 32px 24px;
+  }
+}
+
+/* Customer landing page: calm, practical booking first */
+body:has(#mainViewport[data-screen="1.1"]) {
+  background: #f7f8f5 !important;
+  color: #202b27;
+}
+
+body:has(#mainViewport[data-screen="1.1"]) .framed-shell::before {
+  display: none;
+}
+
+body:has(#mainViewport[data-screen="1.1"]) .shell-topbar.site-header {
+  top: 0;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 auto;
+  border: 0 !important;
+  border-bottom: 1px solid #e5e9e4 !important;
+  border-radius: 0;
+  background: #fff !important;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#mainViewport[data-screen="1.1"] .hero-section {
+  padding-block: 48px 40px !important;
+}
+
+#mainViewport[data-screen="1.1"] .hero-grid {
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr) !important;
+  gap: clamp(32px, 5vw, 68px) !important;
+}
+
+#mainViewport[data-screen="1.1"] .hero-headline {
+  max-width: 13ch;
+  margin-bottom: 14px;
+  color: #17231e;
+  font-size: clamp(2.35rem, 4vw, 3.5rem);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+}
+
+#mainViewport[data-screen="1.1"] .hero-subtitle {
+  max-width: 46ch;
+  margin-bottom: 24px;
+  color: #53615a;
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+
+#mainViewport[data-screen="1.1"] .omni-search {
+  margin-bottom: 20px;
+  padding: 14px !important;
+  border: 1px solid #e0e6df !important;
+  border-radius: 16px !important;
+  background: #fff !important;
+  box-shadow: 0 8px 24px rgba(26, 50, 38, 0.06) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+}
+
+#mainViewport[data-screen="1.1"] .omni-form {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto !important;
+  gap: 4px !important;
+}
+
+#mainViewport[data-screen="1.1"] .omni-field {
+  min-height: 58px;
+  padding-inline: 12px !important;
+}
+
+#mainViewport[data-screen="1.1"] .omni-label {
+  color: #647169 !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0;
+}
+
+#mainViewport[data-screen="1.1"] .omni-label svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.7;
+  color: #547563;
+}
+
+#mainViewport[data-screen="1.1"] .omni-input {
+  min-width: 0;
+  color: #26332c;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
+#mainViewport[data-screen="1.1"] .search-submit-btn {
+  min-height: 48px;
+  border-radius: 10px !important;
+  background: #246346 !important;
+  padding-inline: 18px !important;
+  font-size: 0.9rem !important;
+  font-weight: 650;
+}
+
+#mainViewport[data-screen="1.1"] .hero-stats-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  padding-top: 4px;
+}
+
+#mainViewport[data-screen="1.1"] .stat-item {
+  gap: 5px;
+}
+
+#mainViewport[data-screen="1.1"] .stat-number {
+  color: #246346;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+#mainViewport[data-screen="1.1"] .stat-desc {
+  color: #647169;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+#mainViewport[data-screen="1.1"] .hero-media-frame {
+  height: clamp(360px, 38vw, 500px) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 18px 42px rgba(26, 50, 38, 0.12);
+}
+
+#mainViewport[data-screen="1.1"] .hero-media-frame img {
+  width: 100% !important;
+  height: 100% !important;
+  object-position: center;
+  animation: none !important;
+}
+
+#mainViewport[data-screen="1.1"] .section-services {
+  padding-block: 46px 64px !important;
+  border-top: 1px solid #e8ece6;
+  background: #fff !important;
+}
+
+#mainViewport[data-screen="1.1"] .section-services .section-header {
+  margin-bottom: 22px !important;
+}
+
+#mainViewport[data-screen="1.1"] .section-services .section-title {
+  margin: 0;
+  color: #202b27;
+  font-size: clamp(1.6rem, 2.5vw, 2rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+
+#mainViewport[data-screen="1.1"] .section-services .filter-toolbar {
+  align-items: center;
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #edf0ec;
+}
+
+#mainViewport[data-screen="1.1"] .filter-chips {
+  gap: 6px;
+}
+
+#mainViewport[data-screen="1.1"] .filter-chip {
+  height: 40px;
+  padding-inline: 14px;
+  border: 1px solid #e0e6df;
+  border-radius: 9px;
+  background: #fff;
+  color: #48564e;
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  font-weight: 550;
+}
+
+#mainViewport[data-screen="1.1"] .filter-chip[aria-pressed="true"] {
+  border-color: #246346;
+  background: #246346;
+  color: #fff;
+}
+
+#mainViewport[data-screen="1.1"] .services-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)) !important;
+  gap: 20px !important;
+}
+
+#mainViewport[data-screen="1.1"] .services-grid .service-card {
+  display: flex !important;
+  padding: 0 !important;
+  border: 1px solid #e4e9e3 !important;
+  border-radius: 14px !important;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(26, 50, 38, 0.04);
+  animation: none;
+}
+
+#mainViewport[data-screen="1.1"] .services-grid .service-card:first-child {
+  display: flex !important;
+  grid-template-columns: none !important;
+}
+
+#mainViewport[data-screen="1.1"] .service-card-media {
+  height: 205px;
+}
+
+#mainViewport[data-screen="1.1"] .service-card-body {
+  padding: 20px;
+}
+
+#mainViewport[data-screen="1.1"] .service-card-title,
+#mainViewport[data-screen="1.1"] .service-title {
+  color: #202b27;
+  font-size: 1.12rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+#mainViewport[data-screen="1.1"] .service-desc,
+#mainViewport[data-screen="1.1"] .service-features li {
+  color: #59665f;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+#mainViewport[data-screen="1.1"] .service-badge-pill,
+#mainViewport[data-screen="1.1"] .service-card-badge {
+  border-radius: 7px;
+  font-size: 0.76rem;
+}
+
+#mainViewport[data-screen="1.1"] .service-card-footer {
+  border-top: 1px solid #edf0ec;
+}
+
+#mainViewport[data-screen="1.1"] .service-card-footer .primary-btn {
+  min-height: 42px;
+  border-radius: 9px;
+  background: #246346;
+}
+
+@media (max-width: 1024px) {
+  #mainViewport[data-screen="1.1"] .hero-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.8fr) !important;
+    gap: 28px !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .omni-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .omni-field:not(:last-of-type) {
+    border-right: 0 !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .omni-action .search-submit-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  body:has(#mainViewport[data-screen="1.1"]) #aiFabBtn {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+
+  body:has(#mainViewport[data-screen="1.1"]) #aiFabBtn .ai-fab-label {
+    display: none;
+  }
+
+  #mainViewport[data-screen="1.1"] .hero-section {
+    padding-block: 32px 30px !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .hero-grid {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 26px !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .hero-headline {
+    max-width: 15ch;
+    font-size: clamp(2rem, 8vw, 2.7rem);
+  }
+
+  #mainViewport[data-screen="1.1"] .hero-subtitle {
+    margin-bottom: 20px;
+    font-size: 0.98rem;
+  }
+
+  #mainViewport[data-screen="1.1"] .hero-media-wrapper {
+    order: 2;
+  }
+
+  #mainViewport[data-screen="1.1"] .hero-media-frame {
+    height: min(72vw, 360px) !important;
+    min-height: 230px;
+    border-radius: 14px !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .hero-stats-row {
+    gap: 12px 16px;
+  }
+
+  #mainViewport[data-screen="1.1"] .stat-number {
+    font-size: 0.92rem;
+  }
+
+  #mainViewport[data-screen="1.1"] .stat-desc {
+    font-size: 0.73rem;
+  }
+
+  #mainViewport[data-screen="1.1"] .section-services {
+    padding-block: 34px 46px !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .section-services .filter-toolbar {
+    align-items: stretch;
+  }
+
+  #mainViewport[data-screen="1.1"] .filter-chips,
+  #mainViewport[data-screen="1.1"] .filter-toolbar > div:last-child,
+  #mainViewport[data-screen="1.1"] .search-input-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #mainViewport[data-screen="1.1"] .filter-toolbar > div:last-child {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #mainViewport[data-screen="1.1"] .filter-chip {
+    height: 44px;
+  }
+
+  #mainViewport[data-screen="1.1"] .filter-toolbar select,
+  #mainViewport[data-screen="1.1"] .filter-toolbar input {
+    min-height: 44px !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .services-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 16px !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .service-card-footer {
+    align-items: flex-end;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 440px) {
+  #mainViewport[data-screen="1.1"] .omni-form {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  #mainViewport[data-screen="1.1"] .omni-field {
+    min-height: 52px;
+    padding-inline: 8px !important;
+    border-bottom: 1px solid #edf0ec;
+  }
+
+  #mainViewport[data-screen="1.1"] .omni-action {
+    padding-top: 4px;
+  }
+
+  #mainViewport[data-screen="1.1"] .hero-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Shared product system for every screen outside the customer landing page */
+body:not(:has(#mainViewport[data-screen="1.1"])) {
+  background: #f7f8f5 !important;
+  color: #202b27;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) .framed-shell::before {
+  display: none;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) .shell-topbar.site-header {
+  position: sticky;
+  top: 0;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0;
+  border: 0 !important;
+  border-bottom: 1px solid #e3e9e2 !important;
+  border-radius: 0;
+  background: #fff !important;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) .shell-topbar .topbar-inner.site-container {
+  min-height: 68px;
+  padding-block: 10px;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) .shell-sheet {
+  background: transparent !important;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) .shell-sheet:not([data-surface-mode="stationery"]) {
+  padding-top: clamp(24px, 3vw, 40px);
+  padding-bottom: clamp(44px, 6vw, 72px);
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) :is(
+  #mainViewport .panel,
+  #mainViewport .card,
+  #mainViewport .panel-card,
+  #mainViewport .panel-subtle,
+  #mainViewport .v3-kpi-card,
+  #mainViewport .v3-booking-row,
+  #mainViewport .v3-admin-dispatch-panel,
+  #mainViewport .v3-svc-admin-row,
+  #mainViewport .v3-kyc-row,
+  #mainViewport .v3-dispatch-row,
+  #mainViewport .v3-job-card,
+  #mainViewport .v3-skill-card,
+  #mainViewport .v3-area-map-card,
+  #mainViewport .v3-profile-card,
+  #mainViewport .v3-company-card,
+  #mainViewport .v3-staff-card,
+  #mainViewport .v3-admin-card,
+  #mainViewport .booking-summary,
+  #mainViewport .wizard-panel
+) {
+  border: 1px solid #e3e9e2;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgba(28, 49, 37, 0.045);
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) :is(
+  #mainViewport .v3-wallet-title,
+  #mainViewport .v3-admin-title,
+  #mainViewport .v3-appointments-title,
+  #mainViewport .v3-profile-page-title,
+  #mainViewport .v3-jobs-title,
+  #mainViewport .v3-skills-title,
+  #mainViewport .v3-kyc-title,
+  #mainViewport .v3-svc-admin-title,
+  #mainViewport .v3-admin-users-title,
+  #mainViewport .v3-company-title,
+  #mainViewport .v3-staff-title,
+  #mainViewport .v3-screen-title,
+  #mainViewport h1
+) {
+  color: #1b2822;
+  font-family: var(--font-heading);
+  font-size: clamp(1.45rem, 2.25vw, 1.9rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(h2, h3) {
+  color: #202b27;
+  letter-spacing: -0.02em;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+  .v3-kpi-card,
+  .v3-booking-row,
+  .v3-svc-admin-row,
+  .v3-kyc-row,
+  .v3-admin-dispatch-panel,
+  .v3-profile-card,
+  .v3-job-card
+) {
+  background-color: #fff;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+  .v3-kpi-label,
+  .v3-kpi-sub,
+  .v3-booking-meta,
+  .v3-job-meta,
+  .v3-admin-subtitle,
+  .v3-field-hint
+) {
+  color: #5c6a62;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+  .btn,
+  .primary-btn,
+  .ghost-btn,
+  .btn-primary,
+  .btn-secondary,
+  .v3-appointments-new-btn,
+  .v3-booking-action-btn,
+  .v3-wallet-primary-btn,
+  .v3-shift-btn-primary,
+  .v3-shift-btn-muted,
+  .v3-shift-btn-danger,
+  .v3-admin-dispatch-btn,
+  .v3-svc-admin-btn-dark,
+  .v3-svc-admin-btn-light,
+  .v3-svc-admin-edit-btn
+) {
+  min-height: 44px;
+  border-radius: 10px;
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  .input,
+  .select,
+  .textarea,
+  .v3-profile-input
+) {
+  min-height: 44px;
+  border: 1px solid #dfe6de;
+  border-radius: 10px;
+  background-color: #fff;
+  color: #26332c;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  .input,
+  .select,
+  .textarea,
+  .v3-profile-input
+):focus-visible {
+  border-color: #547563;
+  outline: 2px solid rgba(36, 99, 70, 0.16);
+  outline-offset: 1px;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+  .v3-appt-filter-pill,
+  .v3-seg-tab,
+  .filter-chip,
+  .tab-btn,
+  .v3-track-chip-btn
+) {
+  min-height: 44px;
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+  .v3-appointments-page,
+  .v3-wallet-page,
+  .v3-skills-page,
+  .v3-admin-page,
+  .v3-admin-users-page,
+  .v3-kyc-page,
+  .v3-svc-admin-page,
+  .v3-jobs-page,
+  .v3-profile-page
+) {
+  gap: 22px;
+}
+
+body:not(:has(#mainViewport[data-screen="1.1"])) .status-dot.is-online,
+body:not(:has(#mainViewport[data-screen="1.1"])) .ai-fab-sparkle {
+  animation: none;
+}
+
+@media (max-width: 820px) {
+  body:not(:has(#mainViewport[data-screen="1.1"])) .shell-sheet:not([data-surface-mode="stationery"]) {
+    padding-inline: 20px;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+    .v3-kpi-grid-4,
+    .v3-kpi-grid-3,
+    .kpi-strip
+  ) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+    .v3-profile-grid,
+    .v3-skills-layout,
+    .v3-wiz-layout,
+    .v3-admin-layout,
+    .v3-admin-content-grid
+  ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  #mainViewport[data-screen="1.4"] .v3-booking-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px;
+  }
+
+  #mainViewport[data-screen="1.4"] .v3-booking-open {
+    grid-column: 1;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  #mainViewport[data-screen="1.4"] .v3-booking-thumb {
+    width: 72px;
+    height: 62px;
+  }
+
+  #mainViewport[data-screen="1.4"] :is(.v3-booking-status-col, .v3-booking-action-col) {
+    grid-column: 1;
+  }
+
+  #mainViewport[data-screen="1.4"] .v3-booking-status-col {
+    justify-content: flex-start;
+  }
+
+  #mainViewport[data-screen="1.4"] .v3-booking-action-btn {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #mainViewport[data-screen="4.1"] .v3-dispatch-row {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 8px 12px;
+    padding: 12px;
+  }
+
+  #mainViewport[data-screen="4.1"] .v3-dispatch-info {
+    overflow-wrap: anywhere;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) .portal-switcher.user-main-nav {
+    width: 100%;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) .portal-switcher.user-main-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) .portal-switcher.user-main-nav .portal-tab {
+    flex: 0 0 auto;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) .shell-sheet:not([data-surface-mode="stationery"]) {
+    padding: 22px 16px 48px;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+    .v3-kpi-grid-4,
+    .v3-kpi-grid-3,
+    .kpi-strip
+  ) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+    .v3-kpi-card,
+    .v3-admin-dispatch-panel,
+    .v3-svc-admin-row,
+    .v3-kyc-row,
+    .panel
+  ) {
+    padding: 18px 16px;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+    .v3-appointments-header,
+    .v3-wallet-header,
+    .v3-skills-header,
+    .v3-admin-dispatch-head,
+    .v3-admin-users-header
+  ) {
+    align-items: stretch;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) #mainViewport :is(
+    .table-wrap,
+    .schedule-table-wrap
+  ) {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) #aiFabBtn {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+
+  body:not(:has(#mainViewport[data-screen="1.1"])) #aiFabBtn .ai-fab-label {
+    display: none;
   }
 }

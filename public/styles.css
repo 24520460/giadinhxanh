@@ -9,34 +9,34 @@
   --color-primary: #1B4332;        /* Deep Forest Green - Primary Brand & CTA */
   --color-primary-hover: #143326;
   --color-primary-light: #EBF2EE;  /* Soft Sage Tint */
-  --color-secondary: #1F2430;      /* Warm Charcoal Ink - Primary Text */
+  --color-secondary: #202B27;      /* Warm charcoal green - Primary text */
   --color-accent-warm: #B23B1B;    /* Accessible Warm Terracotta (>= 5.8:1 Contrast) */
   --color-surface: #FFFFFF;        /* Pure White Card Surface */
-  --color-bg: #F8F9FA;             /* Airy Off-White Page Background */
-  --color-bg-subtle: #F1F3F5;      /* Soft Secondary Surface / Pill Background */
-  --color-muted: #4A5568;          /* Muted Slate (>= 7:1 AAA Contrast) */
-  --color-border: #E5E9F0;         /* Form Field & Table Border */
+  --color-bg: #F7F8F5;             /* Soft neutral page background */
+  --color-bg-subtle: #EDF1EC;      /* Secondary surface */
+  --color-muted: #53615A;          /* Muted text */
+  --color-border: #E2E8E1;         /* Form field and table border */
 
   /* Aliases for App Components & 34 UI Screens */
-  --bg: #F8F9FA;
-  --surface: #F1F3F5;
+  --bg: #F7F8F5;
+  --surface: #EDF1EC;
   --surface-paper: #FFFFFF;
   --surface-alt: #EBF2EE;
-  --ink: #1F2430;
-  --muted: #4A5568;
+  --ink: #202B27;
+  --muted: #53615A;
   --accent: #1B4332;
   --accent-ink: #FFFFFF;
   --accent-soft: #EBF2EE;
 
-  --app-ground: #F8F9FA;
+  --app-ground: #F7F8F5;
   --app-surface: #FFFFFF;
-  --app-raised: #F8F9FA;
+  --app-raised: #F7F8F5;
   --app-active: #EBF2EE;
-  --app-border: #E5E9F0;
-  --app-rule: #EDF0F5;
+  --app-border: #E2E8E1;
+  --app-rule: #EDF0EC;
   --app-control: #CBD5E1;
-  --app-text: #1F2430;
-  --app-muted: #4A5568;
+  --app-text: #202B27;
+  --app-muted: #53615A;
   --app-faint: #64748B;
 
   /* Semantic Status & Data Tokens */
@@ -4044,7 +4044,7 @@ table.schedule-table thead th {
 }
 .ai-fab-sparkle {
   font-size: 1.25rem;
-  animation: pulse 2s infinite ease-in-out;
+  animation: none;
 }
 
 .ai-chat-drawer {

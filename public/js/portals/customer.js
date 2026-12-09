@@ -359,16 +359,6 @@ export function renderScreen_1_1(container) {
     ? publicProviders.find((p) => p.provider_id === activeBooking.provider_id)
     : null;
 
-  const avgRatingAll =
-    publicProviders.length > 0
-      ? (
-          publicProviders.reduce(
-            (sum, p) => sum + Number(p.average_rating || 0),
-            0,
-          ) / publicProviders.length
-        ).toFixed(2)
-      : "4.92";
-
   const omniTimes = [
     {
       label: "Sáng mai (08:00 – 12:00)",
@@ -424,10 +414,10 @@ export function renderScreen_1_1(container) {
       <div class="hero-content">
 
         <h1 class="hero-headline">
-          Dọn dẹp chu đáo · Bữa cơm vẹn tròn
+          Dọn nhà và nấu ăn tại TP.HCM
         </h1>
         <p class="hero-subtitle">
-          Gia Đình Xanh chuyên cung cấp 2 dịch vụ gia đình thiết yếu: Dọn dẹp nhà cửa (Home Cleaning) và Nấu ăn tại nhà (Home Cooking) tại TP.HCM. Đối tác được kiểm tra lý lịch, đối chiếu Căn cước công dân và niêm yết bảng giá công khai.
+          Đặt lịch dọn dẹp hoặc nấu ăn tại nhà. Chọn dịch vụ, khu vực và thời gian phù hợp với gia đình bạn.
         </p>
 
         <!-- Omni-Search Bar (Bound to services, ward, and scheduled_time) -->
@@ -509,11 +499,11 @@ export function renderScreen_1_1(container) {
         <div class="hero-wizard-prompt">
           <div class="wizard-prompt-text">
             <span class="wizard-prompt-tag">Trình đặt lịch 4 bước</span>
-            <h2 class="wizard-prompt-title">Tự cấu hình thời lượng &amp; chọn thợ</h2>
-            <p class="wizard-prompt-desc">Tùy chỉnh số giờ phục vụ, kiểm tra lịch rảnh thực tế của từng đối tác thợ trong khu vực và nhận báo giá tự động.</p>
+            <h2 class="wizard-prompt-title">Chọn gói dịch vụ và thời gian</h2>
+            <p class="wizard-prompt-desc">Cho Gia Đình Xanh biết nhu cầu và khung giờ phù hợp. Hệ thống sẽ tìm đối tác trong khu vực.</p>
           </div>
           <button type="button" class="wizard-cta-btn" ${activeServices.length === 0 ? "disabled" : ""} onclick="GDXApp.go('1.2', {serviceId: ${activeServices[0] ? inlineIdentifier(activeServices[0].service_id) : "null"}})">
-            Tự cấu hình &amp; Báo giá ngay
+            Xem chi tiết đặt lịch
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M5 12h14M12 5l7 7-7 7"/>
             </svg>
@@ -522,26 +512,17 @@ export function renderScreen_1_1(container) {
 
         <!-- Hero Stats Row -->
         <div class="hero-stats-row">
-          ${
-            publicProviders && publicProviders.length > 0
-              ? `
-              <div class="stat-item">
-                <strong class="stat-number num">${avgRatingAll} / 5 <span class="stat-star">${Icons.star(true)}</span></strong>
-                <span class="stat-desc">Điểm hài lòng trung bình từ khách hàng thực tế</span>
-              </div>`
-              : `
-              <div class="stat-item">
-                <strong class="stat-number num">Tiêu chuẩn</strong>
-                <span class="stat-desc">Xác minh danh tính CCCD &amp; tay nghề thực tế</span>
-              </div>
-              <div class="stat-item">
-                <strong class="stat-number num">Minh bạch</strong>
-                <span class="stat-desc">Không phát sinh chi phí ẩn ngoài thỏa thuận</span>
-              </div>`
-          }
           <div class="stat-item">
-            <strong class="stat-number num">${activeServices.length} Gói dịch vụ</strong>
-            <span class="stat-desc">Chuyên sâu Dọn dẹp &amp; Nấu ăn gia đình</span>
+            <strong class="stat-number num">${activeServices.length} gói dịch vụ</strong>
+            <span class="stat-desc">Dọn dẹp và nấu ăn tại nhà</span>
+          </div>
+          <div class="stat-item">
+            <strong class="stat-number num">${publicProviders.length} đối tác</strong>
+            <span class="stat-desc">Hồ sơ được công khai trên hệ thống</span>
+          </div>
+          <div class="stat-item">
+            <strong class="stat-number num">3 bước</strong>
+            <span class="stat-desc">Chọn dịch vụ, khu vực và thời gian</span>
           </div>
         </div>
       </div>
@@ -549,8 +530,7 @@ export function renderScreen_1_1(container) {
       <!-- Right Column: Warm Documentary Photography -->
       <div class="hero-media-wrapper">
         <div class="hero-media-frame">
-          <img src="/assets/hero-home-clean.jpg" alt="Không gian nhà cửa sáng sạch ấm cúng cùng Gia Đình Xanh" class="hero-image" loading="eager">
-          <div class="v3-live-pill"><span class="status-dot is-online"></span> 12 ca đang phục vụ hôm nay</div>
+          <img src="/assets/home-kitchen-clean.jpg" alt="Đầu bếp đang chuẩn bị bữa ăn trong gian bếp gia đình" class="hero-image" loading="eager">
         </div>
       </div>
     </div>
@@ -560,7 +540,7 @@ export function renderScreen_1_1(container) {
   <section id="dich-vu" class="section-services">
     <div class="site-container">
       <div class="section-header">
-        <h2 class="section-title">Bento Khám phá dịch vụ</h2>
+        <h2 class="section-title">Khám phá dịch vụ</h2>
       </div>
 
       <div class="filter-toolbar">

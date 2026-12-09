@@ -11,6 +11,30 @@ const readAction = "notifications-read";
 let latestFetch = 0;
 let drawerVersion = 0;
 
+const notificationIconPaths = {
+  default: '<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+  booking: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  completed: '<path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/>',
+  cancelled: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+  ticket: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/>',
+  kyc: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+};
+
+function getNotificationIcon(type) {
+  const key = type === "booking_created" || type === "booking_confirmed"
+    ? "booking"
+    : type === "booking_completed"
+      ? "completed"
+      : type === "booking_cancelled"
+        ? "cancelled"
+        : type === "ticket_reply"
+          ? "ticket"
+          : type === "kyc_update"
+            ? "kyc"
+            : "default";
+  return `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${notificationIconPaths[key]}</svg>`;
+}
+
 function updateNotificationBadge() {
   const unread = (state.notifications || []).filter((n) => !n.is_read).length;
   state.unreadNotifCount = unread;
@@ -71,7 +95,7 @@ export function renderNotificationsList() {
   if (notifs.length === 0) {
     listEl.innerHTML = `
     <div class="notif-empty">
-      <div style="font-size:24px; margin-bottom:6px;">📭</div>
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin:0 auto 6px; color:var(--color-muted);"><path d="M4 4h16v14H4z"/><path d="m4 12 4 4h8l4-4M9 10h6"/></svg>
       <div>Bạn chưa có thông báo mới nào</div>
     </div>
   `;
@@ -80,13 +104,7 @@ export function renderNotificationsList() {
 
   listEl.innerHTML = notifs
     .map((n) => {
-      let icon = "🔔";
-      if (n.type === "booking_created" || n.type === "booking_confirmed")
-        icon = "📅";
-      else if (n.type === "booking_completed") icon = "⭐";
-      else if (n.type === "booking_cancelled") icon = "❌";
-      else if (n.type === "ticket_reply") icon = "💬";
-      else if (n.type === "kyc_update") icon = "🛡️";
+      const icon = getNotificationIcon(n.type);
 
       return `
     <button type="button" class="notif-item ${n.is_read ? "" : "is-unread"}" data-pending-action="${readAction}" data-pending-label="" data-notification-id="${escapeHtml(String(n.notification_id))}" data-notification-link="${escapeHtml(n.link || "")}">

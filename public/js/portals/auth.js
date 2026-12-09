@@ -665,7 +665,7 @@ export function renderScreen_0_2(container) {
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="filter-chip" aria-pressed="true" onclick="this.parentElement.querySelectorAll('.filter-chip').forEach(c=>c.setAttribute('aria-pressed','false')); this.setAttribute('aria-pressed','true');">🏠 Nhà riêng</button>
               <button type="button" class="filter-chip" aria-pressed="false" onclick="this.parentElement.querySelectorAll('.filter-chip').forEach(c=>c.setAttribute('aria-pressed','false')); this.setAttribute('aria-pressed','true');">🏢 Căn hộ</button>
-              <button type="button" class="filter-chip" aria-pressed="false" onclick="this.parentElement.querySelectorAll('.filter-chip').forEach(c=>c.setAttribute('aria-pressed','false')); this.setAttribute('aria-pressed','true');">🏡 Nhà bố mẹ</button>
+              <button type="button" class="filter-chip" aria-pressed="false" onclick="this.parentElement.querySelectorAll('.filter-chip').forEach(c=>c.setAttribute('aria-pressed','false')); this.setAttribute('aria-pressed','true');">Nhà bố mẹ</button>
             </div>
           </div>
 
