@@ -16,7 +16,20 @@ import {
 } from "../core/formatters.js";
 import { go, switchPortal } from "../core/router.js";
 import { state } from "../core/state.js";
-import { Icons, applyPendingActions, applyUserModeCleanups, handleProvinceChange, initCustomerLocationPicker, isActionPending, isCurrentForm, restoreFocus, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
+import {
+  Icons,
+  applyPendingActions,
+  applyUserModeCleanups,
+  handleProvinceChange,
+  initCustomerLocationPicker,
+  isActionPending,
+  isCurrentForm,
+  restoreFocus,
+  setAccessibleError,
+  showRequestError,
+  showToast,
+  withPendingAction,
+} from "../shared/ui-utils.js";
 
 let trackingPollTimer = null;
 let trackingPollInFlight = false;
@@ -24,7 +37,8 @@ let trackingPollInFlight = false;
 const newBookingAction = () => `new-booking:${state.activeUserId}`;
 const profileAction = () => `customer-profile:${state.activeUserId}`;
 const addressAction = () => `customer-address:${state.activeUserId}`;
-export const favoriteAction = (type, id) => `favorite:${state.activeCustomerId}:${type}:${id}`;
+export const favoriteAction = (type, id) =>
+  `favorite:${state.activeCustomerId}:${type}:${id}`;
 const updateProfileLocationButtons = new WeakMap();
 const addressDrafts = new Map();
 
@@ -38,10 +52,18 @@ export function pickSavedAddress(street, wardId, lat, lng) {
   const latInput = document.getElementById("wizLat");
   const lngInput = document.getElementById("wizLng");
 
+  if (!addrInput && !wardSelect && !provinceSelect && !latInput && !lngInput) {
+    return;
+  }
+
   if (addrInput) addrInput.value = street;
-  const db = window.GDX_DB || {};
+
+  const db = window.GDX_DB;
+  if (!db) return;
+
   const wards = db.ward || db.wards || [];
   const ward = wards.find((item) => String(item.ward_id) === String(wardId));
+
   if (
     ward &&
     provinceSelect &&
@@ -137,8 +159,7 @@ export function addCustomerAddress(
       window.GDX_DB.customer_addresses = [];
     if (isDefault) {
       window.GDX_DB.customer_addresses.forEach((a) => {
-        if (String(a.customer_id) === String(customerId))
-          a.is_default = false;
+        if (String(a.customer_id) === String(customerId)) a.is_default = false;
       });
     }
     window.GDX_DB.customer_addresses.push(res.address);
@@ -152,7 +173,9 @@ export function deleteCustomerAddress(addressId) {
   if (isActionPending(addressAction())) return;
   if (!confirm("Bạn có chắc chắn muốn xóa địa chỉ này?")) return;
   return withPendingAction(addressAction(), "Đang xóa địa chỉ…", async () => {
-    const res = await apiRequest(`/api/customer/addresses/${addressId}`, { method: "DELETE" });
+    const res = await apiRequest(`/api/customer/addresses/${addressId}`, {
+      method: "DELETE",
+    });
     if (!res?.ok) {
       showToast(res?.error || "Không thể xóa địa chỉ.", { error: true });
       return;
@@ -166,24 +189,30 @@ export function deleteCustomerAddress(addressId) {
 }
 
 export function setDefaultCustomerAddress(addressId) {
-  return withPendingAction(addressAction(), "Đang đổi địa chỉ mặc định…", async () => {
-    const customerId = state.activeCustomerId;
-    const res = await apiRequest(`/api/customer/addresses/${addressId}`, {
-      method: "PUT",
-      body: JSON.stringify({ is_default: true }),
-    });
-    if (!res?.ok) {
-      showToast(res?.error || "Không thể đặt địa chỉ mặc định.", { error: true });
-      return;
-    }
-    (window.GDX_DB.customer_addresses || []).forEach((a) => {
-      if (String(a.customer_id) === String(customerId)) {
-        a.is_default = String(a.address_id) === String(addressId);
+  return withPendingAction(
+    addressAction(),
+    "Đang đổi địa chỉ mặc định…",
+    async () => {
+      const customerId = state.activeCustomerId;
+      const res = await apiRequest(`/api/customer/addresses/${addressId}`, {
+        method: "PUT",
+        body: JSON.stringify({ is_default: true }),
+      });
+      if (!res?.ok) {
+        showToast(res?.error || "Không thể đặt địa chỉ mặc định.", {
+          error: true,
+        });
+        return;
       }
-    });
-    showToast("Đã đặt làm địa chỉ mặc định");
-    if (state.currentScreen === "1.5") go("1.5");
-  });
+      (window.GDX_DB.customer_addresses || []).forEach((a) => {
+        if (String(a.customer_id) === String(customerId)) {
+          a.is_default = String(a.address_id) === String(addressId);
+        }
+      });
+      showToast("Đã đặt làm địa chỉ mặc định");
+      if (state.currentScreen === "1.5") go("1.5");
+    },
+  );
 }
 
 // =====================================================================
@@ -200,14 +229,23 @@ function toggleCustomerFavorite(type, id, onConfirmed) {
       body: JSON.stringify(payload),
     });
     if (!res?.ok || typeof res.added !== "boolean") {
-      showToast(res?.error || "Không thể cập nhật danh sách yêu thích.", { error: true });
+      showToast(res?.error || "Không thể cập nhật danh sách yêu thích.", {
+        error: true,
+      });
       return;
     }
-    const favorites = window.GDX_DB.favorites ??= [];
-    const matches = (f) => String(f.customer_id) === String(customerId) && String(f[field]) === String(id);
+    const favorites = (window.GDX_DB.favorites ??= []);
+    const matches = (f) =>
+      String(f.customer_id) === String(customerId) &&
+      String(f[field]) === String(id);
     const index = favorites.findIndex(matches);
     if (res.added && index === -1) {
-      favorites.push(res.favorites?.find(matches) || { ...payload, created_at: new Date().toISOString() });
+      favorites.push(
+        res.favorites?.find(matches) || {
+          ...payload,
+          created_at: new Date().toISOString(),
+        },
+      );
     } else if (!res.added && index !== -1) {
       favorites.splice(index, 1);
     }
@@ -218,15 +256,25 @@ function toggleCustomerFavorite(type, id, onConfirmed) {
 export function toggleProviderFavorite(providerId) {
   const key = favoriteAction("provider", providerId);
   return toggleCustomerFavorite("provider", providerId, (added) => {
-    const button = document.querySelector("#appModal .v3-prov-icon-btn[data-pending-action]");
+    const button = document.querySelector(
+      "#appModal .v3-prov-icon-btn[data-pending-action]",
+    );
     if (button?.dataset.pendingAction === key) {
       button.classList.toggle("is-active", added);
       button.setAttribute("aria-pressed", String(added));
       button.title = added ? "Bỏ lưu thợ" : "Lưu thợ yêu thích";
-      button.querySelector('[aria-hidden="true"]').textContent = added ? "♥" : "♡";
+      button.querySelector('[aria-hidden="true"]').textContent = added
+        ? "♥"
+        : "♡";
     }
-    const pp = (window.GDX_DB.provider_public_profiles || []).find((p) => String(p.provider_id) === String(providerId));
-    showToast(added ? `Đã thêm thợ ${pp?.full_name || ""} vào danh sách yêu thích!` : "Đã bỏ lưu thợ khỏi danh sách yêu thích.");
+    const pp = (window.GDX_DB.provider_public_profiles || []).find(
+      (p) => String(p.provider_id) === String(providerId),
+    );
+    showToast(
+      added
+        ? `Đã thêm thợ ${pp?.full_name || ""} vào danh sách yêu thích!`
+        : "Đã bỏ lưu thợ khỏi danh sách yêu thích.",
+    );
     if (state.currentScreen === "1.6") rerenderCustomerScreen("1.6");
   });
 }
@@ -982,7 +1030,8 @@ export function handleOmniSearchSubmit(form) {
 function rerenderCustomerScreen(screenId, params) {
   const active = document.activeElement;
   go(screenId, params);
-  if (active && active !== document.body && !active.isConnected) restoreFocus(active);
+  if (active && active !== document.body && !active.isConnected)
+    restoreFocus(active);
 }
 
 export function setCatalogCategory(catId) {
@@ -1022,7 +1071,11 @@ export function resetCatalogFilters() {
 export function toggleFavorite(serviceId) {
   const screen = state.currentScreen;
   return toggleCustomerFavorite("service", serviceId, (added) => {
-    showToast(added ? "Đã lưu dịch vụ vào danh sách yêu thích" : "Đã xóa dịch vụ khỏi danh sách yêu thích");
+    showToast(
+      added
+        ? "Đã lưu dịch vụ vào danh sách yêu thích"
+        : "Đã xóa dịch vụ khỏi danh sách yêu thích",
+    );
     if (state.currentScreen === screen) rerenderCustomerScreen(screen);
   });
 }
@@ -1551,10 +1604,13 @@ export function setWizardProviderMode(mode) {
   if (mode === "broadcast") {
     state.selectedProviderId = null;
   }
-  const fromRecommendation = document.activeElement?.id === "wizardProviderRecommendation";
+  const fromRecommendation =
+    document.activeElement?.id === "wizardProviderRecommendation";
   if (fromRecommendation) {
     go("1.2");
-    document.getElementById("wizardProviderDirect")?.focus({ preventScroll: true });
+    document
+      .getElementById("wizardProviderDirect")
+      ?.focus({ preventScroll: true });
   } else {
     rerenderCustomerScreen("1.2");
   }
@@ -1599,7 +1655,10 @@ export function updateBookingDraftField(field, value) {
 export function updateBookingSubmitStatus(message, status) {
   const statusEl = document.getElementById("bookingSubmitStatus");
   if (statusEl) statusEl.textContent = status === "error" ? "" : message;
-  setAccessibleError(document.getElementById("bookingSubmitError"), status === "error" ? message : "");
+  setAccessibleError(
+    document.getElementById("bookingSubmitError"),
+    status === "error" ? message : "",
+  );
 }
 
 export async function submitNewBooking() {
@@ -1609,7 +1668,9 @@ export async function submitNewBooking() {
 
   // Check auth in Cold Start / Production mode
   if (!state.activeUserId) {
-    showToast("Vui lòng đăng ký hoặc đăng nhập để tiếp tục đặt lịch.", { error: true });
+    showToast("Vui lòng đăng ký hoặc đăng nhập để tiếp tục đặt lịch.", {
+      error: true,
+    });
     switchPortal(0, "0.1");
     return;
   }
@@ -1618,7 +1679,9 @@ export async function submitNewBooking() {
     state.activeCustomerId = cust.customer_id;
   }
   if (!state.activeCustomerId) {
-    showToast("Vui lòng hoàn tất thông tin hồ sơ khách hàng trước.", { error: true });
+    showToast("Vui lòng hoàn tất thông tin hồ sơ khách hàng trước.", {
+      error: true,
+    });
     go("0.2");
     return;
   }
@@ -1632,7 +1695,9 @@ export async function submitNewBooking() {
     return;
   }
   if (!cust || cust.customer_id == null) {
-    showToast("Vui lòng hoàn tất thông tin hồ sơ khách hàng trước.", { error: true });
+    showToast("Vui lòng hoàn tất thông tin hồ sơ khách hàng trước.", {
+      error: true,
+    });
     go("0.2");
     return;
   }
@@ -1646,10 +1711,9 @@ export async function submitNewBooking() {
 
   const addressVal = addrEl ? addrEl.value.trim() : "";
   if (!addressVal) {
-    showToast(
-      "Vui lòng lưu địa chỉ mặc định trong hồ sơ trước khi đặt lịch.",
-      { error: true },
-    );
+    showToast("Vui lòng lưu địa chỉ mặc định trong hồ sơ trước khi đặt lịch.", {
+      error: true,
+    });
     go("1.5");
     return;
   }
@@ -1673,7 +1737,10 @@ export async function submitNewBooking() {
     svc.pricing_type === "hourly" ? svc.price * state.bookingHours : svc.price,
   );
   if (!Number.isFinite(totalAmount) || totalAmount < 0) {
-    updateBookingSubmitStatus("Giá dịch vụ hiện không hợp lệ. Vui lòng chọn dịch vụ khác.", "error");
+    updateBookingSubmitStatus(
+      "Giá dịch vụ hiện không hợp lệ. Vui lòng chọn dịch vụ khác.",
+      "error",
+    );
     return;
   }
 
@@ -1694,22 +1761,32 @@ export async function submitNewBooking() {
   const chosenProviderId = isBroadcast ? null : state.selectedProviderId;
   if (
     !isBroadcast &&
-    (chosenProviderId == null || chosenProviderId === "" ||
-      !(db.provider_public_profiles || []).some((provider) =>
-        String(provider.provider_id) === String(chosenProviderId)) ||
-      ((db.provider_services || []).some((item) =>
-        String(item.service_id) === String(svc.service_id)) &&
-        !(db.provider_services || []).some((item) =>
-          String(item.service_id) === String(svc.service_id) &&
-          String(item.provider_id) === String(chosenProviderId))))
+    (chosenProviderId == null ||
+      chosenProviderId === "" ||
+      !(db.provider_public_profiles || []).some(
+        (provider) => String(provider.provider_id) === String(chosenProviderId),
+      ) ||
+      ((db.provider_services || []).some(
+        (item) => String(item.service_id) === String(svc.service_id),
+      ) &&
+        !(db.provider_services || []).some(
+          (item) =>
+            String(item.service_id) === String(svc.service_id) &&
+            String(item.provider_id) === String(chosenProviderId),
+        )))
   ) {
-    showToast("Vui lòng chọn một thợ đang hoạt động cho dịch vụ này hoặc chuyển sang điều phối tự động.", { error: true });
+    showToast(
+      "Vui lòng chọn một thợ đang hoạt động cho dịch vụ này hoặc chuyển sang điều phối tự động.",
+      { error: true },
+    );
     return;
   }
 
   const wardVal = wardEl && wardEl.value ? String(wardEl.value).trim() : "";
   if (!wardVal) {
-    showToast("Vui lòng chọn phường/xã trong hồ sơ trước khi đặt lịch.", { error: true });
+    showToast("Vui lòng chọn phường/xã trong hồ sơ trước khi đặt lịch.", {
+      error: true,
+    });
     go("1.5");
     return;
   }
@@ -1728,63 +1805,86 @@ export async function submitNewBooking() {
     changed_by: state.activeUserId || null,
   };
 
-  const isCurrentWizard = () => state.currentScreen === "1.2" && newBookingAction() === key;
-  return withPendingAction(key, "Đang gửi yêu cầu đặt lịch…", async () => {
-    updateBookingSubmitStatus("Đang gửi yêu cầu đặt lịch…", "loading");
-    let res;
-    try {
-      res = await apiRequest("/api/bookings", {
-        method: "POST",
-        body: JSON.stringify(newBooking),
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Không thể kết nối máy chủ để tạo đơn.";
-      if (isCurrentWizard()) updateBookingSubmitStatus(message, "error");
-      else showToast(message, { error: true });
-      return;
-    }
+  const isCurrentWizard = () =>
+    state.currentScreen === "1.2" && newBookingAction() === key;
+  return withPendingAction(
+    key,
+    "Đang gửi yêu cầu đặt lịch…",
+    async () => {
+      updateBookingSubmitStatus("Đang gửi yêu cầu đặt lịch…", "loading");
+      let res;
+      try {
+        res = await apiRequest("/api/bookings", {
+          method: "POST",
+          body: JSON.stringify(newBooking),
+        });
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Không thể kết nối máy chủ để tạo đơn.";
+        if (isCurrentWizard()) updateBookingSubmitStatus(message, "error");
+        else showToast(message, { error: true });
+        return;
+      }
 
-    const booking = res?.booking;
-    const bookingId = booking?.booking_id;
-    const validBookingId =
-      (typeof bookingId === "number" && Number.isSafeInteger(bookingId) && bookingId > 0) ||
-      (typeof bookingId === "string" &&
-        (/^[1-9]\d*$/.test(bookingId) ||
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)));
-    // The API derives customer identity from the token and may normalize provider or ward IDs.
-    const responseMatchesRequest = booking &&
-      (booking.service_id == null || String(booking.service_id) === String(newBooking.service_id)) &&
-      (booking.address == null || booking.address === newBooking.address) &&
-      (booking.scheduled_time == null || Date.parse(booking.scheduled_time) === schedMs) &&
-      (booking.total_amount == null || Number(booking.total_amount) === totalAmount) &&
-      (booking.status == null || booking.status === "pending") &&
-      (booking.dispatch_type == null || booking.dispatch_type === (isBroadcast ? "broadcast" : "direct"));
-    if (res?.ok !== true || !validBookingId || !responseMatchesRequest) {
-      const message =
-        (res && res.error) ||
-        "Phản hồi máy chủ không khớp với thông tin đặt lịch. Vui lòng kiểm tra và thử lại.";
-      if (isCurrentWizard()) updateBookingSubmitStatus(message, "error");
-      else showToast(message, { error: true });
-      return;
-    }
+      const booking = res?.booking;
+      const bookingId = booking?.booking_id;
+      const validBookingId =
+        (typeof bookingId === "number" &&
+          Number.isSafeInteger(bookingId) &&
+          bookingId > 0) ||
+        (typeof bookingId === "string" &&
+          (/^[1-9]\d*$/.test(bookingId) ||
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+              bookingId,
+            )));
+      // The API derives customer identity from the token and may normalize provider or ward IDs.
+      const responseMatchesRequest =
+        booking &&
+        (booking.service_id == null ||
+          String(booking.service_id) === String(newBooking.service_id)) &&
+        (booking.address == null || booking.address === newBooking.address) &&
+        (booking.scheduled_time == null ||
+          Date.parse(booking.scheduled_time) === schedMs) &&
+        (booking.total_amount == null ||
+          Number(booking.total_amount) === totalAmount) &&
+        (booking.status == null || booking.status === "pending") &&
+        (booking.dispatch_type == null ||
+          booking.dispatch_type === (isBroadcast ? "broadcast" : "direct"));
+      if (res?.ok !== true || !validBookingId || !responseMatchesRequest) {
+        const message =
+          (res && res.error) ||
+          "Phản hồi máy chủ không khớp với thông tin đặt lịch. Vui lòng kiểm tra và thử lại.";
+        if (isCurrentWizard()) updateBookingSubmitStatus(message, "error");
+        else showToast(message, { error: true });
+        return;
+      }
 
-    const realBooking = res.booking;
-    db.bookings = db.bookings || [];
-    db.bookings.unshift(realBooking);
+      const realBooking = res.booking;
+      db.bookings = db.bookings || [];
+      db.bookings.unshift(realBooking);
 
-    db.booking_status_history = db.booking_status_history || [];
-    if (res.history && String(res.history.booking_id) === String(realBooking.booking_id)) {
-      db.booking_status_history.unshift(res.history);
-    }
+      db.booking_status_history = db.booking_status_history || [];
+      if (
+        res.history &&
+        String(res.history.booking_id) === String(realBooking.booking_id)
+      ) {
+        db.booking_status_history.unshift(res.history);
+      }
 
-    showToast(isBroadcast
-      ? `Đã phát đơn #${realBooking.booking_id} tới Hòm thư nhận việc của tất cả thợ trong khu vực!`
-      : `Đã tạo đơn #${realBooking.booking_id} và gửi thông báo trực tiếp tới Đối tác thợ!`);
-    if (isCurrentWizard()) {
-      state.selectedBookingId = realBooking.booking_id;
-      go("1.3", { bookingId: realBooking.booking_id });
-    }
-  }, { announce: false });
+      showToast(
+        isBroadcast
+          ? `Đã phát đơn #${realBooking.booking_id} tới Hòm thư nhận việc của tất cả thợ trong khu vực!`
+          : `Đã tạo đơn #${realBooking.booking_id} và gửi thông báo trực tiếp tới Đối tác thợ!`,
+      );
+      if (isCurrentWizard()) {
+        state.selectedBookingId = realBooking.booking_id;
+        go("1.3", { bookingId: realBooking.booking_id });
+      }
+    },
+    { announce: false },
+  );
 }
 
 // 1.3: Theo dõi đơn hàng trực tiếp (Live Tracking)
@@ -1852,7 +1952,8 @@ async function pollTrackingBooking(container, bookingId) {
       .filter((item) => String(item.booking_id) !== String(bookingId))
       .concat(nextHistory);
 
-    if (changed) renderScreen_1_3(container, { bookingId }, { preserveDrawer: true });
+    if (changed)
+      renderScreen_1_3(container, { bookingId }, { preserveDrawer: true });
   } catch (_) {
     // Keep the current tracking view if a temporary refresh fails.
   } finally {
@@ -1871,7 +1972,11 @@ function startTrackingBookingRefresh(container, bookingId) {
   }, 5000);
 }
 
-export function renderScreen_1_3(container, params = {}, { preserveDrawer = false } = {}) {
+export function renderScreen_1_3(
+  container,
+  params = {},
+  { preserveDrawer = false } = {},
+) {
   if (trackingPollTimer !== null) {
     clearInterval(trackingPollTimer);
     trackingPollTimer = null;
@@ -2042,10 +2147,13 @@ export function renderScreen_1_3(container, params = {}, { preserveDrawer = fals
     bk.status !== "cancelled" &&
     bk.status !== "completed";
 
-  const previousDrawer = preserveDrawer ? container.querySelector("#v3TrackDetailsDrawer") : null;
+  const previousDrawer = preserveDrawer
+    ? container.querySelector("#v3TrackDetailsDrawer")
+    : null;
   const drawerWasOpen = previousDrawer?.classList.contains("is-open") ?? false;
   const drawerHadFocus = previousDrawer?.contains(document.activeElement);
-  const openerHadFocus = preserveDrawer && document.activeElement?.id === "v3TrackDetailsToggle";
+  const openerHadFocus =
+    preserveDrawer && document.activeElement?.id === "v3TrackDetailsToggle";
 
   container.innerHTML = `
   <div class="v3-tracking-stage">
@@ -2601,7 +2709,10 @@ export function renderScreen_1_5(container) {
     );
     locationButton.disabled = !changed;
   };
-  updateProfileLocationButtons.set(container.querySelector("#customerProfileForm"), updateLocationButtonState);
+  updateProfileLocationButtons.set(
+    container.querySelector("#customerProfileForm"),
+    updateLocationButtonState,
+  );
   locationInputs.forEach((input) => {
     input?.addEventListener("input", updateLocationButtonState);
     input?.addEventListener("change", updateLocationButtonState);
@@ -2624,9 +2735,21 @@ export async function saveCustomerProfile(form) {
   const lat = Number(form.latitude.value);
   const lng = Number(form.longitude.value);
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    const invalidCoordinate = !Number.isFinite(lat) || Math.abs(lat) > 90 ? form.latitude : form.longitude;
-    setAccessibleError(feedback, "Vui lòng chọn tọa độ hợp lệ trên bản đồ.", invalidCoordinate);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    Math.abs(lat) > 90 ||
+    Math.abs(lng) > 180
+  ) {
+    const invalidCoordinate =
+      !Number.isFinite(lat) || Math.abs(lat) > 90
+        ? form.latitude
+        : form.longitude;
+    setAccessibleError(
+      feedback,
+      "Vui lòng chọn tọa độ hợp lệ trên bản đồ.",
+      invalidCoordinate,
+    );
     invalidCoordinate.focus();
     return;
   }
@@ -2648,13 +2771,18 @@ export async function saveCustomerProfile(form) {
       });
 
       if (!res?.ok || !res.customer_profile) {
-        showRequestError(feedback, res?.error || "Không thể cập nhật hồ sơ khách hàng.");
+        showRequestError(
+          feedback,
+          res?.error || "Không thể cập nhật hồ sơ khách hàng.",
+        );
         return;
       }
 
       if (cust) Object.assign(cust, res.customer_profile);
       else (db.customer_profiles ??= []).push(res.customer_profile);
-      const user = (db.users || []).find((item) => String(item.user_id) === String(userId));
+      const user = (db.users || []).find(
+        (item) => String(item.user_id) === String(userId),
+      );
       if (user) {
         user.full_name = fullName;
         user.phone_number = phoneNumber;
@@ -2675,7 +2803,9 @@ export async function saveCustomerProfile(form) {
       if (state.currentScreen === "1.5") go("1.5");
     });
   } finally {
-    updateProfileLocationButtons.get(document.getElementById("customerProfileForm"))?.();
+    updateProfileLocationButtons.get(
+      document.getElementById("customerProfileForm"),
+    )?.();
   }
 }
 
@@ -2714,12 +2844,17 @@ export async function openAddAddressModal(addressId = null) {
   }
 
   return withPendingAction(key, "Đang cập nhật địa chỉ…", async () => {
-    const result = await apiRequest("/api/customer/addresses/" + encodeURIComponent(current.address_id), {
-      method: "PUT",
-      body: JSON.stringify({ ...input, ward_id: current.ward_id }),
-    });
+    const result = await apiRequest(
+      "/api/customer/addresses/" + encodeURIComponent(current.address_id),
+      {
+        method: "PUT",
+        body: JSON.stringify({ ...input, ward_id: current.ward_id }),
+      },
+    );
     if (!result?.ok || !result.address) {
-      showToast(result?.error || "Không thể cập nhật địa chỉ.", { error: true });
+      showToast(result?.error || "Không thể cập nhật địa chỉ.", {
+        error: true,
+      });
       return;
     }
     addressDrafts.delete(draftKey);

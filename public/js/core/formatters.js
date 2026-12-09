@@ -2,7 +2,7 @@ import { state } from "./state.js";
 
 // --- DISTANCE HELPER (Haversine formula from DB lat/lng columns) ---
 export function calcDistanceKm(lat1, lon1, lat2, lon2) {
-  if (!lat1 || !lon1 || !lat2 || !lon2) return "1.8";
+  if (!lat1 || !lon1 || !lat2 || !lon2) return "—";
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
@@ -15,7 +15,6 @@ export function calcDistanceKm(lat1, lon1, lat2, lon2) {
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.max(0.4, R * c).toFixed(1);
 }
-
 
 export function formatMoney(amount) {
   return (
@@ -82,9 +81,7 @@ export function escapeHtml(value) {
 }
 
 export function inlineIdentifier(value) {
-  return typeof value === "number"
-    ? String(value)
-    : `'${escapeQuotes(value)}'`;
+  return typeof value === "number" ? String(value) : `'${escapeQuotes(value)}'`;
 }
 
 export function formatStatusLabel(st) {
@@ -108,11 +105,8 @@ export function formatStatusLabel(st) {
     high: "Khẩn cấp",
     urgent: "Nghiêm trọng",
   };
-  return state.viewMode === "user"
-    ? map[st] || st
-    : `${map[st] || st} (${st})`;
+  return state.viewMode === "user" ? map[st] || st : `${map[st] || st} (${st})`;
 }
-
 
 export function formatSeconds(sec) {
   const h = String(Math.floor(sec / 3600)).padStart(2, "0");
@@ -160,7 +154,6 @@ export function priorityBadge(st) {
   return `<span class="badge ${cls}">${formatStatusLabel(st)}</span>`;
 }
 
-
 export function cleanTechnicalLabelText(str) {
   if (!str) return str;
   return str
@@ -195,7 +188,6 @@ export function cleanTechnicalLabelText(str) {
     );
 }
 
-
 export function isCookingService(s) {
   if (!s) return false;
   const t = (s.title || "").toLowerCase();
@@ -226,7 +218,6 @@ export function getServiceImage(s) {
   return "/assets/cleaning-livingroom.jpg";
 }
 
-
 export function getLocalDateTimeOffset(days, hours, minutes) {
   const d = new Date();
   d.setDate(d.getDate() + days);
@@ -244,4 +235,3 @@ export function getMinDateTimeLocal() {
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-
