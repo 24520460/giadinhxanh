@@ -13,6 +13,7 @@ const {
 } = require("../middleware/auth");
 const { saveLocalDb } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
+const { getLocalEligibleProviders, getSupabaseEligibleProviders, isBroadcastBooking, isProviderEligibleForBooking } = require("../services/dispatchService");
 const {
   autoExpirePendingBookings,
   inFlightAcceptLocks,
@@ -42,6 +43,47 @@ async function resolveSupabaseProviderId(client, rawProviderId) {
 
 async function handleBookingRoutes(ctx) {
   const { req, res, method, pathname, searchParams, isProd, db, client } = ctx;
+
+  if (method === "GET" && pathname === "/api/provider/jobs") {
+    const authUser = await requireAuthAsync(req, res, client, ["provider"]);
+    if (!authUser) return true;
+    const actor = await resolveActorContext(authUser, { useSupabase: Boolean(isProd), db, client });
+    if (!actor?.providerId) {
+      sendJson(res, 403, { ok: false, code: "PROFILE_NOT_FOUND", error: "Tài khoản thợ chưa có hồ sơ hành nghề." });
+      return true;
+    }
+
+    let pendingJobs = [];
+    if (isProd) {
+      if (!client) {
+        sendJson(res, 503, { ok: false, code: "SERVICE_UNAVAILABLE", error: "Không có kết nối Supabase." });
+        return true;
+      }
+      const { data, error } = await client.from("bookings").select("*").eq("status", "pending").order("created_at", { ascending: false }).limit(150);
+      if (error) {
+        sendJson(res, 500, { ok: false, code: "DB_ERROR", error: error.message });
+        return true;
+      }
+      pendingJobs = data || [];
+      const candidates = [];
+      for (const booking of pendingJobs) {
+        if (!isBroadcastBooking(booking) && String(booking.provider_id) !== String(actor.providerId)) continue;
+        if (await isProviderEligibleForBooking({ db, client, isProd, booking, providerId: actor.providerId })) candidates.push(normalizeBookingRecord(booking));
+      }
+      sendJson(res, 200, { ok: true, jobs: candidates });
+      return true;
+    }
+
+    pendingJobs = (db.bookings || []).filter((booking) => booking.status === "pending");
+    const eligibleJobs = [];
+    for (const booking of pendingJobs) {
+      if ((!isBroadcastBooking(booking) && String(booking.provider_id) !== String(actor.providerId)) ||
+        !(await isProviderEligibleForBooking({ db, client, isProd, booking, providerId: actor.providerId }))) continue;
+      eligibleJobs.push(normalizeBookingRecord(booking));
+    }
+    sendJson(res, 200, { ok: true, jobs: eligibleJobs });
+    return true;
+  }
 
   // GET /api/bookings — Lấy danh sách đơn theo quyền từ Bearer Token
   if (method === "GET" && pathname === "/api/bookings") {
@@ -211,13 +253,9 @@ async function handleBookingRoutes(ctx) {
     const address = String(body.address || "").trim();
     const wardId = String(body.ward_id || "27403").trim();
     const serviceId = normalizeId(body.service_id);
-    const rawProviderId = body.provider_id;
-    const isBroadcast =
-      rawProviderId === null ||
-      rawProviderId === undefined ||
-      rawProviderId === "broadcast" ||
-      String(rawProviderId).trim() === "";
-    const providerId = isBroadcast ? null : normalizeId(rawProviderId);
+    // New bookings always enter automatic nearby-worker dispatch.
+    const isBroadcast = true;
+    const providerId = null;
 
     const schedCheck = validateScheduledTime(body.scheduled_time);
     if (!schedCheck.ok) {
@@ -421,6 +459,23 @@ async function handleBookingRoutes(ctx) {
         });
       }
 
+      const eligibleProviderIds = await getSupabaseEligibleProviders(client, newBk);
+      if (eligibleProviderIds.length) {
+        const { data: eligibleProfiles } = await client.from("provider_profiles")
+          .select("user_id").in("provider_id", eligibleProviderIds);
+        for (const profile of eligibleProfiles || []) {
+          await dispatchNotification(null, {
+            user_id: profile.user_id,
+            title: "Có việc mới phù hợp gần bạn",
+            body: `Đơn #${createdBk.booking_id} cần thợ phù hợp trong khu vực. Nhận trước để được giao ca.`,
+            type: "job_offer",
+            link: "/provider/jobs",
+            isProd: true,
+            client
+          });
+        }
+      }
+
       await logAudit(null, {
         actor_id: historyActorId || resolvedCustomerId,
         action: "CREATE_BOOKING",
@@ -529,6 +584,21 @@ async function handleBookingRoutes(ctx) {
       });
     }
 
+    for (const eligibleProviderId of getLocalEligibleProviders(db, newBooking)) {
+      const profile = (db.provider_profiles || []).find((row) => String(row.provider_id) === String(eligibleProviderId));
+      if (profile?.user_id) {
+        await dispatchNotification(db, {
+          user_id: profile.user_id,
+          title: "Có việc mới phù hợp gần bạn",
+          body: `Đơn #${nextId} cần thợ phù hợp trong khu vực. Nhận trước để được giao ca.`,
+          type: "job_offer",
+          link: "/provider/jobs",
+          isProd: false,
+          persist: false
+        });
+      }
+    }
+
     if (chosenProviderId) {
       const pp = (db.provider_profiles || []).find((p) => String(p.provider_id) === String(chosenProviderId));
       if (pp && pp.user_id) {
@@ -624,6 +694,15 @@ async function handleBookingRoutes(ctx) {
           });
           return true;
         }
+        if (authUser?.role === "provider" &&
+          !(await isProviderEligibleForBooking({ db, client, isProd, booking: curBk, providerId }))) {
+          sendJson(res, 403, {
+            ok: false,
+            code: "NOT_ELIGIBLE_FOR_JOB",
+            error: "Đơn này không phù hợp với kỹ năng, khu vực hoặc trạng thái nhận việc của bạn."
+          });
+          return true;
+        }
         let resolvedProvId = providerId;
         if (!isUuid(String(resolvedProvId)) && !isProd) {
           resolvedProvId = await resolveSupabaseProviderId(client, resolvedProvId);
@@ -696,6 +775,15 @@ async function handleBookingRoutes(ctx) {
           code: "BOOKING_ALREADY_TAKEN",
           expired: true,
           error: "Rất tiếc! Đơn này vừa được một đối tác khác nhận trước hoặc đã hết hạn."
+        });
+        return true;
+      }
+      if (authUser?.role === "provider" &&
+        !(await isProviderEligibleForBooking({ db, client, isProd, booking: bk, providerId }))) {
+        sendJson(res, 403, {
+          ok: false,
+          code: "NOT_ELIGIBLE_FOR_JOB",
+          error: "Đơn này không phù hợp với kỹ năng, khu vực hoặc trạng thái nhận việc của bạn."
         });
         return true;
       }

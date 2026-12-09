@@ -953,15 +953,6 @@ button.v3-wiz-prov-card {
   display: block;
 }
 
-.v3-track-provider-avatar {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-  background: #E2E8F0;
-}
-
 .v3-track-provider-name {
   font-size: 16px;
   font-weight: 700;
