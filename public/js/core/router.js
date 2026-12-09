@@ -140,10 +140,13 @@ export function pushScreenUrl(screenId, params = {}, replace = false) {
     return;
   const basePath = getPathForScreen(screenId, params);
   const curQuery = new URLSearchParams(window.location.search);
-  const preserved = new URLSearchParams();
+  // Preserve all query parameters, not just mode/env
+  const preserved = new URLSearchParams(curQuery);
+  // Ensure mode/env is set correctly
   const mode = curQuery.get("mode") || curQuery.get("env");
   if (mode === "dev" || mode === "production") {
     preserved.set("mode", mode);
+    preserved.delete("env");
   }
   const qs = preserved.toString();
   const targetUrl = qs ? `${basePath}?${qs}` : basePath;

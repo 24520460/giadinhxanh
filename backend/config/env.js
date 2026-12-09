@@ -10,6 +10,7 @@ const ROOT_DIR = path.resolve(__dirname, "..", "..");
 function loadEnvConfig() {
   const envVars = {};
   const envFiles = [path.join(ROOT_DIR, ".env"), path.join(ROOT_DIR, ".env.local")];
+  let filesLoaded = 0;
 
   for (const filePath of envFiles) {
     if (fs.existsSync(filePath)) {
@@ -29,7 +30,12 @@ function loadEnvConfig() {
         }
         envVars[key] = val;
       });
+      filesLoaded++;
     }
+  }
+
+  if (filesLoaded === 0) {
+    console.warn("[env] Không tìm thấy file .env hoặc .env.local. Sử dụng process.env và giá trị mặc định.");
   }
 
   const supabaseUrl =

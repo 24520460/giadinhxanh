@@ -51,16 +51,31 @@ export async function apiRequestWithResponse(endpoint, options = {}) {
 
 let bootstrapVersion = 0;
 let latestBackendSync = 0;
+// Mutex để tránh race condition khi gọi requestBootstrap đồng thời
+let bootstrapPromise = null;
 
 export async function requestBootstrap() {
+  // Nếu đã có request đang chạy, chờ kết quả đó thay vì tạo mới
+  if (bootstrapPromise) {
+    return bootstrapPromise;
+  }
+
   const version = ++bootstrapVersion;
-  const { response, data } = await apiRequestWithResponse("/api/bootstrap", { cache: "no-store" });
-  if (response?.ok) return { version, data };
-  const error = data?.ok === false && data.error;
-  return {
-    version,
-    data: { ok: false, error: error || (response ? `Không thể tải dữ liệu (HTTP ${response.status}).` : "Không thể kết nối với máy chủ.") },
-  };
+  bootstrapPromise = (async () => {
+    try {
+      const { response, data } = await apiRequestWithResponse("/api/bootstrap", { cache: "no-store" });
+      if (response?.ok) return { version, data };
+      const error = data?.ok === false && data.error;
+      return {
+        version,
+        data: { ok: false, error: error || (response ? `Không thể tải dữ liệu (HTTP ${response.status}).` : "Không thể kết nối với máy chủ.") },
+      };
+    } finally {
+      bootstrapPromise = null;
+    }
+  })();
+
+  return bootstrapPromise;
 }
 
 export function applyProviderProfile(profile, version) {
@@ -148,13 +163,17 @@ export async function refreshDemoToken(role) {
 export async function syncWithBackend() {
   const sync = ++latestBackendSync;
   state.customerServiceLoadStatus = "loading";
-  const { authToken, currentUser, isProduction } = state;
+
   const [statusRes, { version, data: bootRes }] = await Promise.all([
     apiRequest("/api/status"),
     requestBootstrap(),
   ]);
-  if (sync !== latestBackendSync || state.authToken !== authToken ||
-    state.currentUser !== currentUser || state.isProduction !== isProduction) return;
+
+  // Only check sync version to detect concurrent syncs.
+  // State values (authToken, currentUser, isProduction) are read fresh
+  // when needed within the function, not captured in closure variables
+  // that could become stale during async operations.
+  if (sync !== latestBackendSync) return;
 
   const applyProfiles = version >= state.providerProfileVersion;
   const applyAreas = version >= state.providerAreasVersion;
