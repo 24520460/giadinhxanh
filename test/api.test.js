@@ -559,6 +559,32 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.ok(Array.isArray(getFavs.data.favorites));
   });
 
+  test('Reviews require a completed booking owned by the customer and are unique per booking', async () => {
+    const { signAuthToken } = require('../backend/middleware/auth');
+    const seed = dbMock.createInitialStore();
+    const auth = (customerId) => {
+      const profile = seed.customer_profiles.find(c => c.customer_id === customerId);
+      const user = seed.users.find(u => u.user_id === profile.user_id);
+      return { Authorization: `Bearer ${signAuthToken(user)}` };
+    };
+    const completedReview = { booking_id: '1040', rating: 4, comment: 'Great service' };
+
+    assert.equal((await makeRequest('POST', '/api/reviews', completedReview)).statusCode, 401);
+    assert.equal((await makeRequest('POST', '/api/reviews', completedReview, auth(102))).statusCode, 404);
+    assert.equal((await makeRequest('POST', '/api/reviews', { ...completedReview, booking_id: 1041 }, auth(102))).statusCode, 409);
+    assert.equal((await makeRequest('POST', '/api/reviews', { ...completedReview, booking_id: 1042 }, auth(101))).statusCode, 409);
+
+    const created = await makeRequest('POST', '/api/reviews', { ...completedReview, customer_id: 102, provider_id: 202 }, auth(101));
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.data.review.customer_id, 101);
+    assert.equal(created.data.review.provider_id, 201);
+    assert.equal((await makeRequest('POST', '/api/reviews', completedReview, auth(101))).statusCode, 409);
+
+    const reviewPath = `/api/reviews/${created.data.review.review_id}`;
+    assert.equal((await makeRequest('PUT', reviewPath, { rating: 5 }, auth(102))).statusCode, 404);
+    assert.equal((await makeRequest('PUT', reviewPath, { rating: 5 }, auth(101))).statusCode, 200);
+  });
+
   test('Review Moderation & Audit Logs: soft-hide review and log admin action (requires Admin auth)', async () => {
     const adminSession = await makeRequest('POST', '/api/auth/demo-session', { role: 'admin' });
     assert.strictEqual(adminSession.statusCode, 200);

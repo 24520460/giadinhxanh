@@ -6,6 +6,8 @@ const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "../public/js/portals/customer-modals.js"), "utf8")
   .replace(/^import .*;\s*$/gm, "")
   .replace(/\bexport function\b/g, "function");
+const customerSource = fs.readFileSync(path.join(__dirname, "../public/js/portals/customer.js"), "utf8");
+const eligibilitySource = customerSource.match(/export (function canReviewBooking\([\s\S]*?\n\})/)[1];
 
 function deferred() {
   let resolve;
@@ -16,7 +18,7 @@ function deferred() {
 function harness(apiReply) {
   const booking = { booking_id: 91, customer_id: 7, provider_id: 8, status: "completed", payment_status: "unpaid", total_amount: 1000, total_incidental: 200 };
   const db = { bookings: [booking], reviews: [], booking_status_history: [] };
-  const state = { activeUserId: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", currentScreen: "1.3", activeModal: "1.8", reviewRating: 5 };
+  const state = { activeUserId: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", activeCustomerId: "7", currentScreen: "1.3", activeModal: "1.8", reviewRating: 5 };
   const notices = [];
   const calls = [];
   const pending = new Map();
@@ -60,13 +62,30 @@ function harness(apiReply) {
     go: (...args) => notices.push({ type: "navigate", args }),
     formatMoney: (amount) => String(amount),
   };
-  const load = new Function(...Object.keys(deps), `${source}\nreturn { confirmBookingPayment, executeQrPaymentSuccess, submitBookingReview, confirmCancelBooking };`);
+  const load = new Function(...Object.keys(deps), `${eligibilitySource}\n${source}\nreturn { confirmBookingPayment, executeQrPaymentSuccess, renderModal_1_9, submitBookingReview, confirmCancelBooking };`);
   return { ...load(...Object.values(deps)), booking, db, state, notices, calls, button, feedback, dialog, form };
 }
 
 const paidReply = { ok: true, payment_status: "paid", paid_at: "2026-12-09T10:00:00.000Z", transaction_id: "TX-91", booking: { booking_id: 91, payment_status: "paid", updated_at: "server-time" } };
 const reviewReply = { ok: true, review: { review_id: 501, booking_id: 91, rating: 5, comment: "Great service" } };
 const cancelledReply = { ok: true, booking: { booking_id: 91, status: "cancelled", updated_at: "server-time" } };
+
+test("Review form and submission reject unfinished, cancelled, and missing bookings", async () => {
+  const h = harness(reviewReply);
+  for (const status of ["pending", "confirmed", "in_progress", "cancelled", "auto_cancelled", "rejected"]) {
+    h.booking.status = status;
+    const modal = {};
+    h.renderModal_1_9(modal, { bookingId: "91" });
+    assert.doesNotMatch(modal.innerHTML, /<form/);
+    await h.submitBookingReview("91", h.form);
+  }
+  h.booking.status = "completed";
+  const modal = {};
+  h.renderModal_1_9(modal, { bookingId: 92 });
+  assert.doesNotMatch(modal.innerHTML, /<form/);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.db.reviews.length, 0);
+});
 
 async function checkRetryableFailure(run, get, expectedError) {
   const h = harness({ ok: false, error: expectedError });
