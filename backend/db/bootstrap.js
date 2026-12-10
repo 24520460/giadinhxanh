@@ -86,6 +86,26 @@ async function fetchSupabaseTable(client, tableName, cacheScope = "") {
   return { name: tableName, data: allData, error: null };
 }
 
+function getPublicCatalog(results) {
+  const services = results.find((result) => result.name === "services");
+  if (!services || services.error) return undefined;
+
+  const categories = results.find((result) => result.name === "service_categories");
+  const catalog = {
+    service_categories: categories?.error ? [] : (categories?.data || [])
+      .filter((category) => category.status === true)
+      .map(({ category_id, category_name, name, slug, status }) => ({
+        category_id, category_name, name, slug, status,
+      })),
+    services: services.data.filter((service) => service.is_active === true)
+      .map(({ service_id, category_id, title, description, price, pricing_type, estimated_duration, image_url, is_active }) => ({
+        service_id, category_id, title, description, price, pricing_type, estimated_duration, image_url, is_active,
+      })),
+  };
+  sanitizeServicesAndCategories(catalog);
+  return catalog;
+}
+
 function sanitizeServicesAndCategories(remoteDb) {
   if (!remoteDb) return;
   if (Array.isArray(remoteDb.service_categories)) {
@@ -152,11 +172,14 @@ async function fetchBootstrapData(isProd = false) {
       const results = await Promise.all(BOOTSTRAP_TABLES.map((t) => fetchSupabaseTable(client, t, cacheScope)));
       const hasError = results.find((r) => r.error);
       if (hasError) {
+        const missingTables = results.filter((result) => ["PGRST205", "42P01"].includes(result.error?.code));
         return {
           ok: false,
           mode: "production",
           isProduction: true,
           connected: false,
+          catalog: getPublicCatalog(results),
+          ...(missingTables.length ? { code: "SUPABASE_SCHEMA_MISMATCH", missingTables: missingTables.map((result) => result.name) } : {}),
           error: `Lỗi truy vấn Supabase trong Production Mode: ${hasError.error.message}`
         };
       }

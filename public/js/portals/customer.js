@@ -562,6 +562,11 @@ export function renderScreen_1_1(container) {
       <div class="section-header">
         <h2 class="section-title">Khám phá dịch vụ</h2>
       </div>
+      ${state.customerBookingUnavailable && state.customerServiceLoadStatus === "loaded" ? `
+        <div class="customer-api-state" role="status">
+          <p>Bạn vẫn có thể xem dịch vụ. Tính năng đặt lịch đang tạm gián đoạn.</p>
+          <button type="button" class="ghost-btn btn-sm" onclick="GDXApp.refreshCustomerServices()">Thử tải lại</button>
+        </div>` : ""}
 
       <div class="filter-toolbar">
         <div class="filter-chips" role="group" aria-label="Lọc theo danh mục">
@@ -1127,14 +1132,17 @@ export function renderScreen_1_2(container, params = {}) {
   });
 
   if (
+    state.customerBookingUnavailable ||
     state.customerServiceLoadStatus !== "loaded" ||
     activeServices.length === 0
   ) {
     const isLoading = state.customerServiceLoadStatus === "loading";
-    const isError = state.customerServiceLoadStatus === "error";
+    const isError = state.customerServiceLoadStatus === "error" || state.customerBookingUnavailable;
     const message = isLoading
       ? "Đang tải danh sách dịch vụ..."
-      : isError
+      : state.customerBookingUnavailable && state.customerServiceLoadStatus === "loaded"
+        ? "Tính năng đặt lịch đang tạm gián đoạn. Bạn vẫn có thể xem danh mục dịch vụ."
+        : isError
         ? "Không thể kết nối để tải danh sách dịch vụ. Vui lòng thử lại."
         : "Hiện chưa có dịch vụ nào khả dụng.";
     container.innerHTML = `
@@ -1541,6 +1549,10 @@ export function updateBookingSubmitStatus(message, status) {
 export async function submitNewBooking() {
   const key = newBookingAction();
   if (isActionPending(key)) return;
+  if (state.customerBookingUnavailable) {
+    updateBookingSubmitStatus("Tính năng đặt lịch đang tạm gián đoạn. Vui lòng thử lại sau.", "error");
+    return;
+  }
   const db = window.GDX_DB;
 
   // Check auth in Cold Start / Production mode

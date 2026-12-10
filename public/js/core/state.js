@@ -120,6 +120,7 @@ export const state = {
   },
   customerServiceLoadStatus: "loading",
   customerServiceLoadError: null,
+  customerBookingUnavailable: false,
 };
 
 export function getCurrentWorkerProfile(profiles = [state.currentWorkerProfile]) {

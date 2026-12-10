@@ -69,7 +69,12 @@ export async function requestBootstrap() {
       const error = data?.ok === false && data.error;
       return {
         version,
-        data: { ok: false, error: error || (response ? `Không thể tải dữ liệu (HTTP ${response.status}).` : "Không thể kết nối với máy chủ.") },
+        data: {
+          ok: false,
+          isProduction: data?.isProduction,
+          catalog: data?.catalog,
+          error: error || (response ? `Không thể tải dữ liệu (HTTP ${response.status}).` : "Không thể kết nối với máy chủ."),
+        },
       };
     } finally {
       bootstrapPromise = null;
@@ -224,17 +229,23 @@ export async function syncWithBackend() {
     }
   }
 
+  if (bootRes?.isProduction) state.isProduction = true;
+
   const hasServiceData = Boolean(
     bootRes &&
     bootRes.ok &&
     bootRes.db &&
     Array.isArray(bootRes.db.services),
   );
-  state.customerServiceLoadError = hasServiceData
+  const publicCatalog = state.isProduction && !hasServiceData && Array.isArray(bootRes?.catalog?.services)
+    ? bootRes.catalog
+    : null;
+  state.customerBookingUnavailable = state.isProduction && !hasServiceData;
+  state.customerServiceLoadError = hasServiceData || publicCatalog
     ? null
     : (bootRes && bootRes.error) ||
       "Không thể tải danh sách dịch vụ từ máy chủ.";
-  state.customerServiceLoadStatus = hasServiceData ? "loaded" : "error";
+  state.customerServiceLoadStatus = hasServiceData || publicCatalog ? "loaded" : "error";
 
   if (hasServiceData) {
     const db = window.GDX_DB;
@@ -443,7 +454,15 @@ export async function syncWithBackend() {
     }
     fetchNotifications();
   } else {
-    window.GDX_DB.services = [];
+    const db = window.GDX_DB;
+    if (state.isProduction) {
+      // A failed production bootstrap must never display the browser's demo data.
+      for (const [key, value] of Object.entries(db)) {
+        if (Array.isArray(value)) db[key] = [];
+      }
+    }
+    db.services = publicCatalog?.services || [];
+    db.service_categories = publicCatalog?.service_categories || [];
     if (applyAreas) state.workerAreasLoaded = false;
   }
   if (state.currentScreen === "2.4" && isCurrentWorkerSession(state.workerRequest) &&
