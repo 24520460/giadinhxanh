@@ -61,8 +61,8 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
   const seed = createInitialStore();
   const custProfile = seed.customer_profiles[0];
   const otherCustProfile = seed.customer_profiles[1];
-  const prov1Profile = seed.provider_profiles[0];
-  const prov2Profile = seed.provider_profiles[1];
+  const prov1Profile = seed.worker_profiles[0];
+  const prov2Profile = seed.worker_profiles[1];
 
   const custToken = signAuthToken({
     user_id: custProfile.user_id,
@@ -76,12 +76,12 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
   });
   const prov1Token = signAuthToken({
     user_id: prov1Profile.user_id,
-    role: "provider",
+    role: "worker",
     full_name: "Thợ 1"
   });
   const prov2Token = signAuthToken({
     user_id: prov2Profile.user_id,
-    role: "provider",
+    role: "worker",
     full_name: "Thợ 2"
   });
   const adminToken = signAuthToken({
@@ -110,7 +110,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     if (serverProcess) serverProcess.kill();
   });
 
-  test("INT-01: Auth registration enforces phone, password, and blocks public provider registration", async () => {
+  test("INT-01: Auth registration enforces phone, password, and blocks public worker registration", async () => {
     const badPhone = await makeRequest("POST", "/api/auth/register", {
       full_name: "Bad Phone",
       phone_number: "12345",
@@ -123,7 +123,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       full_name: "Freelance Prov",
       phone_number: "0988112233",
       password: "Password123",
-      role: "provider"
+      role: "worker"
     });
     assert.strictEqual(provReg.statusCode, 403);
 
@@ -165,7 +165,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.strictEqual(unauthCreate.statusCode, 401, "POST /api/bookings without token must return 401");
 
     const unauthAccept = await makeRequest("POST", "/api/bookings/1042/accept", {
-      provider_id: prov1Profile.provider_id
+      worker_id: prov1Profile.worker_id
     });
     assert.strictEqual(unauthAccept.statusCode, 401, "POST /api/bookings/:id/accept without token must return 401");
 
@@ -176,14 +176,14 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.strictEqual(unauthComplete.statusCode, 401, "POST /api/bookings/:id/complete without token must return 401");
   });
 
-  test("INT-03 [SECURITY]: Backend must derive customer_id & provider_id from token, ignoring spoofed body IDs", async () => {
+  test("INT-03 [SECURITY]: Backend must derive customer_id & worker_id from token, ignoring spoofed body IDs", async () => {
     const future = new Date(Date.now() + 4 * 86400000).toISOString();
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
       {
         customer_id: 99999,
-        provider_id: null,
+        worker_id: null,
         service_id: 301,
         ward_id: "27403",
         address: "14 Phú Mỹ Hưng, Q7",
@@ -203,14 +203,14 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     const acceptRes = await makeRequest(
       "POST",
       `/api/bookings/${bkId}/accept`,
-      { provider_id: 99999 },
+      { worker_id: 99999 },
       { Authorization: `Bearer ${prov1Token}` }
     );
     assert.strictEqual(acceptRes.statusCode, 200);
     assert.strictEqual(
-      acceptRes.data.booking.provider_id,
-      prov1Profile.provider_id,
-      "Saved provider_id must come from token (201), not spoofed body (99999)"
+      acceptRes.data.booking.worker_id,
+      prov1Profile.worker_id,
+      "Saved worker_id must come from token (201), not spoofed body (99999)"
     );
   });
 
@@ -232,14 +232,14 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.strictEqual(crossDetail.statusCode, 403, "Another customer must get 403 on GET /api/bookings/:id");
   });
 
-  test("INT-05 [CONCURRENCY]: Two providers accepting the same broadcast booking concurrently yields [200, 409]", async () => {
+  test("INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]", async () => {
     const future = new Date(Date.now() + 5 * 86400000).toISOString();
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
       {
         customer_id: custProfile.customer_id,
-        provider_id: null,
+        worker_id: null,
         service_id: 301,
         ward_id: "27403",
         address: "Concurrent Test Address",
@@ -255,13 +255,13 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       makeRequest(
         "POST",
         `/api/bookings/${bkId}/accept`,
-        { provider_id: prov1Profile.provider_id },
+        { worker_id: prov1Profile.worker_id },
         { Authorization: `Bearer ${prov1Token}` }
       ),
       makeRequest(
         "POST",
         `/api/bookings/${bkId}/accept`,
-        { provider_id: prov2Profile.provider_id },
+        { worker_id: prov2Profile.worker_id },
         { Authorization: `Bearer ${prov2Token}` }
       )
     ]);
@@ -270,14 +270,14 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.deepStrictEqual(sorted, [200, 409], `Expected [200, 409], got [${sorted}]`);
   });
 
-  test("INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-provider mutations", async () => {
+  test("INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-worker mutations", async () => {
     const future = new Date(Date.now() + 6 * 86400000).toISOString();
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
       {
         customer_id: custProfile.customer_id,
-        provider_id: null,
+        worker_id: null,
         service_id: 301,
         ward_id: "27403",
         address: "State Machine Test",
@@ -301,19 +301,19 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     const acc = await makeRequest(
       "POST",
       `/api/bookings/${bkId}/accept`,
-      { provider_id: prov1Profile.provider_id },
+      { worker_id: prov1Profile.worker_id },
       { Authorization: `Bearer ${prov1Token}` }
     );
     assert.strictEqual(acc.statusCode, 200);
 
-    // Cross-provider start must be 403
+    // Cross-worker start must be 403
     const prov2Start = await makeRequest(
       "POST",
       `/api/bookings/${bkId}/start`,
       {},
       { Authorization: `Bearer ${prov2Token}` }
     );
-    assert.strictEqual(prov2Start.statusCode, 403, "Another provider must not /start prov1's booking");
+    assert.strictEqual(prov2Start.statusCode, 403, "Another worker must not /start prov1's booking");
 
     // Cannot complete while confirmed (skipping in_progress)
     const jumpComplete = await makeRequest(
@@ -353,7 +353,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.ok([400, 409].includes(cancelCompleted.statusCode), "Cannot cancel already completed booking");
   });
 
-  test("INT-07 [CONTRACT PARITY]: PATCH /api/bookings/:id/incidental (called by provider.js) must succeed", async () => {
+  test("INT-07 [CONTRACT PARITY]: PATCH /api/bookings/:id/incidental (called by worker.js) must succeed", async () => {
     const patchRes = await makeRequest(
       "PATCH",
       "/api/bookings/1042/incidental",
@@ -371,12 +371,12 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.strictEqual(patchRes.data.ok, true);
   });
 
-  test("INT-08: Provider online-gps, Customer addresses/favorites/tickets, and Admin RBAC", async () => {
+  test("INT-08: Worker online-gps, Customer addresses/favorites/tickets, and Admin RBAC", async () => {
     const gpsRes = await makeRequest(
       "PATCH",
-      "/api/provider/online-gps",
+      "/api/worker/online-gps",
       {
-        provider_id: prov1Profile.provider_id,
+        worker_id: prov1Profile.worker_id,
         is_available_online: false,
         lattitude: 0,
         longtitude: 0
@@ -385,14 +385,14 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     );
     assert.strictEqual(gpsRes.statusCode, 200);
     assert.strictEqual(gpsRes.data.ok, true);
-    assert.strictEqual(gpsRes.data.provider_profile.user_id, prov1Profile.user_id);
-    assert.strictEqual(gpsRes.data.provider_profile.is_available_online, false);
-    assert.strictEqual(gpsRes.data.provider_profile.lattitude, 0);
-    assert.strictEqual(gpsRes.data.provider_profile.longtitude, 0);
+    assert.strictEqual(gpsRes.data.worker_profile.user_id, prov1Profile.user_id);
+    assert.strictEqual(gpsRes.data.worker_profile.is_available_online, false);
+    assert.strictEqual(gpsRes.data.worker_profile.lattitude, 0);
+    assert.strictEqual(gpsRes.data.worker_profile.longtitude, 0);
 
     const bootstrap = await makeRequest("GET", "/api/bootstrap", null, { Authorization: `Bearer ${prov1Token}` });
     assert.strictEqual(bootstrap.statusCode, 200);
-    const savedProfile = bootstrap.data.db.provider_profiles.find((profile) => profile.user_id === prov1Profile.user_id);
+    const savedProfile = bootstrap.data.db.worker_profiles.find((profile) => profile.user_id === prov1Profile.user_id);
     assert.strictEqual(savedProfile.is_available_online, false);
     assert.strictEqual(savedProfile.lattitude, 0);
     assert.strictEqual(savedProfile.longtitude, 0);
@@ -424,14 +424,14 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.strictEqual(okAdmin.statusCode, 200);
   });
 
-  test("INT-09: Provider capabilities persist description and replace or clear areas", async () => {
-    const providerId = prov2Profile.provider_id;
+  test("INT-09: Worker capabilities persist description and replace or clear areas", async () => {
+    const workerId = prov2Profile.worker_id;
     const headers = { Authorization: `Bearer ${prov2Token}` };
     const info = "Nhận việc theo khu vực đã đăng ký.";
 
     for (const wardIds of [["27403"], ["27403", "27088"], []]) {
-      const result = await makeRequest("PUT", "/api/provider/capabilities", {
-        provider_id: providerId,
+      const result = await makeRequest("PUT", "/api/worker/capabilities", {
+        worker_id: workerId,
         info,
         ward_ids: wardIds
       }, headers);
@@ -440,22 +440,22 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
 
       const bootstrap = await makeRequest("GET", "/api/bootstrap", null, headers);
       assert.strictEqual(bootstrap.statusCode, 200);
-      const { provider_profiles, provider_areas } = bootstrap.data.db;
-      const profile = provider_profiles.find((item) => item.user_id === prov2Profile.user_id);
+      const { worker_profiles, worker_areas } = bootstrap.data.db;
+      const profile = worker_profiles.find((item) => item.user_id === prov2Profile.user_id);
       assert.strictEqual(profile.info, info);
-      const confirmedWardIds = provider_areas.filter((area) => area.provider_id === providerId).map((area) => area.ward_id);
+      const confirmedWardIds = worker_areas.filter((area) => area.worker_id === workerId).map((area) => area.ward_id);
       assert.deepStrictEqual(confirmedWardIds.sort(), [...wardIds].sort());
     }
   });
 
-  test("INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned provider can accept; customer/provider IDs come from token", async () => {
+  test("INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token", async () => {
     const future = new Date(Date.now() + 8 * 86400000).toISOString();
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
       {
         customer_id: 99999,
-        provider_id: prov1Profile.provider_id,
+        worker_id: prov1Profile.worker_id,
         service_id: 301,
         ward_id: "27403",
         address: "Direct Dispatch Ownership Test",
@@ -467,7 +467,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.strictEqual(createRes.statusCode, 201);
     const created = createRes.data.booking;
     assert.strictEqual(created.customer_id, custProfile.customer_id);
-    assert.strictEqual(String(created.provider_id), String(prov1Profile.provider_id));
+    assert.strictEqual(String(created.worker_id), String(prov1Profile.worker_id));
     assert.strictEqual(created.dispatch_type, "direct");
 
     const crossCustomerCancel = await makeRequest(
@@ -478,27 +478,27 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     );
     assert.strictEqual(crossCustomerCancel.statusCode, 403);
 
-    const wrongProviderAccept = await makeRequest(
+    const wrongWorkerAccept = await makeRequest(
       "POST",
       `/api/bookings/${created.booking_id}/accept`,
-      { provider_id: prov1Profile.provider_id },
+      { worker_id: prov1Profile.worker_id },
       { Authorization: `Bearer ${prov2Token}` }
     );
-    assert.strictEqual(wrongProviderAccept.statusCode, 409);
+    assert.strictEqual(wrongWorkerAccept.statusCode, 409);
 
     const accept = await makeRequest(
       "POST",
       `/api/bookings/${created.booking_id}/accept`,
-      { provider_id: 99999, user_id: otherCustProfile.user_id },
+      { worker_id: 99999, user_id: otherCustProfile.user_id },
       { Authorization: `Bearer ${prov1Token}` }
     );
     assert.strictEqual(accept.statusCode, 200);
-    assert.strictEqual(String(accept.data.booking.provider_id), String(prov1Profile.provider_id));
+    assert.strictEqual(String(accept.data.booking.worker_id), String(prov1Profile.worker_id));
 
     const start = await makeRequest(
       "POST",
       `/api/bookings/${created.booking_id}/start`,
-      { provider_id: 99999, user_id: otherCustProfile.user_id },
+      { worker_id: 99999, user_id: otherCustProfile.user_id },
       { Authorization: `Bearer ${prov1Token}` }
     );
     assert.strictEqual(start.statusCode, 200);
@@ -507,7 +507,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     const complete = await makeRequest(
       "POST",
       `/api/bookings/${created.booking_id}/complete`,
-      { provider_id: 99999, user_id: otherCustProfile.user_id },
+      { worker_id: 99999, user_id: otherCustProfile.user_id },
       { Authorization: `Bearer ${prov1Token}` }
     );
     assert.strictEqual(complete.statusCode, 200);
@@ -522,18 +522,18 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.strictEqual(missingBooking.statusCode, 404);
   });
 
-  test("INT-11 [SECURITY REGRESSION]: Banned login 403, cross-provider incidental 403, unauth pay/gps 401, internal ticket hidden", async () => {
-    // 1. Unauthenticated payment and provider online-gps must return 401
+  test("INT-11 [SECURITY REGRESSION]: Banned login 403, cross-worker incidental 403, unauth pay/gps 401, internal ticket hidden", async () => {
+    // 1. Unauthenticated payment and worker online-gps must return 401
     const unauthPay = await makeRequest("POST", "/api/bookings/1041/pay", {});
     assert.strictEqual(unauthPay.statusCode, 401);
 
-    const unauthGps = await makeRequest("PATCH", "/api/provider/online-gps", {
-      provider_id: prov1Profile.provider_id,
+    const unauthGps = await makeRequest("PATCH", "/api/worker/online-gps", {
+      worker_id: prov1Profile.worker_id,
       is_available_online: false
     });
     assert.strictEqual(unauthGps.statusCode, 401);
 
-    // 2. Cross-provider RPC update-incidental must return 403 (booking 1041 belongs to prov2=202)
+    // 2. Cross-worker RPC update-incidental must return 403 (booking 1041 belongs to prov2=202)
     const crossInc = await makeRequest(
       "POST",
       "/api/rpc/update-incidental",

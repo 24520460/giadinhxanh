@@ -15,11 +15,11 @@ describe('Gia Đình Xanh - Database Mock & Schema Verification', () => {
       'ward',
       'users',
       'customer_profiles',
-      'provider_profiles',
+      'worker_profiles',
       'service_categories',
       'services',
-      'provider_services',
-      'provider_areas',
+      'worker_services',
+      'worker_areas',
       'availability_schedules',
       'availability_exceptions',
       'bookings',
@@ -40,19 +40,19 @@ describe('Gia Đình Xanh - Database Mock & Schema Verification', () => {
   test('db-mock maintains referential relationships between users and profiles', () => {
     const store = dbMock.createInitialStore();
     const customerUsers = store.users.filter(u => u.role === 'customer');
-    const providerUsers = store.users.filter(u => u.role === 'provider');
+    const workerUsers = store.users.filter(u => u.role === 'worker');
 
     assert.ok(customerUsers.length >= 2, 'Should have at least 2 customer users');
-    assert.ok(providerUsers.length >= 4, 'Should have at least 4 provider users');
+    assert.ok(workerUsers.length >= 4, 'Should have at least 4 worker users');
 
     for (const cp of store.customer_profiles) {
       const u = store.users.find(x => x.user_id === cp.user_id);
       assert.ok(u, `Customer profile ${cp.customer_id} references valid user_id ${cp.user_id}`);
     }
 
-    for (const pp of store.provider_profiles) {
+    for (const pp of store.worker_profiles) {
       const u = store.users.find(x => x.user_id === pp.user_id);
-      assert.ok(u, `Provider profile ${pp.provider_id} references valid user_id ${pp.user_id}`);
+      assert.ok(u, `Worker profile ${pp.worker_id} references valid user_id ${pp.user_id}`);
     }
   });
 
@@ -77,9 +77,9 @@ describe('Gia Đình Xanh - Database Mock & Schema Verification', () => {
       assert.ok(r.status, `Review ${r.review_id} should have a status`);
     }
 
-    // Check favorites support provider_id
-    const provFav = store.favorites.find(f => f.provider_id != null);
-    assert.ok(provFav, 'Should have at least one favorite provider record');
+    // Check favorites support worker_id
+    const provFav = store.favorites.find(f => f.worker_id != null);
+    assert.ok(provFav, 'Should have at least one favorite worker record');
 
     // Check bookings support auto_cancelled
     const autoCancelledBk = store.bookings.find(b => b.status === 'auto_cancelled');
@@ -177,11 +177,11 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.ok(res.data.tableCounts.bookings > 0);
   });
 
-  test('GET /api/bootstrap loads 16 tables + provider_public_profiles view', async () => {
+  test('GET /api/bootstrap loads 16 tables + worker_public_profiles view', async () => {
     const res = await makeRequest('GET', '/api/bootstrap');
     assert.strictEqual(res.statusCode, 200);
     assert.strictEqual(res.data.ok, true);
-    assert.ok(res.data.db.provider_public_profiles, 'Computed view provider_public_profiles exists');
+    assert.ok(res.data.db.worker_public_profiles, 'Computed view worker_public_profiles exists');
     assert.ok(Array.isArray(res.data.db.services), 'Services array exists');
   });
 
@@ -190,7 +190,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     const futureTime = new Date(Date.now() + 5 * 86400000).toISOString();
     const payload = {
       customer_id: 101,
-      provider_id: 201,
+      worker_id: 201,
       service_id: 1,
       ward_id: '27403',
       address: '123 Đường Nguyễn Thị Thập, Phường Tân Phú, Quận 7',
@@ -208,7 +208,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
   });
 
   test('POST /api/rpc/transition-status updates booking status and logs audit trail', async () => {
-    const provSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'provider' });
+    const provSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'worker' });
     const targetBookingId = createdBookingId || 1040;
     const payload = {
       booking_id: targetBookingId,
@@ -329,13 +329,13 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
 
   test('Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)', async () => {
     const custSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'customer' });
-    const provSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'provider' });
+    const provSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'worker' });
     const adminSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'admin' });
 
-    // 1. Create a broadcast order (provider_id = null)
+    // 1. Create a broadcast order (worker_id = null)
     const broadcastPayload = {
       customer_id: 101,
-      provider_id: null,
+      worker_id: null,
       service_id: 301,
       ward_id: '27403',
       address: 'KTX Khu A ĐHQG, Tạ Quang Bửu, Phường Linh Trung',
@@ -348,19 +348,19 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     const bkId = createRes.data.booking.booking_id;
     assert.strictEqual(createRes.data.booking.dispatch_type, 'broadcast');
 
-    // 2. First provider accepts job successfully
+    // 2. First worker accepts job successfully
     const acceptRes1 = await makeRequest('POST', `/api/bookings/${bkId}/accept`, {
-      provider_id: 201,
+      worker_id: 201,
       user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21'
     }, { Authorization: `Bearer ${provSess.data.token}` });
     assert.strictEqual(acceptRes1.statusCode, 200);
     assert.strictEqual(acceptRes1.data.ok, true);
     assert.strictEqual(acceptRes1.data.booking.status, 'confirmed');
-    assert.strictEqual(acceptRes1.data.booking.provider_id, 201);
+    assert.strictEqual(acceptRes1.data.booking.worker_id, 201);
 
-    // 3. Second provider attempts to accept the same job -> returns 409 Expired
+    // 3. Second worker attempts to accept the same job -> returns 409 Expired
     const acceptRes2 = await makeRequest('POST', `/api/bookings/${bkId}/accept`, {
-      provider_id: 202,
+      worker_id: 202,
       user_id: 5
     }, { Authorization: `Bearer ${adminSess.data.token}` });
     assert.strictEqual(acceptRes2.statusCode, 409);
@@ -417,11 +417,11 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
   test('Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict', async () => {
     const custSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'customer' });
     const seed = dbMock.createInitialStore();
-    const ex = seed.availability_exceptions.find((e) => Number(e.provider_id) === 201) || seed.availability_exceptions[0];
-    // 1. Provider 201 has exception on ex.exception_date
+    const ex = seed.availability_exceptions.find((e) => Number(e.worker_id) === 201) || seed.availability_exceptions[0];
+    // 1. Worker 201 has exception on ex.exception_date
     const conflictRes = await makeRequest('POST', '/api/bookings', {
       customer_id: 101,
-      provider_id: ex.provider_id,
+      worker_id: ex.worker_id,
       service_id: 1,
       ward_id: '27403',
       address: '123 Đường Nguyễn Thị Thập',
@@ -431,12 +431,12 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(conflictRes.data.conflict, true);
     assert.ok(conflictRes.data.error.includes('nghỉ làm hoặc bận'));
 
-    // 2. Provider 201 has confirmed/in_progress booking 1042
-    const activeBk = seed.bookings.find((b) => Number(b.provider_id) === 201 && ['confirmed', 'in_progress'].includes(b.status));
+    // 2. Worker 201 has confirmed/in_progress booking 1042
+    const activeBk = seed.bookings.find((b) => Number(b.worker_id) === 201 && ['confirmed', 'in_progress'].includes(b.status));
     const overlapTime = new Date(Date.parse(activeBk.scheduled_time) + 30 * 60 * 1000).toISOString();
     const overlapRes = await makeRequest('POST', '/api/bookings', {
       customer_id: 101,
-      provider_id: 201,
+      worker_id: 201,
       service_id: 1,
       ward_id: '27403',
       address: '123 Đường Nguyễn Thị Thập',
@@ -542,14 +542,14 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(delRes.data.ok, true);
   });
 
-  test('Favorites: POST /api/favorites/toggle supports both services and providers', async () => {
+  test('Favorites: POST /api/favorites/toggle supports both services and workers', async () => {
     // Toggle service
     const sFav = await makeRequest('POST', '/api/favorites/toggle', { customer_id: 101, service_id: 301 });
     assert.strictEqual(sFav.statusCode, 200);
     assert.strictEqual(sFav.data.ok, true);
 
-    // Toggle provider
-    const pFav = await makeRequest('POST', '/api/favorites/toggle', { customer_id: 101, provider_id: 202 });
+    // Toggle worker
+    const pFav = await makeRequest('POST', '/api/favorites/toggle', { customer_id: 101, worker_id: 202 });
     assert.strictEqual(pFav.statusCode, 200);
     assert.strictEqual(pFav.data.ok, true);
 
@@ -574,10 +574,10 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.equal((await makeRequest('POST', '/api/reviews', { ...completedReview, booking_id: 1041 }, auth(102))).statusCode, 409);
     assert.equal((await makeRequest('POST', '/api/reviews', { ...completedReview, booking_id: 1042 }, auth(101))).statusCode, 409);
 
-    const created = await makeRequest('POST', '/api/reviews', { ...completedReview, customer_id: 102, provider_id: 202 }, auth(101));
+    const created = await makeRequest('POST', '/api/reviews', { ...completedReview, customer_id: 102, worker_id: 202 }, auth(101));
     assert.equal(created.statusCode, 201);
     assert.equal(created.data.review.customer_id, 101);
-    assert.equal(created.data.review.provider_id, 201);
+    assert.equal(created.data.review.worker_id, 201);
     assert.equal((await makeRequest('POST', '/api/reviews', completedReview, auth(101))).statusCode, 409);
 
     const reviewPath = `/api/reviews/${created.data.review.review_id}`;
@@ -642,7 +642,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(custAdmin.statusCode, 403);
 
     // 5. Negative incidental rejected with 400 (TC11 fix)
-    const provSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'provider' });
+    const provSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'worker' });
     const negInc = await makeRequest('POST', '/api/rpc/update-incidental', {
       booking_id: 1042,
       total_incidental: -50000
@@ -650,19 +650,19 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(negInc.statusCode, 400);
   });
 
-  test('Clean Path SPA Routes: /home, /auth/login, /bookings/new, /provider/jobs, /admin/kyc and /company/* return 200 HTML', async () => {
+  test('Clean Path SPA Routes: /home, /auth/login, /bookings/new, /worker/jobs, /admin/kyc and /business/* return 200 HTML', async () => {
     const paths = [
       '/home',
       '/auth/login',
       '/auth/register',
-      '/onboarding/company',
-      '/company/status',
+      '/onboarding/business',
+      '/business/status',
       '/bookings/new',
-      '/provider/jobs',
+      '/worker/jobs',
       '/admin/kyc',
-      '/company/dashboard',
-      '/company/staff',
-      '/company/services'
+      '/business/dashboard',
+      '/business/staff',
+      '/business/services'
     ];
     for (const p of paths) {
       const res = await makeRequest('GET', p);
@@ -686,34 +686,34 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     }
   });
 
-  test('Company B2B2C Workflow: Company registration, Admin KYC, Staff/Service management, Provider service restriction & Support Image', async () => {
+  test('Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image', async () => {
     await makeRequest('POST', '/api/supabase/reset-local');
 
-    // 1. Public registration for role 'provider' is blocked with 403
+    // 1. Public registration for role 'worker' is blocked with 403
     const regProv = await makeRequest('POST', '/api/auth/register', {
       full_name: 'Self Register Prov',
       phone_number: '0988777666',
       password: 'password123',
-      role: 'provider'
+      role: 'worker'
     });
     assert.strictEqual(regProv.statusCode, 403);
 
-    // 2. Company registers & submits company onboarding
+    // 2. Business registers & submits business onboarding
     const regComp = await makeRequest('POST', '/api/auth/register', {
       full_name: 'Công ty Test Mới',
       phone_number: '0909555666',
       email: 'comp_test@gd.vn',
       password: 'password123',
-      role: 'company'
+      role: 'business'
     });
     assert.strictEqual(regComp.statusCode, 201);
-    assert.strictEqual(regComp.data.user.role, 'company');
+    assert.strictEqual(regComp.data.user.role, 'business');
     const compToken = regComp.data.token;
     const compUserId = regComp.data.user.user_id;
 
-    const obComp = await makeRequest('POST', '/api/onboarding/company', {
+    const obComp = await makeRequest('POST', '/api/onboarding/business', {
       user_id: compUserId,
-      company_name: 'Công ty Dịch Vụ Xanh Test',
+      business_name: 'Công ty Dịch Vụ Xanh Test',
       tax_code: '0319000111',
       phone_number: '0909555666',
       ward_id: '27403',
@@ -722,21 +722,21 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     });
     assert.strictEqual(obComp.statusCode, 200);
     assert.strictEqual(obComp.data.ok, true);
-    const newCompId = obComp.data.company_profile.company_id;
+    const newCompId = obComp.data.business_profile.business_id;
 
-    // 3. Admin verifies the new company and tests toggle-active
+    // 3. Admin verifies the new business and tests toggle-active
     const adminSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'admin' });
     const adminAuth = { Authorization: `Bearer ${adminSess.data.token}` };
-    const verifyRes = await makeRequest('PATCH', `/api/admin/companies/${newCompId}/verify`, {
+    const verifyRes = await makeRequest('PATCH', `/api/admin/businesses/${newCompId}/verify`, {
       verification_status: 'verified'
     }, adminAuth);
     assert.strictEqual(verifyRes.statusCode, 200);
-    assert.strictEqual(verifyRes.data.company_profile.verification_status, 'verified');
+    assert.strictEqual(verifyRes.data.business_profile.verification_status, 'verified');
 
-    // 4. Company creates a service and a provider, then bans/unbans the provider
+    // 4. Business creates a service and a worker, then bans/unbans the worker
     const compAuth = { Authorization: `Bearer ${compToken}` };
-    const createSvc = await makeRequest('POST', '/api/company/services', {
-      company_id: newCompId,
+    const createSvc = await makeRequest('POST', '/api/business/services', {
+      business_id: newCompId,
       category_id: 3,
       title: 'Dọn dẹp văn phòng theo giờ',
       pricing_type: 'hourly',
@@ -747,21 +747,21 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(createSvc.statusCode, 201);
     const createdSvcId = createSvc.data.service.service_id;
 
-    const updateSvc = await makeRequest('PUT', `/api/company/services/${createdSvcId}`, {
-      company_id: newCompId,
+    const updateSvc = await makeRequest('PUT', `/api/business/services/${createdSvcId}`, {
+      business_id: newCompId,
       price: 125000
     }, compAuth);
     assert.strictEqual(updateSvc.statusCode, 200);
     assert.strictEqual(updateSvc.data.service.price, 125000);
 
-    const toggleSvc = await makeRequest('PATCH', `/api/company/services/${createdSvcId}/toggle`, {
-      company_id: newCompId
+    const toggleSvc = await makeRequest('PATCH', `/api/business/services/${createdSvcId}/toggle`, {
+      business_id: newCompId
     }, compAuth);
     assert.strictEqual(toggleSvc.statusCode, 200);
     assert.strictEqual(toggleSvc.data.is_active, false);
 
-    const createProv = await makeRequest('POST', '/api/company/providers', {
-      company_id: newCompId,
+    const createProv = await makeRequest('POST', '/api/business/workers', {
+      business_id: newCompId,
       full_name: 'Thợ Công Ty Mới',
       phone_number: '0908333444',
       id_card_number: '079098007766',
@@ -770,18 +770,18 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
       ward_ids: ['27403']
     }, compAuth);
     assert.strictEqual(createProv.statusCode, 201);
-    const newProvId = createProv.data.provider_profile.provider_id;
+    const newProvId = createProv.data.worker_profile.worker_id;
 
-    const banRes = await makeRequest('PATCH', `/api/company/providers/${newProvId}/toggle-ban`, {
-      company_id: newCompId
+    const banRes = await makeRequest('PATCH', `/api/business/workers/${newProvId}/toggle-ban`, {
+      business_id: newCompId
     }, compAuth);
     assert.strictEqual(banRes.statusCode, 200);
     assert.strictEqual(banRes.data.is_active, false);
 
-    // 5. Provider cannot self-register services via PUT /api/provider/capabilities
-    const provSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'provider' });
-    const provSelfSvc = await makeRequest('PUT', '/api/provider/capabilities', {
-      provider_id: 201,
+    // 5. Worker cannot self-register services via PUT /api/worker/capabilities
+    const provSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'worker' });
+    const provSelfSvc = await makeRequest('PUT', '/api/worker/capabilities', {
+      worker_id: 201,
       service_ids: [301, 302]
     }, { Authorization: `Bearer ${provSess.data.token}` });
     assert.strictEqual(provSelfSvc.statusCode, 403);

@@ -16,7 +16,7 @@ actor "User\n(Khách hàng / Khách vãng lai)" as User #EBF2EE
 boundary "Web UI\n(Gia Đình Xanh)" as UI #FFFFFF
 control "API / Backend\n(Node.js / Express)" as API #FFFFFF
 database "PostgreSQL\n(Supabase DB)" as DB #F1F3F5
-participant "External AI Provider\n(Google Gemini / OpenAI)" as AIModel #E0F2FE
+participant "External AI Worker\n(Google Gemini / OpenAI)" as AIModel #E0F2FE
 
 User -> UI: 1. Mở cửa sổ AI Chatbot & Đặt câu hỏi:\n"Nhà tôi ở Cầu Giấy bị rò rỉ ống nước, có thợ nào sửa uy tín và giá tầm bao nhiêu?"
 activate User
@@ -39,7 +39,7 @@ note over API, DB
     và các đối tác thợ đã verified thuộc khu vực Cầu Giấy để làm Context đưa vào Prompt.
 end note
 
-API -> DB: 4. SELECT s.service_id, s.name as service_name, s.base_price, s.pricing_type,\n       pp.provider_id, u.full_name as provider_name, pp.average_rating, pp.total_reviews\nFROM services s\nJOIN provider_services ps ON s.service_id = ps.service_id\nJOIN provider_profiles pp ON ps.provider_id = pp.provider_id\nJOIN users u ON pp.user_id = u.user_id\nJOIN provider_areas pa ON pp.provider_id = pa.provider_id\nJOIN ward w ON pa.ward_id = w.ward_id\nWHERE s.is_active = true AND pp.verification_status = 'verified' AND u.is_active = true\n  AND (s.name ILIKE '%nước%' OR s.name ILIKE '%ống%')\n  AND w.ward_name ILIKE '%Cầu Giấy%'\nLIMIT 3
+API -> DB: 4. SELECT s.service_id, s.name as service_name, s.base_price, s.pricing_type,\n       pp.worker_id, u.full_name as worker_name, pp.average_rating, pp.total_reviews\nFROM services s\nJOIN worker_services ps ON s.service_id = ps.service_id\nJOIN worker_profiles pp ON ps.worker_id = pp.worker_id\nJOIN users u ON pp.user_id = u.user_id\nJOIN worker_areas pa ON pp.worker_id = pa.worker_id\nJOIN ward w ON pa.ward_id = w.ward_id\nWHERE s.is_active = true AND pp.verification_status = 'verified' AND u.is_active = true\n  AND (s.name ILIKE '%nước%' OR s.name ILIKE '%ống%')\n  AND w.ward_name ILIKE '%Cầu Giấy%'\nLIMIT 3
 activate DB
 DB --> API: 5. Trả về 3 dịch vụ & hồ sơ thợ thực tế: Sửa chữa ống nước (150.000đ/giờ), Thợ: Nguyễn Văn A (4.9 sao)
 deactivate DB
@@ -50,10 +50,10 @@ note over API, AIModel
     Không được tự sáng tác giá hoặc tên thợ."
 end note
 
-API -> AIModel: 6. generateContent({\n  systemInstruction: "...",\n  userMessage: "...",\n  groundingContext: [ { service_id, name, base_price, provider_name, rating } ]\n})
+API -> AIModel: 6. generateContent({\n  systemInstruction: "...",\n  userMessage: "...",\n  groundingContext: [ { service_id, name, base_price, worker_name, rating } ]\n})
 activate AIModel
 
-alt AI Provider phản hồi thành công (Thời gian đáp ứng < 8s)
+alt AI Worker phản hồi thành công (Thời gian đáp ứng < 8s)
     AIModel --> API: 7a. Trả về phản hồi tư vấn tự nhiên kèm cấu trúc Action Cards:\n- Dịch vụ phù hợp: Sửa chữa đường nước rò rỉ\n- Mức giá niêm yết: 150.000đ/giờ\n- Thợ gợi ý: Nguyễn Văn A (4.9 sao / 32 đánh giá)\n- Action: button link đến màn hình đặt lịch
     
     note over API, DB
@@ -69,7 +69,7 @@ alt AI Provider phản hồi thành công (Thời gian đáp ứng < 8s)
     
     UI --> User: 11a. Render bong bóng chat trả lời của AI\nkèm các Thẻ gợi ý (Action Card) có nút "Đặt dịch vụ này ngay"
     
-else AI Provider bị Lỗi / Timeout / Vượt Quota (FR-AI-007)
+else AI Worker bị Lỗi / Timeout / Vượt Quota (FR-AI-007)
     AIModel --> API: 7b. Error (503 Service Unavailable / Timeout > 8s)
     deactivate AIModel
     

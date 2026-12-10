@@ -65,7 +65,7 @@
         full_name: 'Đặng Thị Mai Lan',
         phone_number: '0938772190',
         email: 'mailan.ve-sinh@giadinhxanh.vn',
-        role: 'provider',
+        role: 'worker',
         is_active: true,
         created_at: '2026-06-10T07:30:00+07:00',
         updated_at: '2026-10-23T08:00:00+07:00',
@@ -75,7 +75,7 @@
         full_name: 'Lê Hoàng Tuấn',
         phone_number: '0974115902',
         email: 'hoangtuan.kythuat@giadinhxanh.vn',
-        role: 'provider',
+        role: 'worker',
         is_active: true,
         created_at: '2026-07-04T10:12:00+07:00',
         updated_at: '2026-10-23T07:45:00+07:00',
@@ -85,7 +85,7 @@
         full_name: 'Phạm Thu Hà',
         phone_number: '0989440218',
         email: 'thuha.noitro@giadinhxanh.vn',
-        role: 'provider',
+        role: 'worker',
         is_active: true,
         created_at: '2026-07-20T09:00:00+07:00',
         updated_at: '2026-10-22T18:30:00+07:00',
@@ -95,7 +95,7 @@
         full_name: 'Võ Văn Khải',
         phone_number: '0903667124',
         email: 'vankhai.apply@gmail.com',
-        role: 'provider',
+        role: 'worker',
         is_active: true,
         created_at: '2026-10-22T16:40:00+07:00',
         updated_at: '2026-10-22T16:40:00+07:00',
@@ -105,7 +105,7 @@
         full_name: 'Ngô Minh Đức',
         phone_number: '0966509311',
         email: 'minhduc.rejected@gmail.com',
-        role: 'provider',
+        role: 'worker',
         is_active: false,
         created_at: '2026-09-19T11:20:00+07:00',
         updated_at: '2026-10-15T15:00:00+07:00',
@@ -125,7 +125,7 @@
         full_name: 'Công ty TNHH Chăm Sóc Nhà An Bình',
         phone_number: '02838112233',
         email: 'contact@anbinhhome.vn',
-        role: 'company',
+        role: 'business',
         is_active: true,
         created_at: '2026-05-15T08:00:00+07:00',
         updated_at: '2026-10-20T09:00:00+07:00',
@@ -135,7 +135,7 @@
         full_name: 'Công ty DV Gia Đình Tâm Việt',
         phone_number: '02838445566',
         email: 'hello@tamvietcare.vn',
-        role: 'company',
+        role: 'business',
         is_active: true,
         created_at: '2026-06-01T08:00:00+07:00',
         updated_at: '2026-10-20T09:00:00+07:00',
@@ -145,7 +145,7 @@
         full_name: 'Công ty Vệ Sinh Xanh Sài Gòn',
         phone_number: '02838778899',
         email: 'kyc@vesinhxanhsg.vn',
-        role: 'company',
+        role: 'business',
         is_active: true,
         created_at: '2026-10-22T10:00:00+07:00',
         updated_at: '2026-10-22T10:00:00+07:00',
@@ -153,13 +153,13 @@
     ];
 
     // -------------------------------------------------------------------
-    // 1b. company_profiles (company_id BIGINT, user_id UUID, company_name, tax_code, address, ward_id, phone_number, description, logo_url, verification_status)
+    // 1b. business_profiles (business_id BIGINT, user_id UUID, business_name, tax_code, address, ward_id, phone_number, description, logo_url, verification_status)
     // -------------------------------------------------------------------
-    const company_profiles = [
+    const business_profiles = [
       {
-        company_id: 501,
+        business_id: 501,
         user_id: 'd3eebc99-9c0b-4ef8-bb6d-6bb9bd380d31',
-        company_name: 'Công ty TNHH Chăm Sóc Nhà An Bình',
+        business_name: 'Công ty TNHH Chăm Sóc Nhà An Bình',
         tax_code: '0315678901',
         address: '128 Nguyễn Thị Thập, Phường Tân Phong, Quận 7',
         ward_id: '27403',
@@ -171,9 +171,9 @@
         updated_at: '2026-10-20T09:00:00+07:00',
       },
       {
-        company_id: 502,
+        business_id: 502,
         user_id: 'd3eebc99-9c0b-4ef8-bb6d-6bb9bd380d32',
-        company_name: 'Công ty DV Gia Đình Tâm Việt',
+        business_name: 'Công ty DV Gia Đình Tâm Việt',
         tax_code: '0316789012',
         address: '45 Lê Duẩn, Phường Bến Nghé, Quận 1',
         ward_id: '26734',
@@ -185,9 +185,9 @@
         updated_at: '2026-10-20T09:00:00+07:00',
       },
       {
-        company_id: 503,
+        business_id: 503,
         user_id: 'd3eebc99-9c0b-4ef8-bb6d-6bb9bd380d33',
-        company_name: 'Công ty Vệ Sinh Xanh Sài Gòn',
+        business_name: 'Công ty Vệ Sinh Xanh Sài Gòn',
         tax_code: '0317890123',
         address: '89 Điện Biên Phủ, Phường 25, Bình Thạnh',
         ward_id: '26944',
@@ -227,18 +227,18 @@
     ];
 
     // -------------------------------------------------------------------
-    // 3. provider_profiles (provider_id BIGINT, user_id UUID, info, id_card_number, avatar_url,
+    // 3. worker_profiles (worker_id BIGINT, user_id UUID, info, id_card_number, avatar_url,
     //    verification_status, average_rating, total_reviews, lattitude, longtitude, is_available_online)
     //    *Chú ý chính tả cột trong SQL gốc: `lattitude`, `longtitude`
     // -------------------------------------------------------------------
-    const provider_profiles = [
+    const worker_profiles = [
       {
-        provider_id: 201,
+        worker_id: 201,
         user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21',
-        company_id: 501,
+        business_id: 501,
         info: '5 năm kinh nghiệm dọn dẹp nhà cửa theo giờ, ủi quần áo và sắp xếp tủ đồ gia đình tại khu vực Quận 7 và Quận 1.',
         id_card_number: '079188004512',
-        avatar_url: '/assets/provider-lan.jpg',
+        avatar_url: '/assets/worker-lan.jpg',
         verification_status: 'verified',
         average_rating: 4.95,
         total_reviews: 42,
@@ -249,12 +249,12 @@
         updated_at: '2026-10-23T08:00:00+07:00',
       },
       {
-        provider_id: 202,
+        worker_id: 202,
         user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b22',
-        company_id: 501,
+        business_id: 501,
         info: 'Thợ dọn dẹp chuyên sâu, tổng vệ sinh căn hộ và khử khuẩn không gian sống gia đình tại Quận 7 và TP. Thủ Đức.',
         id_card_number: '079092011834',
-        avatar_url: '/assets/provider-tuan.jpg',
+        avatar_url: '/assets/worker-tuan.jpg',
         verification_status: 'verified',
         average_rating: 4.85,
         total_reviews: 31,
@@ -265,12 +265,12 @@
         updated_at: '2026-10-23T07:45:00+07:00',
       },
       {
-        provider_id: 203,
+        worker_id: 203,
         user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b23',
-        company_id: 502,
+        business_id: 502,
         info: 'Nhận nấu ăn gia đình theo buổi, sơ chế thực phẩm và dọn dẹp gian bếp gọn gàng tại Quận 1, Quận 3, Quận 7.',
         id_card_number: '079191008291',
-        avatar_url: '/assets/provider-ha.jpg',
+        avatar_url: '/assets/worker-ha.jpg',
         verification_status: 'verified',
         average_rating: 4.9,
         total_reviews: 27,
@@ -281,12 +281,12 @@
         updated_at: '2026-10-22T18:30:00+07:00',
       },
       {
-        provider_id: 204,
+        worker_id: 204,
         user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b24',
-        company_id: 501,
+        business_id: 501,
         info: 'Chuyên viên dọn dẹp nhà cửa và tổng vệ sinh căn hộ · 4 năm kinh nghiệm làm việc tại TP.HCM.',
         id_card_number: '079095023419',
-        avatar_url: '/assets/provider-mai.jpg',
+        avatar_url: '/assets/worker-mai.jpg',
         verification_status: 'verified',
         average_rating: 4.75,
         total_reviews: 12,
@@ -297,12 +297,12 @@
         updated_at: '2026-10-22T16:45:00+07:00',
       },
       {
-        provider_id: 205,
+        worker_id: 205,
         user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b25',
-        company_id: 502,
+        business_id: 502,
         info: 'Nhận dọn nhà theo giờ khu vực Bình Thạnh, Quận 1.',
         id_card_number: '079097009182',
-        avatar_url: '/assets/provider-tuan.jpg',
+        avatar_url: '/assets/worker-tuan.jpg',
         verification_status: 'banned',
         average_rating: 0.0,
         total_reviews: 0,
@@ -346,7 +346,7 @@
       {
         service_id: 301,
         category_id: 1,
-        company_id: 501,
+        business_id: 501,
         title: 'Dọn dẹp nhà cửa theo giờ tiêu chuẩn',
         description: 'Lau dọn phòng khách, phòng ngủ, lau chùi bàn ghế, hút bụi sàn nhà, vệ sinh nhà tắm và thu gom rác sinh hoạt.',
         price: 85000,
@@ -360,7 +360,7 @@
       {
         service_id: 302,
         category_id: 1,
-        company_id: 501,
+        business_id: 501,
         title: 'Tổng vệ sinh căn hộ chuyên sâu (Deep Cleaning)',
         description: 'Làm sạch sâu toàn diện từ trần đến sàn, khử khuẩn bề mặt, lau kính mặt trong và xử lý vết ố nhà bếp, phòng tắm.',
         price: 450000,
@@ -374,7 +374,7 @@
       {
         service_id: 303,
         category_id: 2,
-        company_id: 502,
+        business_id: 502,
         title: 'Nấu bữa cơm gia đình theo buổi (3–4 món)',
         description: 'Sơ chế thực phẩm tươi sạch, nấu 3–4 món ăn nóng hổi theo khẩu vị gia đình (canh, món mặn, món xào) và dọn rửa sạch bếp.',
         price: 220000,
@@ -388,7 +388,7 @@
       {
         service_id: 304,
         category_id: 2,
-        company_id: 502,
+        business_id: 502,
         title: 'Đầu bếp gia đình theo giờ (Home Cooking & Tiệc nhỏ)',
         description: 'Lên thực đơn dinh dưỡng theo yêu cầu, nấu các món ăn chu đáo cho gia đình hoặc tiệc ấm cúng, trình bày đẹp mắt và vệ sinh bếp.',
         price: 110000,
@@ -402,7 +402,7 @@
       {
         service_id: 305,
         category_id: 1,
-        company_id: 501,
+        business_id: 501,
         title: 'Giặt vệ sinh bộ ghế Sofa vải hoặc Nệm ngủ',
         description: 'Hút bụi bề mặt, chà vết bẩn bằng dung dịch giặt chuyên dụng và hút khô nước bẩn cho 1 bộ ghế sofa hoặc 1 tấm nệm.',
         price: 380000,
@@ -416,7 +416,7 @@
       {
         service_id: 306,
         category_id: 2,
-        company_id: 502,
+        business_id: 502,
         title: 'Ủi quần áo & Sắp xếp tủ đồ theo giờ',
         description: 'Ủi phẳng quần áo công sở, trang phục gia đình và gấp xếp gọn gàng vào tủ theo phân loại của chủ nhà.',
         price: 90000,
@@ -430,55 +430,55 @@
     ];
 
     // -------------------------------------------------------------------
-    // 6. provider_services (id_pro_ser BIGINT, provider_id BIGINT, service_id BIGINT)
+    // 6. worker_services (id_pro_ser BIGINT, worker_id BIGINT, service_id BIGINT)
     // -------------------------------------------------------------------
-    const provider_services = [
-      { id_pro_ser: 1, provider_id: 201, service_id: 301 },
-      { id_pro_ser: 2, provider_id: 201, service_id: 302 },
-      { id_pro_ser: 3, provider_id: 202, service_id: 301 },
-      { id_pro_ser: 4, provider_id: 202, service_id: 302 },
-      { id_pro_ser: 5, provider_id: 203, service_id: 303 },
-      { id_pro_ser: 6, provider_id: 203, service_id: 304 },
-      { id_pro_ser: 7, provider_id: 204, service_id: 301 },
+    const worker_services = [
+      { id_pro_ser: 1, worker_id: 201, service_id: 301 },
+      { id_pro_ser: 2, worker_id: 201, service_id: 302 },
+      { id_pro_ser: 3, worker_id: 202, service_id: 301 },
+      { id_pro_ser: 4, worker_id: 202, service_id: 302 },
+      { id_pro_ser: 5, worker_id: 203, service_id: 303 },
+      { id_pro_ser: 6, worker_id: 203, service_id: 304 },
+      { id_pro_ser: 7, worker_id: 204, service_id: 301 },
     ];
 
     // -------------------------------------------------------------------
-    // 7. provider_areas (area_id BIGINT, provider_id BIGINT, ward_id VARCHAR(8))
+    // 7. worker_areas (area_id BIGINT, worker_id BIGINT, ward_id VARCHAR(8))
     // -------------------------------------------------------------------
-    const provider_areas = [
-      { area_id: 1, provider_id: 201, ward_id: '27403' },
-      { area_id: 2, provider_id: 201, ward_id: '27406' },
-      { area_id: 3, provider_id: 201, ward_id: '26734' },
-      { area_id: 4, provider_id: 202, ward_id: '27403' },
-      { area_id: 5, provider_id: 202, ward_id: '27406' },
-      { area_id: 6, provider_id: 202, ward_id: '27088' },
-      { area_id: 7, provider_id: 203, ward_id: '27403' },
-      { area_id: 8, provider_id: 203, ward_id: '26734' },
-      { area_id: 9, provider_id: 203, ward_id: '26890' },
-      { area_id: 10, provider_id: 204, ward_id: '26944' },
+    const worker_areas = [
+      { area_id: 1, worker_id: 201, ward_id: '27403' },
+      { area_id: 2, worker_id: 201, ward_id: '27406' },
+      { area_id: 3, worker_id: 201, ward_id: '26734' },
+      { area_id: 4, worker_id: 202, ward_id: '27403' },
+      { area_id: 5, worker_id: 202, ward_id: '27406' },
+      { area_id: 6, worker_id: 202, ward_id: '27088' },
+      { area_id: 7, worker_id: 203, ward_id: '27403' },
+      { area_id: 8, worker_id: 203, ward_id: '26734' },
+      { area_id: 9, worker_id: 203, ward_id: '26890' },
+      { area_id: 10, worker_id: 204, ward_id: '26944' },
     ];
 
     // -------------------------------------------------------------------
-    // 8. availability_schedules (id BIGINT, provider_id BIGINT, day_of_week SMALLINT 0..6, start_time, end_time)
+    // 8. availability_schedules (id BIGINT, worker_id BIGINT, day_of_week SMALLINT 0..6, start_time, end_time)
     // -------------------------------------------------------------------
     const availability_schedules = [
-      { id: 1, provider_id: 201, day_of_week: 1, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 2, provider_id: 201, day_of_week: 2, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 3, provider_id: 201, day_of_week: 3, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 4, provider_id: 201, day_of_week: 4, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 5, provider_id: 201, day_of_week: 5, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 6, provider_id: 201, day_of_week: 6, start_time: '08:00', end_time: '16:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 7, provider_id: 202, day_of_week: 1, start_time: '08:00', end_time: '19:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 8, provider_id: 202, day_of_week: 3, start_time: '08:00', end_time: '19:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 9, provider_id: 202, day_of_week: 5, start_time: '08:00', end_time: '19:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 10, provider_id: 202, day_of_week: 6, start_time: '08:00', end_time: '19:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 11, provider_id: 203, day_of_week: 2, start_time: '08:00', end_time: '20:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 12, provider_id: 203, day_of_week: 4, start_time: '08:00', end_time: '20:00', updated_at: '2026-10-01T08:00:00+07:00' },
-      { id: 13, provider_id: 203, day_of_week: 0, start_time: '08:00', end_time: '17:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 1, worker_id: 201, day_of_week: 1, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 2, worker_id: 201, day_of_week: 2, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 3, worker_id: 201, day_of_week: 3, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 4, worker_id: 201, day_of_week: 4, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 5, worker_id: 201, day_of_week: 5, start_time: '07:30', end_time: '18:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 6, worker_id: 201, day_of_week: 6, start_time: '08:00', end_time: '16:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 7, worker_id: 202, day_of_week: 1, start_time: '08:00', end_time: '19:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 8, worker_id: 202, day_of_week: 3, start_time: '08:00', end_time: '19:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 9, worker_id: 202, day_of_week: 5, start_time: '08:00', end_time: '19:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 10, worker_id: 202, day_of_week: 6, start_time: '08:00', end_time: '19:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 11, worker_id: 203, day_of_week: 2, start_time: '08:00', end_time: '20:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 12, worker_id: 203, day_of_week: 4, start_time: '08:00', end_time: '20:00', updated_at: '2026-10-01T08:00:00+07:00' },
+      { id: 13, worker_id: 203, day_of_week: 0, start_time: '08:00', end_time: '17:00', updated_at: '2026-10-01T08:00:00+07:00' },
     ];
 
     // -------------------------------------------------------------------
-    // 9. availability_exceptions (id BIGINT, provider_id BIGINT, exception_date DATE, start_time, end_time, reason)
+    // 9. availability_exceptions (id BIGINT, worker_id BIGINT, exception_date DATE, start_time, end_time, reason)
     // -------------------------------------------------------------------
     const futureDateStr = (daysAhead) => {
       const d = new Date(Date.now() + daysAhead * 86400000);
@@ -493,7 +493,7 @@
     const availability_exceptions = [
       {
         id: 1,
-        provider_id: 201,
+        worker_id: 201,
         exception_date: futureDateStr(10),
         start_time: '13:00',
         end_time: '17:30',
@@ -502,7 +502,7 @@
       },
       {
         id: 2,
-        provider_id: 202,
+        worker_id: 202,
         exception_date: futureDateStr(12),
         start_time: '08:00',
         end_time: '12:00',
@@ -512,14 +512,14 @@
     ];
 
     // -------------------------------------------------------------------
-    // 10. bookings (booking_id BIGINT, customer_id, provider_id, service_id, scheduled_time,
+    // 10. bookings (booking_id BIGINT, customer_id, worker_id, service_id, scheduled_time,
     //     address, ward_id, latitude, longitude, total_incidental, total_amount, status, payment_status, notes)
     // -------------------------------------------------------------------
     const bookings = [
       {
         booking_id: 1042,
         customer_id: 101,
-        provider_id: 201,
+        worker_id: 201,
         service_id: 301,
         scheduled_time: futureIso(7, 14),
         address: 'Số 14 Đường Nội Khu Cảnh Đồi, Phú Mỹ Hưng',
@@ -537,7 +537,7 @@
       {
         booking_id: 1043,
         customer_id: 101,
-        provider_id: 201,
+        worker_id: 201,
         service_id: 302,
         scheduled_time: '2026-10-24T09:00:00+07:00',
         address: 'Số 14 Đường Nội Khu Cảnh Đồi, Phú Mỹ Hưng',
@@ -555,7 +555,7 @@
       {
         booking_id: 1044,
         customer_id: 102,
-        provider_id: 202,
+        worker_id: 202,
         service_id: 304,
         scheduled_time: '2026-10-24T13:30:00+07:00',
         address: 'Căn hộ T2-1804, Chung cư Thảo Điền, 159 Xa Lộ Hà Nội',
@@ -573,7 +573,7 @@
       {
         booking_id: 1039,
         customer_id: 101,
-        provider_id: 203,
+        worker_id: 203,
         service_id: 303,
         scheduled_time: '2026-10-20T16:00:00+07:00',
         address: 'Số 14 Đường Nội Khu Cảnh Đồi, Phú Mỹ Hưng',
@@ -591,7 +591,7 @@
       {
         booking_id: 1040,
         customer_id: 101,
-        provider_id: 201,
+        worker_id: 201,
         service_id: 301,
         scheduled_time: '2026-10-21T08:00:00+07:00',
         address: 'Số 14 Đường Nội Khu Cảnh Đồi, Phú Mỹ Hưng',
@@ -609,7 +609,7 @@
       {
         booking_id: 1041,
         customer_id: 102,
-        provider_id: 202,
+        worker_id: 202,
         service_id: 305,
         scheduled_time: '2026-10-22T09:00:00+07:00',
         address: 'Căn hộ T2-1804, Chung cư Thảo Điền, 159 Xa Lộ Hà Nội',
@@ -627,7 +627,7 @@
       {
         booking_id: 1038,
         customer_id: 102,
-        provider_id: 202,
+        worker_id: 202,
         service_id: 304,
         scheduled_time: '2026-10-18T14:00:00+07:00',
         address: 'Căn hộ T2-1804, Chung cư Thảo Điền, 159 Xa Lộ Hà Nội',
@@ -645,7 +645,7 @@
       {
         booking_id: 1037,
         customer_id: 101,
-        provider_id: 201,
+        worker_id: 201,
         service_id: 302,
         scheduled_time: '2026-10-15T08:30:00+07:00',
         address: 'Số 14 Đường Nội Khu Cảnh Đồi, Phú Mỹ Hưng',
@@ -663,7 +663,7 @@
       {
         booking_id: 1036,
         customer_id: 101,
-        provider_id: 204,
+        worker_id: 204,
         service_id: 301,
         scheduled_time: '2026-10-10T09:00:00+07:00',
         address: 'Số 14 Đường Nội Khu Cảnh Đồi, Phú Mỹ Hưng',
@@ -750,14 +750,14 @@
     ];
 
     // -------------------------------------------------------------------
-    // 12. reviews (review_id BIGINT, booking_id UNIQUE, customer_id, provider_id, rating 1..5, comment, status, moderation_reason, created_at, updated_at)
+    // 12. reviews (review_id BIGINT, booking_id UNIQUE, customer_id, worker_id, rating 1..5, comment, status, moderation_reason, created_at, updated_at)
     // -------------------------------------------------------------------
     const reviews = [
       {
         review_id: 801,
         booking_id: 1039,
         customer_id: 101,
-        provider_id: 203,
+        worker_id: 203,
         rating: 5,
         comment: 'Chị Thu Hà đến đúng giờ, sơ chế sạch sẽ và nấu các món gia đình vừa miệng. Khu vực bếp được lau dọn gọn gàng sau khi nấu xong.',
         status: 'published',
@@ -769,7 +769,7 @@
         review_id: 802,
         booking_id: 1037,
         customer_id: 101,
-        provider_id: 201,
+        worker_id: 201,
         rating: 5,
         comment: 'Chị Mai Lan làm việc rất tỉ mỉ, lau sạch toàn bộ kệ sách, ban công và sắp xếp lại đồ đạc phòng khách rất ngăn nắp.',
         status: 'published',
@@ -781,7 +781,7 @@
         review_id: 803,
         booking_id: 1038,
         customer_id: 102,
-        provider_id: 202,
+        worker_id: 202,
         rating: 5,
         comment: 'Anh Hoàng Tuấn mang đầy đủ bạt che nước và máy xịt áp lực, vệ sinh 2 máy lạnh rất kỹ, không làm bắn nước ra sàn gỗ.',
         status: 'published',
@@ -792,13 +792,13 @@
     ];
 
     // -------------------------------------------------------------------
-    // 13. favorites (favorite_id BIGINT, customer_id, service_id, provider_id, created_at)
+    // 13. favorites (favorite_id BIGINT, customer_id, service_id, worker_id, created_at)
     // -------------------------------------------------------------------
     const favorites = [
-      { favorite_id: 901, customer_id: 101, service_id: 301, provider_id: null, created_at: '2026-09-10T10:00:00+07:00' },
-      { favorite_id: 902, customer_id: 101, service_id: 302, provider_id: null, created_at: '2026-09-14T16:20:00+07:00' },
-      { favorite_id: 903, customer_id: 101, service_id: 303, provider_id: null, created_at: '2026-10-02T09:15:00+07:00' },
-      { favorite_id: 904, customer_id: 101, service_id: null, provider_id: 201, created_at: '2026-10-21T08:00:00+07:00' },
+      { favorite_id: 901, customer_id: 101, service_id: 301, worker_id: null, created_at: '2026-09-10T10:00:00+07:00' },
+      { favorite_id: 902, customer_id: 101, service_id: 302, worker_id: null, created_at: '2026-09-14T16:20:00+07:00' },
+      { favorite_id: 903, customer_id: 101, service_id: 303, worker_id: null, created_at: '2026-10-02T09:15:00+07:00' },
+      { favorite_id: 904, customer_id: 101, service_id: null, worker_id: 201, created_at: '2026-10-21T08:00:00+07:00' },
     ];
 
     // -------------------------------------------------------------------
@@ -966,7 +966,7 @@
         audit_id: 8001,
         actor_id: 'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99',
         action: 'APPROVE_KYC',
-        entity_type: 'provider_profiles',
+        entity_type: 'worker_profiles',
         entity_id: '201',
         reason: 'Hồ sơ CCCD đối tác Đặng Thị Mai Lan hợp lệ, đã xác minh thực địa',
         metadata: { verification_status: 'verified' },
@@ -1025,24 +1025,24 @@
     ];
 
     // -------------------------------------------------------------------
-    // VIEW: provider_public_profiles (ẩn id_card_number, chỉ lấy verification_status = 'verified' & u.is_active = TRUE)
+    // VIEW: worker_public_profiles (ẩn id_card_number, chỉ lấy verification_status = 'verified' & u.is_active = TRUE)
     // -------------------------------------------------------------------
-    function getProviderPublicProfiles() {
-      return store.provider_profiles
+    function getWorkerPublicProfiles() {
+      return store.worker_profiles
         .filter((p) => {
           const u = store.users.find((usr) => usr.user_id === p.user_id);
-          const comp = (store.company_profiles || []).find((c) => Number(c.company_id) === Number(p.company_id));
+          const comp = (store.business_profiles || []).find((c) => Number(c.business_id) === Number(p.business_id));
           const compValid = !comp || comp.verification_status === 'verified';
           return p.verification_status === 'verified' && u && u.is_active && compValid;
         })
         .map((p) => {
           const u = store.users.find((usr) => usr.user_id === p.user_id);
-          const comp = (store.company_profiles || []).find((c) => Number(c.company_id) === Number(p.company_id));
+          const comp = (store.business_profiles || []).find((c) => Number(c.business_id) === Number(p.business_id));
           return {
-            provider_id: p.provider_id,
+            worker_id: p.worker_id,
             user_id: p.user_id,
-            company_id: p.company_id || null,
-            company_name: comp ? comp.company_name : 'Công ty Đối tác Gia Đình Xanh',
+            business_id: p.business_id || null,
+            business_name: comp ? comp.business_name : 'Công ty Đối tác Gia Đình Xanh',
             full_name: u.full_name,
             info: p.info,
             avatar_url: p.avatar_url,
@@ -1056,9 +1056,9 @@
     }
 
     // Trigger simulation: trg_reviews_refresh_rating
-    function refreshProviderRating(providerId) {
-      const provReviews = store.reviews.filter((r) => r.provider_id === Number(providerId));
-      const prov = store.provider_profiles.find((p) => p.provider_id === Number(providerId));
+    function refreshWorkerRating(workerId) {
+      const provReviews = store.reviews.filter((r) => r.worker_id === Number(workerId));
+      const prov = store.worker_profiles.find((p) => p.worker_id === Number(workerId));
       if (!prov) return;
       prov.total_reviews = provReviews.length;
       if (provReviews.length === 0) {
@@ -1070,10 +1070,10 @@
     }
 
     bookings.forEach((b) => {
-      if (b.company_id == null) {
+      if (b.business_id == null) {
         const svc = services.find((s) => Number(s.service_id) === Number(b.service_id));
-        const prov = provider_profiles.find((p) => Number(p.provider_id) === Number(b.provider_id));
-        b.company_id = (svc && svc.company_id) || (prov && prov.company_id) || 501;
+        const prov = worker_profiles.find((p) => Number(p.worker_id) === Number(b.worker_id));
+        b.business_id = (svc && svc.business_id) || (prov && prov.business_id) || 501;
       }
     });
 
@@ -1156,18 +1156,18 @@
       { event_id: 'evt-seed-7', session_id: 'sess-u2', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', user_role: 'customer', environment: 'production', event_name: 'ai_chat_sent', screen: '1.1', path: '/home', metadata: { topic: 'pricing' }, created_at: '2026-12-09T02:01:00.000Z' },
       { event_id: 'evt-seed-8', session_id: 'sess-u2', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', user_role: 'customer', environment: 'production', event_name: 'booking_wizard_start', screen: '1.2', path: '/bookings/new', metadata: { service_id: 304 }, created_at: '2026-12-09T02:03:00.000Z' },
       { event_id: 'evt-seed-9', session_id: 'sess-u2', user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', user_role: 'customer', environment: 'production', event_name: 'booking_created', screen: '1.2', path: '/bookings/new', metadata: { booking_id: 1042 }, created_at: '2026-12-09T02:05:00.000Z' },
-      { event_id: 'evt-seed-10', session_id: 'sess-p1', user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21', user_role: 'provider', environment: 'production', event_name: 'page_view', screen: '2.1', path: '/provider/jobs', metadata: {}, created_at: '2026-12-09T03:00:00.000Z' },
-      { event_id: 'evt-seed-11', session_id: 'sess-p1', user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21', user_role: 'provider', environment: 'production', event_name: 'page_view', screen: '2.2', path: '/provider/shift', metadata: {}, created_at: '2026-12-09T03:02:00.000Z' },
+      { event_id: 'evt-seed-10', session_id: 'sess-p1', user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21', user_role: 'worker', environment: 'production', event_name: 'page_view', screen: '2.1', path: '/worker/jobs', metadata: {}, created_at: '2026-12-09T03:00:00.000Z' },
+      { event_id: 'evt-seed-11', session_id: 'sess-p1', user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21', user_role: 'worker', environment: 'production', event_name: 'page_view', screen: '2.2', path: '/worker/shift', metadata: {}, created_at: '2026-12-09T03:02:00.000Z' },
       { event_id: 'evt-seed-12', session_id: 'sess-g1', user_id: null, user_role: 'guest', environment: 'staging', event_name: 'page_view', screen: '1.1', path: '/home', metadata: {}, created_at: '2026-12-09T04:00:00.000Z' }
     ];
 
     const session = {
       customer_user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
       customer_id: 101,
-      provider_user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21',
-      provider_id: 201,
-      company_user_id: 'd3eebc99-9c0b-4ef8-bb6d-6bb9bd380d31',
-      company_id: 501,
+      worker_user_id: 'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21',
+      worker_id: 201,
+      business_user_id: 'd3eebc99-9c0b-4ef8-bb6d-6bb9bd380d31',
+      business_id: 501,
       admin_user_id: 'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99'
     };
 
@@ -1179,12 +1179,12 @@
       wards: ward,
       users,
       customer_profiles,
-      company_profiles,
-      provider_profiles,
+      business_profiles,
+      worker_profiles,
       service_categories: service_categories.map((c) => ({ ...c, name: c.category_name })),
       services,
-      provider_services,
-      provider_areas,
+      worker_services,
+      worker_areas,
       availability_schedules,
       availability_exceptions,
       bookings,
@@ -1200,14 +1200,14 @@
       ai_messages,
       error_logs,
       analytics_events,
-      getProviderPublicProfiles,
-      get provider_public_profiles() {
-        return getProviderPublicProfiles();
+      getWorkerPublicProfiles,
+      get worker_public_profiles() {
+        return getWorkerPublicProfiles();
       },
-      set provider_public_profiles(_val) {
-        // computed from provider_profiles
+      set worker_public_profiles(_val) {
+        // computed from worker_profiles
       },
-      refreshProviderRating,
+      refreshWorkerRating,
       createInitialStore,
       createInitialDatabase: createInitialStore,
     };

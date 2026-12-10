@@ -10,7 +10,7 @@ skinparam NoteBorderColor #F59E0B
 
 title SD-04: Cấu hình Lịch rảnh, Ngoại lệ & Kiểm tra Xung đột\n(Gộp FR-AVAIL-01, FR-AVAIL-02 & FR-AVAIL-04)
 
-actor "Provider" as Prov #EBF2EE
+actor "Worker" as Prov #EBF2EE
 boundary "Web UI" as UI #FFFFFF
 control "API / Backend" as API #FFFFFF
 database "PostgreSQL" as DB #F1F3F5

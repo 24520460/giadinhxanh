@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const { parseBody, sendJson } = require("../utils/http");
 const { normalizeId } = require("../utils/validators");
 const { requireAuthAsync, resolveAuthUserAsync } = require("../middleware/auth");
-const { saveLocalDb, recomputeProviderRating } = require("../db/localStore");
+const { saveLocalDb, recomputeWorkerRating } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
 const { resolveActorContext } = require("../services/bookingService");
 
@@ -10,7 +10,7 @@ async function requireReviewableBooking(ctx, actor, bookingId) {
   const { res, isProd, db, client } = ctx;
   const { customerId } = await resolveActorContext(actor, { useSupabase: isProd, db, client });
   const booking = isProd
-    ? (await client.from("bookings").select("customer_id, provider_id, status")
+    ? (await client.from("bookings").select("customer_id, worker_id, status")
         .eq("booking_id", bookingId).eq("customer_id", customerId).maybeSingle()).data
     : db.bookings.find((b) => String(b.booking_id) === String(bookingId) && String(b.customer_id) === String(customerId));
 
@@ -18,7 +18,7 @@ async function requireReviewableBooking(ctx, actor, bookingId) {
     sendJson(res, 404, { ok: false, error: "Không tìm thấy lịch hẹn của bạn." });
     return null;
   }
-  if (booking.status !== "completed" || booking.provider_id == null) {
+  if (booking.status !== "completed" || booking.worker_id == null) {
     sendJson(res, 409, { ok: false, error: "Chỉ có thể đánh giá thợ sau khi lịch hẹn hoàn thành." });
     return null;
   }
@@ -45,7 +45,7 @@ async function handleCustomerRoutes(ctx) {
     const reviewData = {
       booking_id: bookingId,
       customer_id: bk.customer_id,
-      provider_id: bk.provider_id,
+      worker_id: bk.worker_id,
       rating,
       comment: comment || "Khách hàng hài lòng với dịch vụ.",
     };
@@ -80,7 +80,7 @@ async function handleCustomerRoutes(ctx) {
       created_at: new Date().toISOString()
     };
     db.reviews.unshift(rev);
-    recomputeProviderRating(db, bk.provider_id);
+    recomputeWorkerRating(db, bk.worker_id);
     saveLocalDb(db);
     sendJson(res, 201, { ok: true, review: rev });
     return true;
@@ -128,7 +128,7 @@ async function handleCustomerRoutes(ctx) {
     const rev = existing;
     rev.rating = rating;
     rev.comment = comment;
-    if (rev.provider_id) recomputeProviderRating(db, rev.provider_id);
+    if (rev.worker_id) recomputeWorkerRating(db, rev.worker_id);
     saveLocalDb(db);
     sendJson(res, 200, { ok: true, review: rev });
     return true;
@@ -139,10 +139,10 @@ async function handleCustomerRoutes(ctx) {
     const body = await parseBody(req);
     const customerId = normalizeId(body.customer_id) || 101;
     const serviceId = body.service_id ? normalizeId(body.service_id) : null;
-    const providerId = body.provider_id ? normalizeId(body.provider_id) : null;
+    const workerId = body.worker_id ? normalizeId(body.worker_id) : null;
 
-    if (!serviceId && !providerId) {
-      sendJson(res, 400, { ok: false, error: "Cần truyền service_id hoặc provider_id để lưu yêu thích." });
+    if (!serviceId && !workerId) {
+      sendJson(res, 400, { ok: false, error: "Cần truyền service_id hoặc worker_id để lưu yêu thích." });
       return true;
     }
 
@@ -153,19 +153,19 @@ async function handleCustomerRoutes(ctx) {
       }
       let query = client.from("favorites").select("favorite_id").eq("customer_id", customerId);
       if (serviceId) query = query.eq("service_id", serviceId);
-      if (providerId) query = query.eq("provider_id", providerId);
+      if (workerId) query = query.eq("worker_id", workerId);
       const { data: existing } = await query.maybeSingle();
 
       if (existing) {
         await client.from("favorites").delete().eq("favorite_id", existing.favorite_id);
-        sendJson(res, 200, { ok: true, added: false, type: serviceId ? "service" : "provider" });
+        sendJson(res, 200, { ok: true, added: false, type: serviceId ? "service" : "worker" });
         return true;
       }
       const newRow = { customer_id: customerId };
       if (serviceId) newRow.service_id = serviceId;
-      if (providerId) newRow.provider_id = providerId;
+      if (workerId) newRow.worker_id = workerId;
       await client.from("favorites").insert([newRow]);
-      sendJson(res, 200, { ok: true, added: true, type: serviceId ? "service" : "provider" });
+      sendJson(res, 200, { ok: true, added: true, type: serviceId ? "service" : "worker" });
       return true;
     }
 
@@ -174,9 +174,9 @@ async function handleCustomerRoutes(ctx) {
       idx = db.favorites.findIndex(
         (f) => String(f.customer_id) === String(customerId) && String(f.service_id) === String(serviceId)
       );
-    } else if (providerId) {
+    } else if (workerId) {
       idx = db.favorites.findIndex(
-        (f) => String(f.customer_id) === String(customerId) && String(f.provider_id) === String(providerId)
+        (f) => String(f.customer_id) === String(customerId) && String(f.worker_id) === String(workerId)
       );
     }
 
@@ -188,13 +188,13 @@ async function handleCustomerRoutes(ctx) {
         favorite_id: Date.now(),
         customer_id: customerId,
         service_id: serviceId,
-        provider_id: providerId,
+        worker_id: workerId,
         created_at: new Date().toISOString()
       });
       added = true;
     }
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, added, type: serviceId ? "service" : "provider", favorites: db.favorites });
+    sendJson(res, 200, { ok: true, added, type: serviceId ? "service" : "worker", favorites: db.favorites });
     return true;
   }
 
@@ -208,10 +208,10 @@ async function handleCustomerRoutes(ctx) {
     }
     const favs = (db.favorites || []).filter((f) => String(f.customer_id) === String(customerId));
     const serviceIds = favs.filter((f) => f.service_id).map((f) => String(f.service_id));
-    const providerIds = favs.filter((f) => f.provider_id).map((f) => String(f.provider_id));
+    const workerIds = favs.filter((f) => f.worker_id).map((f) => String(f.worker_id));
     const services = (db.services || []).filter((s) => serviceIds.includes(String(s.service_id)));
-    const providers = (db.provider_public_profiles || []).filter((p) => providerIds.includes(String(p.provider_id)));
-    sendJson(res, 200, { ok: true, favorites: favs, services, providers });
+    const workers = (db.worker_public_profiles || []).filter((p) => workerIds.includes(String(p.worker_id)));
+    sendJson(res, 200, { ok: true, favorites: favs, services, workers });
     return true;
   }
 

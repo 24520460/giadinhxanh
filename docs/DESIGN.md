@@ -17,4 +17,4 @@
 
 ## 4. Hệ thống Nút bấm & Thẻ (Buttons & Cards)
 - **Nút bấm dáng viên thuốc (`--radius-pill: 9999px`):** Tất cả nút `.primary-btn`, `.ghost-btn`, `.btn`, `.filter-chip`, `.quick-chip` và thanh chuyển chế độ đều bo tròn mềm mại với chiều cao chuẩn thao tác chạm (`44px–56px`).
-- **Thẻ nội dung (`--radius-card: 16px`):** Thẻ dịch vụ (`.service-card`), thẻ đối tác thợ (`.provider-card`), và các bảng cấu hình (`.panel`, `.wizard-main-content`) có bo góc `16px`, viền mảnh `#E5E9F0` và khoảng đệm rộng rãi (`24px–32px`).
+- **Thẻ nội dung (`--radius-card: 16px`):** Thẻ dịch vụ (`.service-card`), thẻ đối tác thợ (`.worker-card`), và các bảng cấu hình (`.panel`, `.wizard-main-content`) có bo góc `16px`, viền mảnh `#E5E9F0` và khoảng đệm rộng rãi (`24px–32px`).

@@ -113,7 +113,7 @@ describe("E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals)", 
 
     const futureLocal = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 16);
     await page.evaluate((dt) => {
-      window.GDXApp.setWizardProviderMode("broadcast");
+      window.GDXApp.setWizardWorkerMode("broadcast");
       const timeEl = document.getElementById("wizScheduledTime");
       if (timeEl) timeEl.value = dt;
       const addrEl = document.getElementById("wizAddress");
@@ -176,11 +176,11 @@ describe("E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals)", 
     const targetBookingId = await page.evaluate(() => {
       const db = window.GDX_DB;
       const prov =
-        (db.provider_profiles || []).find(
+        (db.worker_profiles || []).find(
           (p) => String(p.user_id) === "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21"
-        ) || (db.provider_profiles || [])[0];
+        ) || (db.worker_profiles || [])[0];
       const owned = (db.bookings || []).find(
-        (b) => prov && String(b.provider_id) === String(prov.provider_id)
+        (b) => prov && String(b.worker_id) === String(prov.worker_id)
       );
       const chosen = owned || (db.bookings || [])[0];
       window.GDXApp.openModal("2.7", { bookingId: chosen.booking_id });

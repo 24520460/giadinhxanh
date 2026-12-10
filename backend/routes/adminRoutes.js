@@ -1,6 +1,6 @@
 const { parseBody, sendJson } = require("../utils/http");
 const { requireAuth } = require("../middleware/auth");
-const { saveLocalDb, recomputeProviderRating, computeProviderPublicProfiles } = require("../db/localStore");
+const { saveLocalDb, recomputeWorkerRating, computeWorkerPublicProfiles } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
 
 async function handleAdminRoutes(ctx) {
@@ -14,9 +14,9 @@ async function handleAdminRoutes(ctx) {
   const adminUser = requireAuth(req, res, ["admin"]);
   if (!adminUser) return true;
 
-  // PATCH /api/admin/kyc/:providerId
+  // PATCH /api/admin/kyc/:workerId
   if (method === "PATCH" && pathname.startsWith("/api/admin/kyc/")) {
-    const providerId = Number(pathname.split("/").pop());
+    const workerId = Number(pathname.split("/").pop());
     const body = await parseBody(req);
     const actorId = adminUser.user_id || body.actor_id || "admin";
 
@@ -26,12 +26,12 @@ async function handleAdminRoutes(ctx) {
         return true;
       }
       const { data: pp, error: err } = await client
-        .from("provider_profiles")
+        .from("worker_profiles")
         .update({
           verification_status: body.verification_status,
           updated_at: new Date().toISOString()
         })
-        .eq("provider_id", providerId)
+        .eq("worker_id", workerId)
         .select()
         .single();
       if (err) {
@@ -41,17 +41,17 @@ async function handleAdminRoutes(ctx) {
       await logAudit(null, {
         actor_id: actorId,
         action: "UPDATE_KYC_STATUS",
-        target_entity: "provider_profiles",
-        target_id: providerId,
+        target_entity: "worker_profiles",
+        target_id: workerId,
         details: { status: body.verification_status },
         isProd: true,
         client
       });
-      sendJson(res, 200, { ok: true, provider_profile: pp });
+      sendJson(res, 200, { ok: true, worker_profile: pp });
       return true;
     }
 
-    const pp = db.provider_profiles.find((p) => p.provider_id === providerId);
+    const pp = db.worker_profiles.find((p) => p.worker_id === workerId);
     if (!pp) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ thợ." });
       return true;
@@ -61,8 +61,8 @@ async function handleAdminRoutes(ctx) {
     logAudit(db, {
       actor_id: actorId,
       action: "UPDATE_KYC_STATUS",
-      target_entity: "provider_profiles",
-      target_id: providerId,
+      target_entity: "worker_profiles",
+      target_id: workerId,
       details: { status: body.verification_status },
       isProd: false
     });
@@ -75,12 +75,12 @@ async function handleAdminRoutes(ctx) {
             ? "Chúc mừng bạn đã hoàn tất xác thực CCCD và có thể nhận đơn ngay bây giờ."
             : `Hồ sơ xác thực của bạn chuyển sang trạng thái: ${body.verification_status}`,
         type: "kyc_update",
-        link: "/provider/jobs",
+        link: "/worker/jobs",
         isProd: false
       });
     }
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, provider_profile: pp });
+    sendJson(res, 200, { ok: true, worker_profile: pp });
     return true;
   }
 
@@ -124,7 +124,7 @@ async function handleAdminRoutes(ctx) {
     }
     rev.status = status;
     rev.moderation_reason = reason;
-    if (rev.provider_id) recomputeProviderRating(db, rev.provider_id);
+    if (rev.worker_id) recomputeWorkerRating(db, rev.worker_id);
     logAudit(db, {
       actor_id: actorId,
       action: status === "hidden" ? "HIDE_REVIEW" : "UNHIDE_REVIEW",
@@ -154,7 +154,7 @@ async function handleAdminRoutes(ctx) {
     if (rev) {
       rev.status = "hidden";
       rev.moderation_reason = "Gỡ bởi Admin";
-      if (rev.provider_id) recomputeProviderRating(db, rev.provider_id);
+      if (rev.worker_id) recomputeWorkerRating(db, rev.worker_id);
       saveLocalDb(db);
     }
     sendJson(res, 200, { ok: true, message: "Đã gỡ bài đánh giá" });
@@ -295,7 +295,7 @@ async function handleAdminRoutes(ctx) {
         sendJson(res, 409, { ok: false, code: "SERVICE_HAS_BOOKINGS", error: "Dịch vụ đã có booking nên không thể xóa để giữ lịch sử. Hãy ẩn dịch vụ." });
         return true;
       }
-      for (const table of ["provider_services", "service_workers", "service_images", "service_categories_map", "favorites"]) {
+      for (const table of ["worker_services", "service_workers", "service_images", "service_categories_map", "favorites"]) {
         const { error } = await client.from(table).delete().eq("service_id", serviceId);
         if (error && !/does not exist|Could not find the table/i.test(error.message || "")) {
           sendJson(res, 500, { ok: false, error: error.message });
@@ -322,7 +322,7 @@ async function handleAdminRoutes(ctx) {
       return true;
     }
     const [service] = db.services.splice(index, 1);
-    for (const table of ["provider_services", "service_workers", "service_images", "service_categories_map", "favorites"]) {
+    for (const table of ["worker_services", "service_workers", "service_images", "service_categories_map", "favorites"]) {
       if (Array.isArray(db[table])) db[table] = db[table].filter((row) => String(row.service_id) !== String(serviceId));
     }
     logAudit(db, { actor_id: actorId, action: "DELETE_SERVICE", target_entity: "services", target_id: serviceId, details: { service: service.title }, isProd: false });
@@ -431,11 +431,11 @@ async function handleAdminRoutes(ctx) {
     return true;
   }
 
-  // PATCH /api/admin/companies/:id/verify — Admin duyệt / từ chối hồ sơ Công ty
-  const compVerifyMatch = pathname.match(/^\/api\/admin\/companies\/([^/]+)\/verify$/);
+  // PATCH /api/admin/businesses/:id/verify — Admin duyệt / từ chối hồ sơ Công ty
+  const compVerifyMatch = pathname.match(/^\/api\/admin\/businesses\/([^/]+)\/verify$/);
   if (method === "PATCH" && compVerifyMatch) {
     const rawCompId = compVerifyMatch[1];
-    const companyId = isNaN(Number(rawCompId)) ? rawCompId : Number(rawCompId);
+    const businessId = isNaN(Number(rawCompId)) ? rawCompId : Number(rawCompId);
     const body = await parseBody(req);
     const nextStatus = ["verified", "rejected", "pending", "banned"].includes(body.verification_status)
       ? body.verification_status
@@ -447,9 +447,9 @@ async function handleAdminRoutes(ctx) {
         return true;
       }
       const { data: comp, error: fetchErr } = await client
-        .from("company_profiles")
+        .from("business_profiles")
         .select("*")
-        .eq("company_id", companyId)
+        .eq("business_id", businessId)
         .maybeSingle();
       if (fetchErr) {
         sendJson(res, 500, { ok: false, error: fetchErr.message });
@@ -460,9 +460,9 @@ async function handleAdminRoutes(ctx) {
         return true;
       }
       const { data: updatedComp, error: updErr } = await client
-        .from("company_profiles")
+        .from("business_profiles")
         .update({ verification_status: nextStatus, updated_at: new Date().toISOString() })
-        .eq("company_id", companyId)
+        .eq("business_id", businessId)
         .select()
         .single();
       if (updErr) {
@@ -474,18 +474,18 @@ async function handleAdminRoutes(ctx) {
       }
       await logAudit(null, {
         actor_id: adminUser.user_id,
-        action: "VERIFY_COMPANY",
-        target_entity: "company_profiles",
-        target_id: companyId,
+        action: "VERIFY_BUSINESS",
+        target_entity: "business_profiles",
+        target_id: businessId,
         details: { verification_status: nextStatus },
         isProd: true,
         client
       });
-      sendJson(res, 200, { ok: true, company_profile: updatedComp });
+      sendJson(res, 200, { ok: true, business_profile: updatedComp });
       return true;
     }
 
-    const comp = (db.company_profiles || []).find((c) => Number(c.company_id) === companyId);
+    const comp = (db.business_profiles || []).find((c) => Number(c.business_id) === businessId);
     if (!comp) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ công ty." });
       return true;
@@ -500,12 +500,12 @@ async function handleAdminRoutes(ctx) {
       u.is_active = true;
     }
 
-    db.provider_public_profiles = computeProviderPublicProfiles(db);
+    db.worker_public_profiles = computeWorkerPublicProfiles(db);
     logAudit(db, {
       actor_id: adminUser.user_id,
-      action: "VERIFY_COMPANY",
-      target_entity: "company_profiles",
-      target_id: companyId,
+      action: "VERIFY_BUSINESS",
+      target_entity: "business_profiles",
+      target_id: businessId,
       details: { verification_status: nextStatus },
       isProd: false
     });
@@ -518,23 +518,23 @@ async function handleAdminRoutes(ctx) {
             : "Cập nhật trạng thái hồ sơ Công ty",
         body:
           nextStatus === "verified"
-            ? `Công ty ${comp.company_name} đã được xác minh. Bạn có thể thêm nhân viên và đăng dịch vụ ngay.`
+            ? `Công ty ${comp.business_name} đã được xác minh. Bạn có thể thêm nhân viên và đăng dịch vụ ngay.`
             : `Hồ sơ Công ty chuyển sang trạng thái: ${nextStatus}`,
-        type: "company_kyc_update",
-        link: "/company/dashboard",
+        type: "business_kyc_update",
+        link: "/business/dashboard",
         isProd: false
       });
     }
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, company_profile: comp });
+    sendJson(res, 200, { ok: true, business_profile: comp });
     return true;
   }
 
-  // PATCH /api/admin/companies/:id/toggle-active — Admin khóa / mở khóa Công ty
-  const compToggleMatch = pathname.match(/^\/api\/admin\/companies\/([^/]+)\/toggle-active$/);
+  // PATCH /api/admin/businesses/:id/toggle-active — Admin khóa / mở khóa Công ty
+  const compToggleMatch = pathname.match(/^\/api\/admin\/businesses\/([^/]+)\/toggle-active$/);
   if (method === "PATCH" && compToggleMatch) {
     const rawCompId = compToggleMatch[1];
-    const companyId = isNaN(Number(rawCompId)) ? rawCompId : Number(rawCompId);
+    const businessId = isNaN(Number(rawCompId)) ? rawCompId : Number(rawCompId);
 
     if (isProd) {
       if (!client) {
@@ -542,9 +542,9 @@ async function handleAdminRoutes(ctx) {
         return true;
       }
       const { data: comp, error: fetchErr } = await client
-        .from("company_profiles")
+        .from("business_profiles")
         .select("*")
-        .eq("company_id", companyId)
+        .eq("business_id", businessId)
         .maybeSingle();
       if (fetchErr) {
         sendJson(res, 500, { ok: false, error: fetchErr.message });
@@ -560,9 +560,9 @@ async function handleAdminRoutes(ctx) {
         await client.from("users").update({ is_active: nextActive, updated_at: new Date().toISOString() }).eq("user_id", comp.user_id);
       }
       const { data: updatedComp, error: updErr } = await client
-        .from("company_profiles")
+        .from("business_profiles")
         .update({ verification_status: nextActive ? "verified" : "banned", updated_at: new Date().toISOString() })
-        .eq("company_id", companyId)
+        .eq("business_id", businessId)
         .select()
         .single();
       if (updErr) {
@@ -571,18 +571,18 @@ async function handleAdminRoutes(ctx) {
       }
       await logAudit(null, {
         actor_id: adminUser.user_id,
-        action: nextActive ? "UNBAN_COMPANY" : "BAN_COMPANY",
-        target_entity: "company_profiles",
-        target_id: companyId,
-        details: { company_name: comp.company_name, is_active: nextActive },
+        action: nextActive ? "UNBAN_BUSINESS" : "BAN_BUSINESS",
+        target_entity: "business_profiles",
+        target_id: businessId,
+        details: { business_name: comp.business_name, is_active: nextActive },
         isProd: true,
         client
       });
-      sendJson(res, 200, { ok: true, is_active: nextActive, company_profile: updatedComp });
+      sendJson(res, 200, { ok: true, is_active: nextActive, business_profile: updatedComp });
       return true;
     }
 
-    const comp = (db.company_profiles || []).find((c) => Number(c.company_id) === companyId);
+    const comp = (db.business_profiles || []).find((c) => Number(c.business_id) === businessId);
     if (!comp) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ công ty." });
       return true;
@@ -596,17 +596,17 @@ async function handleAdminRoutes(ctx) {
     comp.verification_status = nextActive ? "verified" : "banned";
     comp.updated_at = new Date().toISOString();
 
-    db.provider_public_profiles = computeProviderPublicProfiles(db);
+    db.worker_public_profiles = computeWorkerPublicProfiles(db);
     logAudit(db, {
       actor_id: adminUser.user_id,
-      action: nextActive ? "UNBAN_COMPANY" : "BAN_COMPANY",
-      target_entity: "company_profiles",
-      target_id: companyId,
-      details: { company_name: comp.company_name, is_active: nextActive },
+      action: nextActive ? "UNBAN_BUSINESS" : "BAN_BUSINESS",
+      target_entity: "business_profiles",
+      target_id: businessId,
+      details: { business_name: comp.business_name, is_active: nextActive },
       isProd: false
     });
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, is_active: nextActive, company_profile: comp });
+    sendJson(res, 200, { ok: true, is_active: nextActive, business_profile: comp });
     return true;
   }
 

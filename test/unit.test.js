@@ -6,6 +6,7 @@ const { pathToFileURL } = require("node:url");
 const validators = require("../backend/utils/validators");
 const auth = require("../backend/middleware/auth");
 const { autoExpirePendingBookings } = require("../backend/services/bookingService");
+const { migrateLocalTerminology } = require("../backend/utils/terminology");
 const dbMock = require("../shared/db-mock");
 
 function createMockRes() {
@@ -22,6 +23,27 @@ function createMockRes() {
     }
   };
 }
+
+test("Local store upgrades worker and business names without changing record IDs or user text", () => {
+  const oldStore = {
+    users: [{ role: "provider", full_name: "Example provider" }, { role: "company" }],
+    provider_profiles: [{ provider_id: 201, company_id: 501, avatar_url: "/assets/provider-lan.jpg" }],
+    company_profiles: [{ company_id: 501, company_name: "Cleaning company" }],
+    bookings: [{ booking_id: 1042, provider_id: 201, company_id: 501 }],
+    ticket_messages: [{ sender_role: "company", content: "Contact the provider" }],
+    notifications: [{ link: "/provider/shift/1042" }],
+  };
+  const migrated = migrateLocalTerminology(oldStore);
+  assert.deepStrictEqual(migrated, {
+    users: [{ role: "worker", full_name: "Example provider" }, { role: "business" }],
+    worker_profiles: [{ worker_id: 201, business_id: 501, avatar_url: "/assets/worker-lan.jpg" }],
+    business_profiles: [{ business_id: 501, business_name: "Cleaning company" }],
+    bookings: [{ booking_id: 1042, worker_id: 201, business_id: 501 }],
+    ticket_messages: [{ sender_role: "business", content: "Contact the provider" }],
+    notifications: [{ link: "/worker/shift/1042" }],
+  });
+  assert.deepStrictEqual(migrateLocalTerminology(migrated), migrated);
+});
 
 describe("UNIT TESTS — Backend Validators", () => {
   test("isValidPhoneVN validates Vietnamese phone numbers accurately", () => {
@@ -124,10 +146,10 @@ describe("UNIT TESTS — Auth Middleware (JWT-lite & RBAC)", () => {
   });
 
   test("resolveAuthUser reads Bearer and x-gdx-token headers", () => {
-    const token = auth.signAuthToken({ user_id: "u-2", role: "provider", full_name: "Lan" });
+    const token = auth.signAuthToken({ user_id: "u-2", role: "worker", full_name: "Lan" });
     const u1 = auth.resolveAuthUser({ headers: { authorization: `Bearer ${token}` } });
     assert.strictEqual(u1.user_id, "u-2");
-    assert.strictEqual(u1.role, "provider");
+    assert.strictEqual(u1.role, "worker");
 
     const u2 = auth.resolveAuthUser({ headers: { "x-gdx-token": token } });
     assert.strictEqual(u2.user_id, "u-2");
@@ -189,8 +211,8 @@ describe("UNIT TESTS — Booking Service & Shared Mock Store", () => {
     for (const cp of db.customer_profiles) {
       assert.ok(userIds.has(cp.user_id), `customer ${cp.customer_id} references valid user`);
     }
-    for (const pp of db.provider_profiles) {
-      assert.ok(userIds.has(pp.user_id), `provider ${pp.provider_id} references valid user`);
+    for (const pp of db.worker_profiles) {
+      assert.ok(userIds.has(pp.user_id), `worker ${pp.worker_id} references valid user`);
     }
     for (const svc of db.services) {
       assert.ok(catIds.has(svc.category_id), `service ${svc.service_id} references valid category`);
@@ -199,7 +221,7 @@ describe("UNIT TESTS — Booking Service & Shared Mock Store", () => {
       assert.ok(custIds.has(bk.customer_id), `booking ${bk.booking_id} references valid customer`);
     }
 
-    const publicProvs = dbMock.getProviderPublicProfiles(db);
+    const publicProvs = dbMock.getWorkerPublicProfiles(db);
     assert.ok(publicProvs.length > 0);
     for (const p of publicProvs) {
       assert.strictEqual(p.id_card_number, undefined, "Public view must not leak id_card_number");

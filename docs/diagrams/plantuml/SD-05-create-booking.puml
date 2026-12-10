@@ -27,7 +27,7 @@ note over UI
     Tự động điền số nhà, đường, phường/xã đã lưu từ customer_addresses
 end note
 
-UI -> API: 2. POST /api/bookings\n{ service_id, provider_id, booking_time, address_detail, ward_id, notes }
+UI -> API: 2. POST /api/bookings\n{ service_id, worker_id, booking_time, address_detail, ward_id, notes }
 activate API
 
 API -> API: 3. Kiểm tra tính hợp lệ sơ bộ:\nbooking_time > CURRENT_TIMESTAMP + 2 hours (bắt buộc đặt trước tối thiểu 2h)
@@ -42,7 +42,7 @@ group Database Transaction: Kiểm tra & Khởi tạo Đơn Đặt lịch
         Thợ phải ở trạng thái đã duyệt (verified) và đang hoạt động (is_active = true).
     end note
     
-    API -> DB: 5. SELECT s.service_id, s.base_price, s.pricing_type, pp.provider_id, u.is_active\nFROM services s\nJOIN provider_services ps ON s.service_id = ps.service_id\nJOIN provider_profiles pp ON ps.provider_id = pp.provider_id\nJOIN users u ON pp.user_id = u.user_id\nWHERE s.service_id = :service_id AND pp.provider_id = :provider_id\n  AND s.is_active = true AND pp.verification_status = 'verified' AND u.is_active = true
+    API -> DB: 5. SELECT s.service_id, s.base_price, s.pricing_type, pp.worker_id, u.is_active\nFROM services s\nJOIN worker_services ps ON s.service_id = ps.service_id\nJOIN worker_profiles pp ON ps.worker_id = pp.worker_id\nJOIN users u ON pp.user_id = u.user_id\nWHERE s.service_id = :service_id AND pp.worker_id = :worker_id\n  AND s.is_active = true AND pp.verification_status = 'verified' AND u.is_active = true
     DB --> API: 6. Trả về thông tin dịch vụ, thợ và giá gốc (base_price)
     
     alt Dịch vụ hoặc Thợ không hợp lệ / ngưng hoạt động
@@ -57,10 +57,10 @@ group Database Transaction: Kiểm tra & Khởi tạo Đơn Đặt lịch
             3. Kiểm tra xung đột với đơn đã tồn tại (pending hoặc confirmed) trong phạm vi +- 2 giờ.
         end note
         
-        API -> DB: 8. SELECT 1 FROM availability_exceptions\nWHERE provider_id = :provider_id AND exception_date = :booking_time::date
+        API -> DB: 8. SELECT 1 FROM availability_exceptions\nWHERE worker_id = :worker_id AND exception_date = :booking_time::date
         DB --> API: 9. Kết quả kiểm tra ngoại lệ
         
-        API -> DB: 10. SELECT booking_id FROM bookings\nWHERE provider_id = :provider_id\n  AND booking_status IN ('pending', 'confirmed')\n  AND booking_time BETWEEN (:booking_time - interval '2 hours') AND (:booking_time + interval '2 hours')\nFOR UPDATE
+        API -> DB: 10. SELECT booking_id FROM bookings\nWHERE worker_id = :worker_id\n  AND booking_status IN ('pending', 'confirmed')\n  AND booking_time BETWEEN (:booking_time - interval '2 hours') AND (:booking_time + interval '2 hours')\nFOR UPDATE
         DB --> API: 11. Danh sách booking xung đột (nếu có)
         
         alt Trùng ngày nghỉ ngoại lệ HOẶC Xung đột lịch hẹn khác
@@ -70,11 +70,11 @@ group Database Transaction: Kiểm tra & Khởi tạo Đơn Đặt lịch
         else Khung giờ hoàn toàn khả dụng
             note over API, DB
                 <b>FR-BOOK-01 & FR-BOOK-02: Tạo Booking & Lưu Snapshot</b>
-                Snapshot toàn bộ: service_title, provider_name, address_detail, ward_id,
+                Snapshot toàn bộ: service_title, worker_name, address_detail, ward_id,
                 total_amount = base_price, trạng thái khởi tạo: pending, payment_status: unpaid.
             end note
             
-            API -> DB: 13. INSERT INTO bookings (\n  customer_id, provider_id, service_id, booking_time,\n  booking_status, payment_status, total_amount,\n  address_detail, ward_id, notes\n) VALUES (\n  :customer_id, :provider_id, :service_id, :booking_time,\n  'pending', 'unpaid', :base_price,\n  :address_detail, :ward_id, :notes\n) RETURNING booking_id, created_at
+            API -> DB: 13. INSERT INTO bookings (\n  customer_id, worker_id, service_id, booking_time,\n  booking_status, payment_status, total_amount,\n  address_detail, ward_id, notes\n) VALUES (\n  :customer_id, :worker_id, :service_id, :booking_time,\n  'pending', 'unpaid', :base_price,\n  :address_detail, :ward_id, :notes\n) RETURNING booking_id, created_at
             DB --> API: 14. Booking row created (booking_id = :new_booking_id)
             
             note over API, DB
@@ -92,7 +92,7 @@ group Database Transaction: Kiểm tra & Khởi tạo Đơn Đặt lịch
                 <b>FR-NOT-001: Thông báo tức thời đến Thợ (Async)</b>
             end note
             
-            API -> Notif: 19. Gửi thông báo đến Thợ (In-app notification + push event)\n{ recipient_id: provider_user_id, title: "Đơn đặt mới",\n  content: "Bạn có yêu cầu đặt lịch hẹn mới cần phản hồi trong 24h.", booking_id: :new_booking_id }
+            API -> Notif: 19. Gửi thông báo đến Thợ (In-app notification + push event)\n{ recipient_id: worker_user_id, title: "Đơn đặt mới",\n  content: "Bạn có yêu cầu đặt lịch hẹn mới cần phản hồi trong 24h.", booking_id: :new_booking_id }
             activate Notif
             Notif --> API: 20. Notification queued / dispatched
             deactivate Notif

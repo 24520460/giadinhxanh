@@ -8,7 +8,7 @@ skinparam sequenceMessageAlign center
 skinparam NoteBackgroundColor #FEF3C7
 skinparam NoteBorderColor #F59E0B
 
-title SD-08: Gửi Đánh giá & Tính lại Điểm Hiệu suất Provider\n(Gộp FR-REV-001, FR-REV-002, FR-REV-006, FR-REV-007 & FR-PROV-05)
+title SD-08: Gửi Đánh giá & Tính lại Điểm Hiệu suất Worker\n(Gộp FR-REV-001, FR-REV-002, FR-REV-006, FR-REV-007 & FR-PROV-05)
 
 actor "Customer" as Cust #EBF2EE
 boundary "Web UI" as UI #FFFFFF
@@ -43,7 +43,7 @@ group Transaction: Kiểm tra Quyền, Lưu Review & Cập nhật Điểm Thợ
         API -> DB: 9. Tính lại AVG(rating) & COUNT(reviews) của thợ từ các đánh giá hợp lệ
         DB --> API: 10. Trả về điểm trung bình và tổng lượt đánh giá mới
         
-        API -> DB: 11. Cập nhật average_rating & total_reviews vào provider_profiles
+        API -> DB: 11. Cập nhật average_rating & total_reviews vào worker_profiles
         API -> DB: 12. COMMIT Transaction
         DB --> API: 13. Cập nhật thành công
         deactivate DB

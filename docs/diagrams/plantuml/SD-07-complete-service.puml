@@ -12,7 +12,7 @@ skinparam ParticipantPadding 10
 
 title SD-07: Thực hiện, Hoàn tất dịch vụ (Nhập phí phát sinh) & Cập nhật Thanh toán\n(Gộp FR-BOOK-05, FR-BOOK-06, FR-BOOK-07, FR-BOOK-09 & FR-NOT-001)
 
-actor "Provider\n(Đối tác Thợ)" as Prov #EBF2EE
+actor "Worker\n(Đối tác Thợ)" as Prov #EBF2EE
 boundary "Web UI\n(Gia Đình Xanh)" as UI #FFFFFF
 control "API / Backend\n(Node.js / Express)" as API #FFFFFF
 database "PostgreSQL\n(Supabase DB)" as DB #F1F3F5
@@ -27,7 +27,7 @@ activate UI
 UI -> API: 2. PATCH /api/bookings/:id/status\n{ status: 'in_progress' }
 activate API
 
-API -> DB: 3. SELECT booking_id, booking_status, customer_id\nFROM bookings WHERE booking_id = :id AND provider_id = :provider_id
+API -> DB: 3. SELECT booking_id, booking_status, customer_id\nFROM bookings WHERE booking_id = :id AND worker_id = :worker_id
 activate DB
 DB --> API: 4. Record info
 
@@ -38,7 +38,7 @@ else Đơn đang ở trạng thái 'confirmed'
     API -> DB: 7. UPDATE bookings SET booking_status = 'in_progress', updated_at = NOW() WHERE booking_id = :id
     DB --> API: 8. Updated to 'in_progress'
     
-    API -> DB: 9. INSERT INTO booking_status_history\n(booking_id, from_status, to_status, changed_by, notes)\nVALUES (:id, 'confirmed', 'in_progress', :provider_user_id, 'Thợ bắt đầu tiến hành công việc')
+    API -> DB: 9. INSERT INTO booking_status_history\n(booking_id, from_status, to_status, changed_by, notes)\nVALUES (:id, 'confirmed', 'in_progress', :worker_user_id, 'Thợ bắt đầu tiến hành công việc')
     DB --> API: 10. History recorded
     deactivate DB
     
@@ -64,7 +64,7 @@ group Transaction: Hoàn tất đơn & Quyết toán chi phí
     API -> DB: 18. Bắt đầu Transaction
     activate DB
     
-    API -> DB: 19. SELECT booking_id, booking_status, total_amount, customer_id\nFROM bookings WHERE booking_id = :id AND provider_id = :provider_id FOR UPDATE
+    API -> DB: 19. SELECT booking_id, booking_status, total_amount, customer_id\nFROM bookings WHERE booking_id = :id AND worker_id = :worker_id FOR UPDATE
     DB --> API: 20. Current booking data (total_amount = base_price, status = 'in_progress')
     
     alt Trạng thái khác 'in_progress'
@@ -83,7 +83,7 @@ group Transaction: Hoàn tất đơn & Quyết toán chi phí
         API -> DB: 23. UPDATE bookings\nSET booking_status = 'completed',\n    total_amount = :final_amount,\n    payment_status = 'paid',\n    updated_at = NOW()\nWHERE booking_id = :id
         DB --> API: 24. Booking updated (completed, paid)
         
-        API -> DB: 25. INSERT INTO booking_status_history\n(booking_id, from_status, to_status, changed_by, notes)\nVALUES (:id, 'in_progress', 'completed', :provider_user_id,\n'Hoàn tất dịch vụ. Phụ phí: 50.000đ. Đã thu tiền mặt.')
+        API -> DB: 25. INSERT INTO booking_status_history\n(booking_id, from_status, to_status, changed_by, notes)\nVALUES (:id, 'in_progress', 'completed', :worker_user_id,\n'Hoàn tất dịch vụ. Phụ phí: 50.000đ. Đã thu tiền mặt.')
         DB --> API: 26. History recorded
         
         API -> DB: 27. COMMIT TRANSACTION

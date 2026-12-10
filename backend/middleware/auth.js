@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { loadEnvConfig } = require("../config/env");
 const { sendJson } = require("../utils/http");
+const { normalizeRole } = require("../utils/terminology");
 
 function base64UrlEncode(input) {
   return Buffer.from(input)
@@ -21,7 +22,7 @@ function base64UrlDecode(str) {
  */
 function signAuthToken(user, ttlSeconds = 7 * 24 * 3600) {
   const { authSecret } = loadEnvConfig();
-  const role = user.role === "business" ? "company" : (user.role || "customer");
+  const role = normalizeRole(user.role) || "customer";
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "GDX" }));
   const payload = base64UrlEncode(
     JSON.stringify({
@@ -69,7 +70,7 @@ function verifyAuthToken(token) {
     }
     return {
       user_id: decoded.sub,
-      role: decoded.role === "business" ? "company" : decoded.role,
+      role: normalizeRole(decoded.role),
       full_name: decoded.full_name
     };
   } catch {
@@ -120,7 +121,7 @@ async function resolveAuthUserAsync(req, client) {
       if (profile && profile.is_active === false) return null;
       return {
         user_id: supaUser.id,
-        role: (profile && profile.role) || (supaUser.user_metadata && supaUser.user_metadata.role) || "customer",
+        role: normalizeRole(profile?.role || supaUser.user_metadata?.role) || "customer",
         full_name: (profile && profile.full_name) || (supaUser.user_metadata && supaUser.user_metadata.full_name) || ""
       };
     } catch {

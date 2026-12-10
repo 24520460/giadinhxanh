@@ -109,11 +109,11 @@ export function restoreFocus(opener) {
   return Boolean(fallback && document.activeElement === fallback);
 }
 
-export function updateProviderOnlineWidget(online) {
+export function updateWorkerOnlineWidget(online) {
   const isOnline = Boolean(online);
   document.getElementById("toggleOnlineBtn")?.setAttribute("aria-pressed", String(isOnline));
-  document.getElementById("providerOnlineDot")?.classList.toggle("is-online", isOnline);
-  const label = document.getElementById("providerOnlineLabel");
+  document.getElementById("workerOnlineDot")?.classList.toggle("is-online", isOnline);
+  const label = document.getElementById("workerOnlineLabel");
   if (label) label.textContent = isOnline ? "Đang nhận việc" : "Tạm dừng nhận đơn";
 }
 

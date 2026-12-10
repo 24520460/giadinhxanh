@@ -14,7 +14,7 @@ actor "Customer" as Cust #EBF2EE
 boundary "Web UI" as UI #FFFFFF
 control "API / Backend" as API #FFFFFF
 database "PostgreSQL" as DB #F1F3F5
-participant "Map Provider API" as MapAPI #E0F2FE
+participant "Map Worker API" as MapAPI #E0F2FE
 
 Cust -> UI: 1. Nhập từ khóa, chọn danh mục, khu vực (phường), khoảng giá & sắp xếp
 activate Cust

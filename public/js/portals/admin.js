@@ -1,8 +1,8 @@
-import { apiRequest, refreshClientPublicProviders } from "../core/api.js";
+import { apiRequest, refreshClientPublicWorkers } from "../core/api.js";
 import { formatDateTime, formatMoney, priorityBadge, shortCode, escapeHtml } from "../core/formatters.js";
 import { go } from "../core/router.js";
 import { state } from "../core/state.js";
-import { companyToggleService } from "./company.js";
+import { businessToggleService } from "./business.js";
 import { closeModal } from "../shared/modal.js";
 import { reportClientError } from "../shared/telemetry.js";
 import { Icons, showToast } from "../shared/ui-utils.js";
@@ -56,7 +56,7 @@ export function renderScreen_3_1(container) {
   const totalRevenue = db.bookings
     .filter((b) => b.payment_status === "paid")
     .reduce((sum, b) => sum + b.total_amount + b.total_incidental, 0);
-  const pendingKycCount = db.provider_profiles.filter(
+  const pendingKycCount = db.worker_profiles.filter(
     (p) => p.verification_status === "pending",
   ).length;
   const openTicketsCount = db.support_tickets.filter(
@@ -170,8 +170,8 @@ export function renderScreen_3_1(container) {
                   const svc = db.services.find(
                     (s) => s.service_id === b.service_id,
                   );
-                  const prov = db.provider_public_profiles.find(
-                    (p) => p.provider_id === b.provider_id,
+                  const prov = db.worker_public_profiles.find(
+                    (p) => p.worker_id === b.worker_id,
                   );
                   const pill = getAdminPill(b.status);
 
@@ -300,7 +300,7 @@ export function renderScreen_3_2(container) {
 }
 
 export function toggleServiceActive(serviceId) {
-  return companyToggleService(serviceId);
+  return businessToggleService(serviceId);
 }
 
 export async function toggleAdminServiceActive(serviceId) {
@@ -330,11 +330,11 @@ export async function deleteAdminService(serviceId) {
   go("3.2");
 }
 
-// 3.3: Xét duyệt Hồ sơ Công ty Đối tác (Company Verification)
+// 3.3: Xét duyệt Hồ sơ Công ty Đối tác (Business Verification)
 export function renderScreen_3_3(container) {
   const db = window.GDX_DB;
-  const companies = db.company_profiles || [];
-  const pendingCount = companies.filter(
+  const businesses = db.business_profiles || [];
+  const pendingCount = businesses.filter(
     (c) => c.verification_status === "pending",
   ).length;
 
@@ -362,31 +362,31 @@ export function renderScreen_3_3(container) {
   container.innerHTML = `
   <div class="v3-kyc-page">
     <div class="v3-kyc-header">
-      <h1 class="v3-kyc-title">Hàng chờ xét duyệt hồ sơ Công ty Đối tác (${pendingCount > 0 ? pendingCount : companies.length})</h1>
+      <h1 class="v3-kyc-title">Hàng chờ xét duyệt hồ sơ Công ty Đối tác (${pendingCount > 0 ? pendingCount : businesses.length})</h1>
     </div>
 
     <div class="v3-kyc-list">
-      ${companies
+      ${businesses
         .map((c) => {
           const u = db.users.find(
             (x) => String(x.user_id) === String(c.user_id),
           );
-          const staffCount = (db.provider_profiles || []).filter(
-            (p) => Number(p.company_id) === Number(c.company_id),
+          const staffCount = (db.worker_profiles || []).filter(
+            (p) => Number(p.business_id) === Number(c.business_id),
           ).length;
           const svcCount = (db.services || []).filter(
-            (s) => Number(s.company_id) === Number(c.company_id),
+            (s) => Number(s.business_id) === Number(c.business_id),
           ).length;
           const isActive = u ? u.is_active !== false : true;
           const pill = getKycPill(c.verification_status, isActive);
 
           return `
           <article class="v3-kyc-row">
-            <div class="v3-kyc-avatar" aria-hidden="true">${getInitials(c.company_name)}</div>
+            <div class="v3-kyc-avatar" aria-hidden="true">${getInitials(c.business_name)}</div>
 
             <div class="v3-kyc-info">
               <div class="v3-kyc-name">
-                ${c.company_name} &middot; <span class="num">MST: ${c.tax_code}</span>
+                ${c.business_name} &middot; <span class="num">MST: ${c.tax_code}</span>
               </div>
               <div class="v3-kyc-meta">
                 ${c.address || "Chưa cập nhật địa chỉ"} &middot;
@@ -405,15 +405,15 @@ export function renderScreen_3_3(container) {
             <div class="v3-kyc-actions">
               ${
                 c.verification_status !== "verified"
-                  ? `<button type="button" class="v3-kyc-btn-primary" onclick="GDXApp.verifyCompanyKyc(${c.company_id}, 'verified')">Phê duyệt</button>`
+                  ? `<button type="button" class="v3-kyc-btn-primary" onclick="GDXApp.verifyBusinessKyc(${c.business_id}, 'verified')">Phê duyệt</button>`
                   : ""
               }
               ${
                 c.verification_status !== "rejected"
-                  ? `<button type="button" class="v3-kyc-btn-danger" onclick="GDXApp.verifyCompanyKyc(${c.company_id}, 'rejected')">Từ chối</button>`
+                  ? `<button type="button" class="v3-kyc-btn-danger" onclick="GDXApp.verifyBusinessKyc(${c.business_id}, 'rejected')">Từ chối</button>`
                   : ""
               }
-              <button type="button" class="v3-kyc-btn-light" onclick="GDXApp.toggleCompanyActive(${c.company_id})">
+              <button type="button" class="v3-kyc-btn-light" onclick="GDXApp.toggleBusinessActive(${c.business_id})">
                 ${isActive ? "Khóa" : "Mở khóa"}
               </button>
             </div>
@@ -426,28 +426,28 @@ export function renderScreen_3_3(container) {
 }
 
 
-export async function verifyCompanyKyc(companyId, newStatus) {
+export async function verifyBusinessKyc(businessId, newStatus) {
   const db = window.GDX_DB;
-  const comp = (db.company_profiles || []).find(
-    (c) => Number(c.company_id) === Number(companyId),
+  const comp = (db.business_profiles || []).find(
+    (c) => Number(c.business_id) === Number(businessId),
   );
   if (!comp) return;
   comp.verification_status = newStatus;
-  refreshClientPublicProviders();
-  await apiRequest(`/api/admin/companies/${companyId}/verify`, {
+  refreshClientPublicWorkers();
+  await apiRequest(`/api/admin/businesses/${businessId}/verify`, {
     method: "PATCH",
     body: JSON.stringify({ verification_status: newStatus }),
   });
   showToast(
-    `Đã cập nhật Công ty #${companyId} (${comp.company_name}) sang trạng thái: ${newStatus}`,
+    `Đã cập nhật Công ty #${businessId} (${comp.business_name}) sang trạng thái: ${newStatus}`,
   );
   if (state.currentScreen === "3.3") go("3.3");
 }
 
-export async function toggleCompanyActive(companyId) {
+export async function toggleBusinessActive(businessId) {
   const db = window.GDX_DB;
-  const comp = (db.company_profiles || []).find(
-    (c) => Number(c.company_id) === Number(companyId),
+  const comp = (db.business_profiles || []).find(
+    (c) => Number(c.business_id) === Number(businessId),
   );
   if (!comp) return;
   const u = (db.users || []).find(
@@ -456,30 +456,30 @@ export async function toggleCompanyActive(companyId) {
   if (u) {
     u.is_active = !u.is_active;
   }
-  refreshClientPublicProviders();
-  await apiRequest(`/api/admin/companies/${companyId}/toggle-active`, {
+  refreshClientPublicWorkers();
+  await apiRequest(`/api/admin/businesses/${businessId}/toggle-active`, {
     method: "PATCH",
   });
   showToast(
-    `Công ty ${comp.company_name}: ${!u || u.is_active ? "Đã mở khóa" : "Đã tạm khóa"}`,
+    `Công ty ${comp.business_name}: ${!u || u.is_active ? "Đã mở khóa" : "Đã tạm khóa"}`,
   );
   if (state.currentScreen === "3.3") go("3.3");
 }
 
-export function updateProviderKyc(providerId, newStatus) {
+export function updateWorkerKyc(workerId, newStatus) {
   const db = window.GDX_DB;
-  const prov = db.provider_profiles.find(
-    (p) => p.provider_id === providerId,
+  const prov = db.worker_profiles.find(
+    (p) => p.worker_id === workerId,
   );
   if (!prov) return;
   prov.verification_status = newStatus;
-  refreshClientPublicProviders();
-  apiRequest(`/api/admin/kyc/${providerId}`, {
+  refreshClientPublicWorkers();
+  apiRequest(`/api/admin/kyc/${workerId}`, {
     method: "PATCH",
     body: JSON.stringify({ verification_status: newStatus }),
   });
   showToast(
-    `Đã cập nhật hồ sơ #${providerId} sang trạng thái: ${newStatus}`,
+    `Đã cập nhật hồ sơ #${workerId} sang trạng thái: ${newStatus}`,
   );
   closeModal();
   if (state.currentScreen === "3.3") go("3.3");
@@ -617,7 +617,7 @@ export function renderScreen_3_4(container) {
               <div>
                 <div style="display:flex; align-items:center; gap:8px;">
                   ${Icons.starRow(r.rating)}
-                  <span class="field-hint num">Đơn #${shortCode(r.booking_id)} &middot; Thợ #${shortCode(r.provider_id)}</span>
+                  <span class="field-hint num">Đơn #${shortCode(r.booking_id)} &middot; Thợ #${shortCode(r.worker_id)}</span>
                   ${
                     isHidden
                       ? `<span class="badge badge-negative" style="font-size:11px;">Đã ẩn (${r.moderation_reason || "Vi phạm"})</span>`
@@ -963,7 +963,7 @@ export function toggleUserActive(userId) {
   );
   if (!u) return;
   u.is_active = !u.is_active;
-  refreshClientPublicProviders();
+  refreshClientPublicWorkers();
   apiRequest(`/api/admin/users/${userId}/toggle-active`, {
     method: "PATCH",
   });
@@ -1223,22 +1223,22 @@ export function saveServiceModal(form, existingId) {
 export function renderModal_3_8(el, params = {}) {
   const db = window.GDX_DB;
   const p =
-    db.provider_profiles.find(
-      (x) => x.provider_id === (params.providerId || 204),
-    ) || db.provider_profiles[3];
+    db.worker_profiles.find(
+      (x) => x.worker_id === (params.workerId || 204),
+    ) || db.worker_profiles[3];
   const u = db.users.find((x) => x.user_id === p.user_id);
 
   el.innerHTML = `
   <div class="modal-header">
     <div>
-      <div class="modal-title">3.8. Đối chiếu Hồ sơ Pháp lý &amp; CCCD Đối tác #${shortCode(p.provider_id)}</div>
-      <div class="field-hint">Bảng: provider_profiles (id_card_number, verification_status)</div>
+      <div class="modal-title">3.8. Đối chiếu Hồ sơ Pháp lý &amp; CCCD Đối tác #${shortCode(p.worker_id)}</div>
+      <div class="field-hint">Bảng: worker_profiles (id_card_number, verification_status)</div>
     </div>
     <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
   </div>
   <div class="modal-body form-stack">
     <div style="display:flex; align-items:center; gap:14px;">
-      <img src="${p.avatar_url}" alt="Avatar" class="provider-avatar-lg">
+      <img src="${p.avatar_url}" alt="Avatar" class="worker-avatar-lg">
       <div>
         <strong style="font-size:17px;">${u ? u.full_name : ""}</strong>
         <div class="field-hint num">Số CCCD: <strong>${p.id_card_number}</strong> · SĐT: ${u ? u.phone_number : ""}</div>
@@ -1250,8 +1250,8 @@ export function renderModal_3_8(el, params = {}) {
     </div>
   </div>
   <div class="modal-footer">
-    <button type="button" class="btn btn-danger" onclick="GDXApp.updateProviderKyc(${p.provider_id}, 'rejected')">Từ chối hồ sơ (rejected)</button>
-    <button type="button" class="btn btn-primary" onclick="GDXApp.updateProviderKyc(${p.provider_id}, 'verified')">Phê duyệt chính thức (verified) &rarr;</button>
+    <button type="button" class="btn btn-danger" onclick="GDXApp.updateWorkerKyc(${p.worker_id}, 'rejected')">Từ chối hồ sơ (rejected)</button>
+    <button type="button" class="btn btn-primary" onclick="GDXApp.updateWorkerKyc(${p.worker_id}, 'verified')">Phê duyệt chính thức (verified) &rarr;</button>
   </div>
 `;
 }
@@ -1337,7 +1337,7 @@ export function renderModal_3_9(el, params = {}) {
                     ? sender.full_name
                     : m.sender_role === "admin"
                       ? "Điều phối viên"
-                      : m.sender_role === "provider"
+                      : m.sender_role === "worker"
                         ? "Đối tác thợ"
                         : "Khách hàng";
                   return `

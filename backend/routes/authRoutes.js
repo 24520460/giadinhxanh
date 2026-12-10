@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const { parseBody, sendJson } = require("../utils/http");
 const { isValidPhoneVN, isValidEmail } = require("../utils/validators");
 const { requireAuthAsync, signAuthToken } = require("../middleware/auth");
+const { normalizeRole } = require("../utils/terminology");
 const { saveLocalDb } = require("../db/localStore");
 
 async function handleAuthRoutes(ctx) {
@@ -14,14 +15,15 @@ async function handleAuthRoutes(ctx) {
     const phone = String(body.phone_number || "").trim();
     const email = String(body.email || "").trim();
     const password = String(body.password || "").trim();
-    if (body.role === "provider") {
+    const requestedRole = normalizeRole(body.role);
+    if (requestedRole === "worker") {
       sendJson(res, 403, {
         ok: false,
-        error: "Tài khoản Thợ (Provider) do Công ty đối tác tạo và quản lý trực tiếp. Vui lòng đăng ký Khách hàng hoặc Công ty."
+        error: "Tài khoản Thợ (Worker) do Công ty đối tác tạo và quản lý trực tiếp. Vui lòng đăng ký Khách hàng hoặc Công ty."
       });
       return true;
     }
-    const role = body.role === "company" ? "company" : "customer";
+    const role = requestedRole === "business" ? "business" : "customer";
 
     if (!fullName || !phone) {
       sendJson(res, 400, { ok: false, error: "Họ tên và số điện thoại là bắt buộc." });
@@ -168,7 +170,7 @@ async function handleAuthRoutes(ctx) {
   }
 
   if (method === "POST" && pathname === "/api/auth/change-password") {
-    const authUser = await requireAuthAsync(req, res, client, ["customer", "provider", "company", "admin"]);
+    const authUser = await requireAuthAsync(req, res, client, ["customer", "worker", "business", "admin"]);
     if (!authUser) return true;
 
     const body = await parseBody(req);
@@ -345,10 +347,10 @@ async function handleAuthRoutes(ctx) {
         return true;
       }
 
-      if (matchedUser.role === "business") matchedUser.role = "company";
+      matchedUser.role = normalizeRole(matchedUser.role);
       let customerProfile = null;
-      let providerProfile = null;
-      let companyProfile = null;
+      let workerProfile = null;
+      let businessProfile = null;
       if (matchedUser.role === "customer") {
         const { data: cp } = await client
           .from("customer_profiles")
@@ -356,20 +358,20 @@ async function handleAuthRoutes(ctx) {
           .eq("user_id", matchedUser.user_id)
           .maybeSingle();
         customerProfile = cp;
-      } else if (matchedUser.role === "provider") {
+      } else if (matchedUser.role === "worker") {
         const { data: pp } = await client
-          .from("provider_profiles")
+          .from("worker_profiles")
           .select("*")
           .eq("user_id", matchedUser.user_id)
           .maybeSingle();
-        providerProfile = pp;
-      } else if (matchedUser.role === "company") {
+        workerProfile = pp;
+      } else if (matchedUser.role === "business") {
         const { data: comp } = await client
-          .from("company_profiles")
+          .from("business_profiles")
           .select("*")
           .eq("user_id", matchedUser.user_id)
           .maybeSingle();
-        companyProfile = comp;
+        businessProfile = comp;
       }
 
       const finalUser = {
@@ -382,8 +384,8 @@ async function handleAuthRoutes(ctx) {
         user: finalUser,
         session: sessionData,
         customer_profile: customerProfile,
-        provider_profile: providerProfile,
-        company_profile: companyProfile
+        worker_profile: workerProfile,
+        business_profile: businessProfile
       });
       return true;
     }
@@ -408,15 +410,14 @@ async function handleAuthRoutes(ctx) {
       return true;
     }
 
-    if (found.role === "business") found.role = "company";
     const customerProfile = db.customer_profiles
       ? db.customer_profiles.find((c) => String(c.user_id) === String(found.user_id))
       : null;
-    const providerProfile = db.provider_profiles
-      ? db.provider_profiles.find((p) => String(p.user_id) === String(found.user_id))
+    const workerProfile = db.worker_profiles
+      ? db.worker_profiles.find((p) => String(p.user_id) === String(found.user_id))
       : null;
-    const companyProfile = db.company_profiles
-      ? db.company_profiles.find((c) => String(c.user_id) === String(found.user_id))
+    const businessProfile = db.business_profiles
+      ? db.business_profiles.find((c) => String(c.user_id) === String(found.user_id))
       : null;
 
     const safeUser = {
@@ -434,8 +435,8 @@ async function handleAuthRoutes(ctx) {
       token: signAuthToken(safeUser),
       user: safeUser,
       customer_profile: customerProfile,
-      provider_profile: providerProfile,
-      company_profile: companyProfile
+      worker_profile: workerProfile,
+      business_profile: businessProfile
     });
     return true;
   }
@@ -447,14 +448,15 @@ async function handleAuthRoutes(ctx) {
       return true;
     }
     const body = await parseBody(req);
-    const requestedRole = ["customer", "provider", "company", "admin"].includes(body.role) ? body.role : "customer";
+    const role = normalizeRole(body.role);
+    const requestedRole = ["customer", "worker", "business", "admin"].includes(role) ? role : "customer";
     const found = (db.users || []).find((u) => u.role === requestedRole) || {
       user_id:
         requestedRole === "admin"
           ? "c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99"
-          : requestedRole === "company"
+          : requestedRole === "business"
           ? "d3eebc99-9c0b-4ef8-bb6d-6bb9bd380d31"
-          : requestedRole === "provider"
+          : requestedRole === "worker"
           ? "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21"
           : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
       role: requestedRole,
@@ -579,8 +581,8 @@ async function handleAuthRoutes(ctx) {
     return true;
   }
 
-  // POST /api/onboarding/provider
-  if (method === "POST" && pathname === "/api/onboarding/provider") {
+  // POST /api/onboarding/worker
+  if (method === "POST" && pathname === "/api/onboarding/worker") {
     const body = await parseBody(req);
     const idCard = String(body.id_card_number || "").trim();
     if (!idCard) {
@@ -595,8 +597,8 @@ async function handleAuthRoutes(ctx) {
       }
       const userId = body.user_id;
       const { data: dup } = await client
-        .from("provider_profiles")
-        .select("provider_id, user_id")
+        .from("worker_profiles")
+        .select("worker_id, user_id")
         .eq("id_card_number", idCard)
         .maybeSingle();
       if (dup && dup.user_id !== userId) {
@@ -605,13 +607,13 @@ async function handleAuthRoutes(ctx) {
       }
 
       const { data: pp, error: ppErr } = await client
-        .from("provider_profiles")
+        .from("worker_profiles")
         .upsert([
           {
             user_id: userId,
             id_card_number: idCard,
             info: String(body.info || "").trim(),
-            avatar_url: String(body.avatar_url || "/assets/provider-lan.jpg").trim(),
+            avatar_url: String(body.avatar_url || "/assets/worker-lan.jpg").trim(),
             verification_status: "pending",
             updated_at: new Date().toISOString()
           }
@@ -623,15 +625,15 @@ async function handleAuthRoutes(ctx) {
         sendJson(res, 500, { ok: false, error: ppErr.message });
         return true;
       }
-      sendJson(res, 200, { ok: true, provider_profile: pp });
+      sendJson(res, 200, { ok: true, worker_profile: pp });
       return true;
     }
 
-    const targetProviderId = Number(body.provider_id || 204);
-    const pp = db.provider_profiles.find((p) => p.provider_id === targetProviderId);
+    const targetWorkerId = Number(body.worker_id || 204);
+    const pp = db.worker_profiles.find((p) => p.worker_id === targetWorkerId);
     if (pp) {
-      const duplicate = db.provider_profiles.find(
-        (p) => p.id_card_number === idCard && p.provider_id !== pp.provider_id
+      const duplicate = db.worker_profiles.find(
+        (p) => p.id_card_number === idCard && p.worker_id !== pp.worker_id
       );
       if (duplicate) {
         sendJson(res, 409, { ok: false, error: "Số CCCD bị trùng với hồ sơ thợ khác (UNIQUE)." });
@@ -644,7 +646,7 @@ async function handleAuthRoutes(ctx) {
       pp.updated_at = new Date().toISOString();
     }
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, provider_profile: pp });
+    sendJson(res, 200, { ok: true, worker_profile: pp });
     return true;
   }
 

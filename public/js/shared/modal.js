@@ -31,7 +31,7 @@ export async function sendTicketReply(ticketId, form) {
       method: "POST",
       body: JSON.stringify({
         sender_id: state.activeUserId,
-        sender_role: role === "admin" || role === "provider" ? role : "customer",
+        sender_role: role === "admin" || role === "worker" ? role : "customer",
         content,
         visibility: isInternal ? "internal" : "public",
       }),

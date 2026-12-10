@@ -28,13 +28,13 @@
 
 ### Module: Authentication & Identity Service
 * **Đường dẫn mã nguồn:** `backend/routes/authRoutes.js`, `backend/middleware/auth.js`
-* **Trách nhiệm chính (Core Responsibility):** Đăng ký tài khoản người dùng mới (`users`), phân định vai trò (`customer`, `provider`, `admin`), thực thi kiểm tra tính duy nhất của số điện thoại (`phone_number UNIQUE`) và cung cấp kiểm soát truy cập phân tầng (RBAC) qua Middleware.
+* **Trách nhiệm chính (Core Responsibility):** Đăng ký tài khoản người dùng mới (`users`), phân định vai trò (`customer`, `worker`, `admin`), thực thi kiểm tra tính duy nhất của số điện thoại (`phone_number UNIQUE`) và cung cấp kiểm soát truy cập phân tầng (RBAC) qua Middleware.
 * **Dependencies:**
   - `backend/db/localStore.js`, `backend/config/env.js`
   - PostgreSQL Table: `public.users`, `auth.users`
 * **Public Interfaces / Methods:**
-  - `handleRegister(payload: { full_name: string, phone_number: string, email?: string, role?: 'customer' | 'provider' }): Promise<{ ok: boolean, user?: UserRecord, error?: string }>`
-  - `middleware(request: NextRequest): Promise<NextResponse>` (RBAC & Auth Verification, kiểm tra `is_active = true`, điều hướng `customer_profiles.ward_id` và `provider_profiles.verification_status`)
+  - `handleRegister(payload: { full_name: string, phone_number: string, email?: string, role?: 'customer' | 'worker' }): Promise<{ ok: boolean, user?: UserRecord, error?: string }>`
+  - `middleware(request: NextRequest): Promise<NextResponse>` (RBAC & Auth Verification, kiểm tra `is_active = true`, điều hướng `customer_profiles.ward_id` và `worker_profiles.verification_status`)
 
 ---
 
@@ -51,21 +51,21 @@
 
 ---
 
-### Module: Provider Profile & Operational Service
-* **Đường dẫn mã nguồn:** `backend/routes/providerRoutes.js`, `backend/db/localStore.js`
-* **Trách nhiệm chính (Core Responsibility):** Quản lý hồ sơ nghiệp vụ đối tác thợ (`provider_profiles`), xác thực định danh CCCD (`id_card_number` UNIQUE), quản lý trạng thái trực tuyến & GPS tức thời (`is_available_online`), thiết lập danh mục chuyên môn (`provider_services`), khu vực phủ sóng (`provider_areas`), cùng lịch biểu định kỳ và lịch nghỉ ngoại lệ (`availability_schedules`, `availability_exceptions`).
+### Module: Worker Profile & Operational Service
+* **Đường dẫn mã nguồn:** `backend/routes/workerRoutes.js`, `backend/db/localStore.js`
+* **Trách nhiệm chính (Core Responsibility):** Quản lý hồ sơ nghiệp vụ đối tác thợ (`worker_profiles`), xác thực định danh CCCD (`id_card_number` UNIQUE), quản lý trạng thái trực tuyến & GPS tức thời (`is_available_online`), thiết lập danh mục chuyên môn (`worker_services`), khu vực phủ sóng (`worker_areas`), cùng lịch biểu định kỳ và lịch nghỉ ngoại lệ (`availability_schedules`, `availability_exceptions`).
 * **Dependencies:**
-  - PostgreSQL Tables: `provider_profiles`, `provider_services`, `provider_areas`, `availability_schedules`, `availability_exceptions`, `users`
-  - PostgreSQL View: `provider_public_profiles` (Lọc ẩn CCCD, chỉ hiển thị thợ `verified` và tài khoản `is_active`)
+  - PostgreSQL Tables: `worker_profiles`, `worker_services`, `worker_areas`, `availability_schedules`, `availability_exceptions`, `users`
+  - PostgreSQL View: `worker_public_profiles` (Lọc ẩn CCCD, chỉ hiển thị thợ `verified` và tài khoản `is_active`)
 * **Public Interfaces / Methods:**
-  - `computeProviderPublicProfiles(db: DatabaseSchema): ProviderPublicProfile[]`
-  - `recomputeProviderRating(db: DatabaseSchema, providerId: number): void`
-  - `onboardProvider(payload: { provider_id?: number, id_card_number: string, info?: string, avatar_url?: string }): Promise<{ ok: boolean, provider_profile?: ProviderProfile, error?: string }>`
-  - `updateOnlineGps(payload: { provider_id: number, is_available_online?: boolean, lattitude?: number, longtitude?: number }): Promise<{ ok: boolean, provider_profile?: ProviderProfile, error?: string }>`
-  - `updateCapabilities(payload: { provider_id: number, info?: string, avatar_url?: string, service_ids?: number[], ward_ids?: string[] }): Promise<{ ok: boolean, provider_profile: ProviderProfile, provider_services: ProviderService[], provider_areas: ProviderArea[] }>`
-  - `addSchedule(payload: { provider_id: number, day_of_week: number, start_time: string, end_time: string }): Promise<{ ok: boolean, schedule: ScheduleRecord }>`
+  - `computeWorkerPublicProfiles(db: DatabaseSchema): WorkerPublicProfile[]`
+  - `recomputeWorkerRating(db: DatabaseSchema, workerId: number): void`
+  - `onboardWorker(payload: { worker_id?: number, id_card_number: string, info?: string, avatar_url?: string }): Promise<{ ok: boolean, worker_profile?: WorkerProfile, error?: string }>`
+  - `updateOnlineGps(payload: { worker_id: number, is_available_online?: boolean, lattitude?: number, longtitude?: number }): Promise<{ ok: boolean, worker_profile?: WorkerProfile, error?: string }>`
+  - `updateCapabilities(payload: { worker_id: number, info?: string, avatar_url?: string, service_ids?: number[], ward_ids?: string[] }): Promise<{ ok: boolean, worker_profile: WorkerProfile, worker_services: WorkerService[], worker_areas: WorkerArea[] }>`
+  - `addSchedule(payload: { worker_id: number, day_of_week: number, start_time: string, end_time: string }): Promise<{ ok: boolean, schedule: ScheduleRecord }>`
   - `deleteSchedule(scheduleId: number): Promise<{ ok: boolean, deleted_schedule_id: number }>`
-  - `addException(payload: { provider_id: number, exception_date: string, start_time: string, end_time: string, reason?: string }): Promise<{ ok: boolean, exception: ExceptionRecord }>`
+  - `addException(payload: { worker_id: number, exception_date: string, start_time: string, end_time: string, reason?: string }): Promise<{ ok: boolean, exception: ExceptionRecord }>`
 
 ---
 
@@ -73,10 +73,10 @@
 * **Đường dẫn mã nguồn:** `backend/routes/bookingRoutes.js`, `backend/services/bookingService.js`
 * **Trách nhiệm chính (Core Responsibility):** Khởi tạo đơn đặt lịch dịch vụ mới qua Booking Wizard, kiểm tra toàn vẹn dịch vụ, đối tác thợ và địa bàn hành chính, xác định đơn giá cơ sở và thiết lập bản ghi lịch sử trạng thái ban đầu (`booking_status_history`).
 * **Dependencies:**
-  - PostgreSQL Tables: `bookings`, `booking_status_history`, `services`, `provider_profiles`, `customer_profiles`, `ward`
+  - PostgreSQL Tables: `bookings`, `booking_status_history`, `services`, `worker_profiles`, `customer_profiles`, `ward`
   - Data Store: `ensureLocalDb`, `saveLocalDb`
 * **Public Interfaces / Methods:**
-  - `createBooking(payload: { service_id: number, provider_id: number, ward_id: string, customer_id?: number, address: string, scheduled_time?: string, latitude?: number, longitude?: number, total_amount?: number, notes?: string, changed_by?: string }): Promise<{ ok: boolean, booking: BookingRecord, history: BookingStatusHistoryRecord, error?: string }>`
+  - `createBooking(payload: { service_id: number, worker_id: number, ward_id: string, customer_id?: number, address: string, scheduled_time?: string, latitude?: number, longitude?: number, total_amount?: number, notes?: string, changed_by?: string }): Promise<{ ok: boolean, booking: BookingRecord, history: BookingStatusHistoryRecord, error?: string }>`
 
 ---
 
@@ -87,13 +87,13 @@
 * **Trách nhiệm chính (Core Responsibility):** Thực thi các giao dịch chuyển đổi trạng thái nguyên tử (Atomic State Machine), khóa dòng chống tương tranh (`SELECT FOR UPDATE`), cập nhật phụ phí phát sinh minh bạch, xác nhận hoàn tất thanh toán và điều phối/hoàn tiền dành cho Admin kèm ghi vết kiểm toán tự động vào `booking_status_history`.
 * **Dependencies:**
   - PostgreSQL Stored Procedures: `rpc_transition_booking_status`, `rpc_update_incidental_cost`, `rpc_confirm_booking_payment`, `rpc_admin_adjust_payment_and_refund`
-  - Context & Security: `auth.uid()`, `public.is_admin()`, `public.current_customer_id()`, `public.current_provider_id()`
+  - Context & Security: `auth.uid()`, `public.is_admin()`, `public.current_customer_id()`, `public.current_worker_id()`
   - PostgreSQL Tables: `bookings`, `booking_status_history`
 * **Public Interfaces / Methods:**
   - `rpc_transition_booking_status(p_booking_id: number, p_new_status: BookingStatus, p_reason?: string, p_actor_id?: string): Promise<{ ok: boolean, booking: BookingRecord, history: BookingStatusHistoryRecord }>`
   - `rpc_update_incidental_cost(p_booking_id: number, p_incidental_cost: number, p_incidental_note?: string, p_actor_id?: string): Promise<{ ok: boolean, booking: BookingRecord }>`
   - `rpc_confirm_booking_payment(p_booking_id: number, p_payment_method?: string, p_actor_id?: string): Promise<{ ok: boolean, booking: BookingRecord }>`
-  - `rpc_admin_adjust_payment_and_refund(p_booking_id: number, payload: { provider_id?: number, status?: BookingStatus, payment_status?: PaymentStatus, total_amount?: number, total_incidental?: number, reason: string }): Promise<{ ok: boolean, booking: BookingRecord }>`
+  - `rpc_admin_adjust_payment_and_refund(p_booking_id: number, payload: { worker_id?: number, status?: BookingStatus, payment_status?: PaymentStatus, total_amount?: number, total_incidental?: number, reason: string }): Promise<{ ok: boolean, booking: BookingRecord }>`
 
 ---
 
@@ -101,12 +101,12 @@
 * **Đường dẫn mã nguồn:** `backend/routes/customerRoutes.js`, `backend/routes/adminRoutes.js`, `backend/db/localStore.js`
 * **Trách nhiệm chính (Core Responsibility):** Thu thập và lưu trữ đánh giá/chấm điểm chất lượng dịch vụ của khách hàng cho đơn hàng đã hoàn tất (`completed`), áp dụng ràng buộc duy nhất một đánh giá trên một đơn hàng (`booking_id UNIQUE`), tự động kích hoạt tính toán lại chỉ số uy tín (`average_rating` & `total_reviews`) của thợ và hỗ trợ kiểm duyệt bài đánh giá.
 * **Dependencies:**
-  - PostgreSQL Tables: `reviews`, `bookings`, `provider_profiles`
-  - Internal Trigger: `recomputeProviderRating` (Tương đương Trigger `trg_reviews_refresh_rating` trong SQL)
+  - PostgreSQL Tables: `reviews`, `bookings`, `worker_profiles`
+  - Internal Trigger: `recomputeWorkerRating` (Tương đương Trigger `trg_reviews_refresh_rating` trong SQL)
 * **Public Interfaces / Methods:**
-  - `createReview(payload: { booking_id: number, rating: number, comment?: string }): Promise<{ ok: boolean, review: ReviewRecord, provider_profile: ProviderProfile, error?: string }>`
+  - `createReview(payload: { booking_id: number, rating: number, comment?: string }): Promise<{ ok: boolean, review: ReviewRecord, worker_profile: WorkerProfile, error?: string }>`
   - `deleteReview(reviewId: number): Promise<{ ok: boolean, deleted_review_id: number, error?: string }>`
-  - `recomputeProviderRating(db: DatabaseSchema, providerId: number): void`
+  - `recomputeWorkerRating(db: DatabaseSchema, workerId: number): void`
 
 ---
 
@@ -122,12 +122,12 @@
 ---
 
 ### Module: Administration, Catalog & Location Master Service
-* **Đường dẫn mã nguồn:** `backend/routes/adminRoutes.js`, `backend/routes/companyRoutes.js`, `backend/routes/systemRoutes.js`
+* **Đường dẫn mã nguồn:** `backend/routes/adminRoutes.js`, `backend/routes/businessRoutes.js`, `backend/routes/systemRoutes.js`
 * **Trách nhiệm chính (Core Responsibility):** Quản trị danh mục dịch vụ phân cấp (`service_categories`), biểu giá và dịch vụ chi tiết (`services`), thẩm định hồ sơ đối tác thợ (KYC Review), kiểm soát kích hoạt/khóa tài khoản người dùng (`is_active`), và thiết lập cây đơn vị hành chính cấp Tỉnh/Phường (`province`, `ward`).
 * **Dependencies:**
-  - PostgreSQL Tables: `service_categories`, `services`, `provider_profiles`, `users`, `province`, `ward`
+  - PostgreSQL Tables: `service_categories`, `services`, `worker_profiles`, `users`, `province`, `ward`
 * **Public Interfaces / Methods:**
-  - `reviewProviderKyc(providerId: number, status: 'pending' | 'verified' | 'rejected'): Promise<{ ok: boolean, provider_profile: ProviderProfile, error?: string }>`
+  - `reviewWorkerKyc(workerId: number, status: 'pending' | 'verified' | 'rejected'): Promise<{ ok: boolean, worker_profile: WorkerProfile, error?: string }>`
   - `toggleUserStatus(userId: string, isActive: boolean): Promise<{ ok: boolean, user: UserRecord, error?: string }>`
   - `createService(payload: { category_id?: number, title: string, description?: string, price: number, pricing_type?: 'fixed' | 'hourly' | 'custom', estimated_duration?: number }): Promise<{ ok: boolean, service: ServiceRecord }>`
   - `toggleServiceStatus(serviceId: number, isActive: boolean): Promise<{ ok: boolean, service: ServiceRecord, error?: string }>`
@@ -142,17 +142,17 @@
 | Method | Endpoint Path | Controller / Action | Auth Required? | Mô tả chức năng ngắn gọn |
 |---|---|---|---|---|
 | `GET` | `/api/status` | `handleApiRequest` (Status Check) | Public | Kiểm tra kết nối Supabase, biến môi trường `.env.local` và số lượng record của 16 bảng |
-| `GET` | `/api/bootstrap` | `handleApiRequest` (Bootstrap Data) | Public | Trích xuất toàn bộ dữ liệu 16 bảng và View `provider_public_profiles` cho client khởi tạo |
+| `GET` | `/api/bootstrap` | `handleApiRequest` (Bootstrap Data) | Public | Trích xuất toàn bộ dữ liệu 16 bảng và View `worker_public_profiles` cho client khởi tạo |
 | `POST` | `/api/supabase/reset-local` | `handleApiRequest` (Reset Seed) | Public / Dev | Khôi phục toàn bộ 16 bảng dữ liệu SQL nội bộ về trạng thái dữ liệu mẫu chuẩn |
-| `POST` | `/api/auth/register` | `handleApiRequest` (Auth Register) | Public | Đăng ký tài khoản người dùng (`customer` hoặc `provider`), kiểm tra số điện thoại duy nhất |
+| `POST` | `/api/auth/register` | `handleApiRequest` (Auth Register) | Public | Đăng ký tài khoản người dùng (`customer` hoặc `worker`), kiểm tra số điện thoại duy nhất |
 | `POST` | `/api/onboarding/customer` | `handleApiRequest` (Customer Onboarding) | Session / Token | Khởi tạo hồ sơ khách hàng mới (bắt buộc `ward_id`), lưu địa chỉ và tọa độ GPS |
-| `POST` | `/api/onboarding/provider` | `handleApiRequest` (Provider Onboarding) | Session / Token | Đăng ký hồ sơ thợ ban đầu (bắt buộc `id_card_number` CCCD duy nhất, trạng thái `pending`) |
+| `POST` | `/api/onboarding/worker` | `handleApiRequest` (Worker Onboarding) | Session / Token | Đăng ký hồ sơ thợ ban đầu (bắt buộc `id_card_number` CCCD duy nhất, trạng thái `pending`) |
 | `PUT` | `/api/profile/customer` | `handleApiRequest` (Update Customer Profile) | Bearer (Customer) | Cập nhật thông tin cá nhân, số điện thoại, sổ địa chỉ và tọa độ GPS mặc định |
-| `PATCH` | `/api/provider/online-gps` | `handleApiRequest` (Provider Online & GPS) | Bearer (Provider) | Bật/tắt trạng thái trực tuyến nhận việc (`is_available_online`) và cập nhật tọa độ GPS thợ |
-| `PUT` | `/api/provider/capabilities` | `handleApiRequest` (Provider Capabilities) | Bearer (Provider) | Cập nhật hồ sơ năng lực thợ: kỹ năng (`provider_services`) và phường nhận việc (`provider_areas`) |
+| `PATCH` | `/api/worker/online-gps` | `handleApiRequest` (Worker Online & GPS) | Bearer (Worker) | Bật/tắt trạng thái trực tuyến nhận việc (`is_available_online`) và cập nhật tọa độ GPS thợ |
+| `PUT` | `/api/worker/capabilities` | `handleApiRequest` (Worker Capabilities) | Bearer (Worker) | Cập nhật hồ sơ năng lực thợ: kỹ năng (`worker_services`) và phường nhận việc (`worker_areas`) |
 | `POST` | `/api/bookings` | `handleApiRequest` (Create Booking) | Bearer (Customer) | Khởi tạo đơn đặt lịch dịch vụ mới qua Wizard, tự động tạo lịch sử trạng thái `pending` |
 | `POST` | `/api/rpc/transition-status` | `handleApiRequest` (RPC Transition) | Bearer (All Roles) | Chuyển đổi trạng thái đơn hàng an toàn theo State Machine và ghi vết vào `booking_status_history` |
-| `POST` | `/api/rpc/update-incidental` | `handleApiRequest` (RPC Incidental Cost) | Bearer (Provider/Admin) | Thợ kê khai phụ phí vật tư phát sinh trong ca làm việc, tính lại tổng tiền `total_amount` |
+| `POST` | `/api/rpc/update-incidental` | `handleApiRequest` (RPC Incidental Cost) | Bearer (Worker/Admin) | Thợ kê khai phụ phí vật tư phát sinh trong ca làm việc, tính lại tổng tiền `total_amount` |
 | `POST` | `/api/rpc/confirm-payment` | `handleApiRequest` (RPC Confirm Payment) | Bearer (Customer/Admin) | Xác nhận khách đã thanh toán hóa đơn (`unpaid` $\rightarrow$ `paid`), chặn thanh toán đơn đã hủy |
 | `POST` | `/api/rpc/admin-adjust` | `handleApiRequest` (RPC Admin Adjust) | Bearer (Admin Only) | Admin can thiệp điều phối đơn hàng, đổi thợ, thay đổi trạng thái, điều chỉnh giá hoặc hoàn tiền |
 | `POST` | `/api/reviews` | `handleApiRequest` (Create Review) | Bearer (Customer) | Khách gửi chấm điểm & nhận xét cho đơn `completed`, tự động kích hoạt tính lại sao trung bình thợ |
@@ -160,10 +160,10 @@
 | `POST` | `/api/favorites/toggle` | `handleApiRequest` (Toggle Favorite) | Bearer (Customer) | Thêm hoặc gỡ bỏ một dịch vụ khỏi danh sách yêu thích của khách hàng |
 | `POST` | `/api/support-tickets` | `handleApiRequest` (Create Support Ticket) | Bearer (All Roles) | Khởi tạo phiếu yêu cầu hỗ trợ hoặc báo cáo sự cố khẩn cấp gắn với đơn hàng |
 | `PATCH` | `/api/support-tickets/:id` | `handleApiRequest` (Update Ticket) | Bearer (Admin/Support) | Cập nhật tiến độ xử lý (`status`) và mức độ ưu tiên (`priority`) của phiếu hỗ trợ |
-| `POST` | `/api/schedules` | `handleApiRequest` (Add Schedule) | Bearer (Provider) | Thiết lập khung giờ làm việc cố định trong tuần theo thứ (`day_of_week`: 0..6) |
-| `DELETE` | `/api/schedules/:id` | `handleApiRequest` (Delete Schedule) | Bearer (Provider) | Xóa một khung giờ làm việc cố định của thợ |
-| `POST` | `/api/exceptions` | `handleApiRequest` (Add Schedule Exception) | Bearer (Provider) | Khai báo ngày nghỉ phép hoặc ngoại lệ lịch làm việc (`exception_date`) |
-| `PATCH` | `/api/admin/kyc/:id` | `handleApiRequest` (Review Provider KYC) | Bearer (Admin Only) | Duyệt hồ sơ hành nghề thợ: cập nhật `verification_status` (`verified` / `rejected`) |
+| `POST` | `/api/schedules` | `handleApiRequest` (Add Schedule) | Bearer (Worker) | Thiết lập khung giờ làm việc cố định trong tuần theo thứ (`day_of_week`: 0..6) |
+| `DELETE` | `/api/schedules/:id` | `handleApiRequest` (Delete Schedule) | Bearer (Worker) | Xóa một khung giờ làm việc cố định của thợ |
+| `POST` | `/api/exceptions` | `handleApiRequest` (Add Schedule Exception) | Bearer (Worker) | Khai báo ngày nghỉ phép hoặc ngoại lệ lịch làm việc (`exception_date`) |
+| `PATCH` | `/api/admin/kyc/:id` | `handleApiRequest` (Review Worker KYC) | Bearer (Admin Only) | Duyệt hồ sơ hành nghề thợ: cập nhật `verification_status` (`verified` / `rejected`) |
 | `PATCH` | `/api/admin/users/:id` | `handleApiRequest` (Toggle User Active) | Bearer (Admin Only) | Khóa hoặc mở khóa tài khoản người dùng hệ thống (`is_active: boolean`) |
 | `POST` | `/api/admin/services` | `handleApiRequest` (Create Service) | Bearer (Admin Only) | Thêm dịch vụ mới vào danh mục cùng giá cố định/giờ và thời lượng ước tính |
 | `PATCH` | `/api/admin/services/:id` | `handleApiRequest` (Toggle Service Active)| Bearer (Admin Only) | Bật/tắt trạng thái mở bán của dịch vụ (`is_active: boolean`) |
@@ -188,11 +188,11 @@ sequenceDiagram
     participant Repo as Data Access Layer (Supabase / Local DB)
     participant DB as PostgreSQL Database
 
-    Client->>MW: POST /api/bookings (Payload: service_id, provider_id, ward_id, address, time)
+    Client->>MW: POST /api/bookings (Payload: service_id, worker_id, ward_id, address, time)
     Note over MW: Kiểm tra Session Token & Role = 'customer'<br/>Kiểm tra customer_profiles.ward_id (đã Onboard)
     MW-->>Ctrl: Cho phép Request tiếp tục (NextResponse.next)
     
-    Ctrl->>Ctrl: parseBody(req) & Payload Validation<br/>(Kiểm tra service_id, provider_id, ward_id, address)
+    Ctrl->>Ctrl: parseBody(req) & Payload Validation<br/>(Kiểm tra service_id, worker_id, ward_id, address)
     alt Thiếu trường bắt buộc
         Ctrl-->>Client: 400 Bad Request ({ ok: false, error: "Vui lòng điền đầy đủ..." })
     else Dữ liệu hợp lệ
@@ -240,7 +240,7 @@ sequenceDiagram
         RPC->>Lock: SELECT * FROM bookings WHERE booking_id = ? FOR UPDATE
         Lock-->>RPC: Khóa độc quyền bản ghi đơn hàng
         
-        Note over RPC: Kiểm tra Ma trận Trạng thái theo Role:<br/>- Customer: chỉ được hủy khi 'pending'/'confirmed'<br/>- Provider: pending->confirmed/rejected, confirmed->in_progress, in_progress->completed<br/>- Bắt buộc reason nếu từ chối/hủy
+        Note over RPC: Kiểm tra Ma trận Trạng thái theo Role:<br/>- Customer: chỉ được hủy khi 'pending'/'confirmed'<br/>- Worker: pending->confirmed/rejected, confirmed->in_progress, in_progress->completed<br/>- Bắt buộc reason nếu từ chối/hủy
         
         alt Trạng thái chuyển đổi không hợp lệ
             RPC-->>API: RAISE EXCEPTION 'INVALID_TRANSITION'
@@ -276,10 +276,10 @@ Kiến trúc áp dụng chiến lược xử lý lỗi 3 tầng từ Gateway đ�
    - Mã trạng thái HTTP được ánh xạ chuẩn xác theo ngữ nghĩa nghiệp vụ:
      - `400 Bad Request`: Payload thiếu trường dữ liệu bắt buộc, giá trị số âm không hợp lệ, hoặc vi phạm điều kiện tiên quyết (ví dụ: chỉ đơn `completed` mới được đánh giá, đơn `cancelled` không được thanh toán).
      - `403 Forbidden`: Người dùng bị khóa (`is_active = FALSE`), hoặc truy cập trái phân quyền vai trò.
-     - `404 Not Found`: Không tìm thấy tài nguyên theo khóa chính (User, Booking, Provider, Review, Ticket).
+     - `404 Not Found`: Không tìm thấy tài nguyên theo khóa chính (User, Booking, Worker, Review, Ticket).
      - `409 Conflict`: Vi phạm ràng buộc toàn vẹn duy nhất (`UNIQUE constraint`), cụ thể:
        - Trùng số điện thoại tại bảng `users` (`phone_number`).
-       - Trùng số CCCD tại bảng `provider_profiles` (`id_card_number`).
+       - Trùng số CCCD tại bảng `worker_profiles` (`id_card_number`).
        - Trùng đánh giá tại bảng `reviews` (`booking_id` đã có đánh giá).
      - `500 Internal Server Error`: Lỗi kết nối hệ thống hoặc sự cố cơ sở dữ liệu ngoài dự kiến.
 
@@ -308,11 +308,11 @@ Hệ thống kết hợp kiểm tra dữ liệu nhiều lớp (Defense-in-depth)
 
 2. **Ép kiểu nguyên tử & Chuẩn hóa văn bản (Type Casting & Text Sanitization):**
    - Toàn bộ chuỗi đầu vào đều được khử khoảng trắng đầu cuối qua `.trim()` và ép kiểu tường minh (`String()`, `Number()`).
-   - Đảm bảo an toàn kiểu dữ liệu cho các khóa ngoại và trường định danh: chuyển đổi `service_id`, `provider_id`, `customer_id`, `booking_id` thành kiểu số nguyên hoặc UUID tiêu chuẩn.
+   - Đảm bảo an toàn kiểu dữ liệu cho các khóa ngoại và trường định danh: chuyển đổi `service_id`, `worker_id`, `customer_id`, `booking_id` thành kiểu số nguyên hoặc UUID tiêu chuẩn.
    - Ràng buộc giá trị số: kiểm tra `Number.isNaN()` và giới hạn biên giá trị (ví dụ: `p_incidental_cost >= 0`, `rating` bị kẹp trong khoảng `1 <= rating <= 5` bằng `Math.min(5, Math.max(1, rating))`).
 
 3. **Kiểm thực cấu trúc mảng & Quan hệ dữ liệu (Array & Relationship Validation):**
-   - Với các endpoint cập nhật quan hệ nhiều - nhiều (`/api/provider/capabilities`), hệ thống sử dụng `Array.isArray()` để kiểm tra danh sách `service_ids` và `ward_ids`.
+   - Với các endpoint cập nhật quan hệ nhiều - nhiều (`/api/worker/capabilities`), hệ thống sử dụng `Array.isArray()` để kiểm tra danh sách `service_ids` và `ward_ids`.
    - Cơ chế tự động dọn dẹp và ánh xạ lại (Replace/Sync pattern) loại bỏ các khóa ngoại mồ côi hoặc dữ liệu rác.
 
 4. **Kiểm tra trạng thái nghiệp vụ trước giao dịch (Pre-condition Invariant Checks):**

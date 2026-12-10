@@ -144,7 +144,7 @@ Tùy theo chế độ bạn lựa chọn ở Bước 1:
 Nếu bạn đã điền `NEXT_PUBLIC_SUPABASE_URL` và Keys vào `.env.local`:
 1. Mở giao diện **Supabase Studio -> SQL Editor**.
 2. Thực thi `database/migrations/20261124000000_gia_dinh_xanh_schema.sql`, sau đó seed và smoke check theo `docs/DATABASE.md` trên database thử nghiệm sạch.
-3. Không áp dụng `database/company_schema_migration.sql`, `database/monitoring_analytics_migration.sql` hoặc `database/supabase_rpc_functions.sql`; đây là các file notice-only đã nghỉ.
+3. Không áp dụng `database/business_schema_migration.sql`, `database/monitoring_analytics_migration.sql` hoặc `database/supabase_rpc_functions.sql`; đây là các file notice-only đã nghỉ.
 4. Backend, mock, migration và seed cùng dùng contract đã mô tả trong `docs/DATABASE.md`.
 
 ---
@@ -174,11 +174,11 @@ make start
 | :--- | :--- | :--- |
 | **Giao diện Người dùng (User Flow)** | [http://localhost:3000/?mode=user](http://localhost:3000/?mode=user) | Trải nghiệm trực quan tinh gọn dành cho Khách hàng và Thợ, ẩn toàn bộ thuật ngữ kỹ thuật |
 | **Phân hệ Khách hàng (Customer Portal)** | [http://localhost:3000/?mode=user#customer](http://localhost:3000/?mode=user#customer) | Khám phá dịch vụ, đặt lịch hẹn (Booking Wizard) và theo dõi trạng thái đơn hàng trực tiếp |
-| **Phân hệ Đối tác Thợ (Provider Portal)** | [http://localhost:3000/?mode=user#provider](http://localhost:3000/?mode=user#provider) | Sàn nhận việc (Job Board), ca làm việc bấm giờ (Live Timer), cập nhật chi phí phát sinh và ví thu nhập |
+| **Phân hệ Đối tác Thợ (Worker Portal)** | [http://localhost:3000/?mode=user#worker](http://localhost:3000/?mode=user#worker) | Sàn nhận việc (Job Board), ca làm việc bấm giờ (Live Timer), cập nhật chi phí phát sinh và ví thu nhập |
 | **Phân hệ Quản trị (Admin Portal)** | [http://localhost:3000/?mode=user#admin](http://localhost:3000/?mode=user#admin) | Xét duyệt hồ sơ thợ (KYC CCCD), biểu giá dịch vụ, quản lý tài khoản và hỗ trợ xử lý khiếu nại |
 | **Đặc tả 34 Màn hình (Dev Spec Flow)** | [http://localhost:3000/?mode=dev](http://localhost:3000/?mode=dev) | Chế độ Developer xem màn hình UI và bảng dữ liệu liên quan |
 | **Kiểm tra trạng thái hệ thống (API Health Check)** | [http://localhost:3000/api/status](http://localhost:3000/api/status) | Trả về JSON trạng thái kết nối DB (Local Store hoặc Supabase) và số lượng bản ghi 16 bảng |
-| **Tải cấu trúc dữ liệu khởi tạo (Bootstrap API)** | [http://localhost:3000/api/bootstrap](http://localhost:3000/api/bootstrap) | API cung cấp 16 bảng dữ liệu và View `provider_public_profiles` cho Frontend |
+| **Tải cấu trúc dữ liệu khởi tạo (Bootstrap API)** | [http://localhost:3000/api/bootstrap](http://localhost:3000/api/bootstrap) | API cung cấp 16 bảng dữ liệu và View `worker_public_profiles` cho Frontend |
 | **Hộp thư thử nghiệm Mailpit (Nếu chạy Docker)** | [http://localhost:8025](http://localhost:8025) | Giao diện Web xem email thông báo đặt lịch, xác nhận đơn hàng |
 
 ---
@@ -200,7 +200,7 @@ make test
 *(Lệnh thực tế thực thi: `node --test test/api.test.js`)*
 
 ### 2. Kiểm thử luồng giao diện End-to-End (E2E Flow Verification)
-Kiểm tra điều hướng giữa 4 cổng thông tin (Customer, Provider, Admin, Auth) và chụp ảnh màn hình kiểm toán:
+Kiểm tra điều hướng giữa 4 cổng thông tin (Customer, Worker, Admin, Auth) và chụp ảnh màn hình kiểm toán:
 
 ```bash
 # Chạy script xác thực luồng giao diện tự động

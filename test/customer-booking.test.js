@@ -23,15 +23,15 @@ function createHarness({ mode = "broadcast", missing = null, response } = {}) {
   if (missing) fields[missing].value = "";
   const db = {
     services: [{ service_id: 301, is_active: true, price: 180000, pricing_type: "fixed" }],
-    provider_public_profiles: [{ provider_id: 201 }],
-    provider_services: [{ provider_id: 201, service_id: 301 }],
+    worker_public_profiles: [{ worker_id: 201 }],
+    worker_services: [{ worker_id: 201, service_id: 301 }],
     bookings: [],
     booking_status_history: [],
   };
   const state = {
     activeUserId: "customer-user-1", activeCustomerId: 101, selectedServiceId: 301,
-    selectedProviderId: mode === "direct" ? 201 : null,
-    wizardProviderMode: mode, bookingHours: 3, currentScreen: "1.2",
+    selectedWorkerId: mode === "direct" ? 201 : null,
+    wizardWorkerMode: mode, bookingHours: 3, currentScreen: "1.2",
     wizardDraft: { notes: "" }, selectedBookingId: null,
   };
   const events = [];
@@ -59,7 +59,7 @@ function createHarness({ mode = "broadcast", missing = null, response } = {}) {
       const id = mode === "direct" ? "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a91" : 91;
       return { ok: true, booking: {
         booking_id: id, customer_id: payload.customer_id, service_id: payload.service_id,
-        provider_id: payload.provider_id, dispatch_type: mode, scheduled_time: payload.scheduled_time,
+        worker_id: payload.worker_id, dispatch_type: mode, scheduled_time: payload.scheduled_time,
         address: payload.address, ward_id: payload.ward_id, total_amount: payload.total_amount, status: "pending",
       }, history: { booking_id: id, new_status: "pending" } };
     },
@@ -75,7 +75,7 @@ test("Customer booking broadcast sends matching wizard data and tracks only serv
   assert.ok(request);
   assert.equal(request.url, "/api/bookings");
   assert.deepEqual(request.payload, {
-    customer_id: 101, provider_id: null, service_id: 301,
+    customer_id: 101, worker_id: null, service_id: 301,
     scheduled_time: new Date(h.fields.wizScheduledTime.value).toISOString(),
     total_amount: 180000, address: "21 Đường Hoa Mai", ward_id: "27403",
     latitude: 10.77, longitude: 106.7, notes: "Gọi trước khi đến", changed_by: "customer-user-1",
@@ -85,11 +85,11 @@ test("Customer booking broadcast sends matching wizard data and tracks only serv
   assert.ok(h.events.some((event) => event.type === "go" && event.args[0] === "1.3"));
 });
 
-test("Customer booking direct mode sends selected provider and matching server response", async () => {
+test("Customer booking direct mode sends selected worker and matching server response", async () => {
   const h = createHarness({ mode: "direct" });
   await h.submit();
   const request = h.events.find((event) => event.type === "request");
-  assert.equal(request.payload.provider_id, 201);
+  assert.equal(request.payload.worker_id, 201);
   assert.equal(h.db.bookings[0].dispatch_type, "direct");
   assert.ok(h.events.some((event) => event.type === "go" && event.args[0] === "1.3"));
 });
@@ -118,9 +118,9 @@ test("Customer booking missing required values does not call API", async () => {
   }
 });
 
-test("Customer booking direct mode rejects a provider that is not in the eligible service list", async () => {
+test("Customer booking direct mode rejects a worker that is not in the eligible service list", async () => {
   const h = createHarness({ mode: "direct" });
-  h.state.selectedProviderId = 999;
+  h.state.selectedWorkerId = 999;
   await h.submit();
   assert.equal(h.events.some((event) => event.type === "request"), false);
   assert.equal(h.db.bookings.length, 0);

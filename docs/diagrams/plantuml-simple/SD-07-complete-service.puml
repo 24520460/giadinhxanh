@@ -10,7 +10,7 @@ skinparam NoteBorderColor #F59E0B
 
 title SD-07: Thực hiện, Hoàn tất dịch vụ (Phụ phí) & Quyết toán\n(Gộp FR-BOOK-05, FR-BOOK-06, FR-BOOK-07, FR-BOOK-09 & FR-NOT-001)
 
-actor "Provider" as Prov #EBF2EE
+actor "Worker" as Prov #EBF2EE
 boundary "Web UI" as UI #FFFFFF
 control "API / Backend" as API #FFFFFF
 database "PostgreSQL" as DB #F1F3F5

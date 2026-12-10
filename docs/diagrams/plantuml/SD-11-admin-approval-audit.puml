@@ -10,7 +10,7 @@ skinparam NoteBorderColor #F59E0B
 skinparam BoxPadding 10
 skinparam ParticipantPadding 10
 
-title SD-11: Admin Phê duyệt Provider, Kiểm duyệt Nội dung & Ghi Nhật ký Kiểm toán (Audit Log)\n(Gộp FR-ADMIN-003, FR-ADMIN-004, FR-ADMIN-007, FR-ADMIN-009, FR-REV-005 & FR-SVC-03)
+title SD-11: Admin Phê duyệt Worker, Kiểm duyệt Nội dung & Ghi Nhật ký Kiểm toán (Audit Log)\n(Gộp FR-ADMIN-003, FR-ADMIN-004, FR-ADMIN-007, FR-ADMIN-009, FR-REV-005 & FR-SVC-03)
 
 actor "Admin\n(Quản trị viên)" as Admin #FEF08A
 boundary "Web UI\n(Admin Portal)" as UI #FFFFFF
@@ -24,18 +24,18 @@ Admin -> UI: 1a. Xem danh sách hồ sơ thợ chờ duyệt (verification_statu
 activate Admin
 activate UI
 
-Admin -> UI: 2a. Nhấn "Phê duyệt đối tác" (Approve Provider)
-UI -> API: 3a. PATCH /api/admin/providers/:id/verify\n{ action: 'approve' }
+Admin -> UI: 2a. Nhấn "Phê duyệt đối tác" (Approve Worker)
+UI -> API: 3a. PATCH /api/admin/workers/:id/verify\n{ action: 'approve' }
 activate API
 
 API -> API: 4a. Xác thực quyền Admin (RBAC: req.user.role === 'admin')
 
-group Transaction: Phê duyệt Provider & Ghi Audit Log
+group Transaction: Phê duyệt Worker & Ghi Audit Log
     API -> DB: 5a. Bắt đầu Transaction
     activate DB
     
-    API -> DB: 6a. UPDATE provider_profiles\nSET verification_status = 'verified', updated_at = NOW()\nWHERE provider_id = :provider_id\nRETURNING user_id
-    DB --> API: 7a. provider_profiles updated, trả về user_id
+    API -> DB: 6a. UPDATE worker_profiles\nSET verification_status = 'verified', updated_at = NOW()\nWHERE worker_id = :worker_id\nRETURNING user_id
+    DB --> API: 7a. worker_profiles updated, trả về user_id
     
     API -> DB: 8a. UPDATE users\nSET is_active = true, updated_at = NOW()\nWHERE user_id = :user_id
     DB --> API: 9a. users updated (is_active = true)
@@ -45,7 +45,7 @@ group Transaction: Phê duyệt Provider & Ghi Audit Log
         Mọi thao tác quản trị viên bắt buộc phải lưu vết không thể xóa sửa
     end note
     
-    API -> DB: 10a. INSERT INTO audit_logs (\n  actor_id, action, target_entity, target_id, details\n) VALUES (\n  :admin_id, 'APPROVE_PROVIDER', 'provider_profiles', :provider_id,\n  'Đã đối soát CCCD hợp lệ và kích hoạt tài khoản thợ'\n)
+    API -> DB: 10a. INSERT INTO audit_logs (\n  actor_id, action, target_entity, target_id, details\n) VALUES (\n  :admin_id, 'APPROVE_WORKER', 'worker_profiles', :worker_id,\n  'Đã đối soát CCCD hợp lệ và kích hoạt tài khoản thợ'\n)
     DB --> API: 11a. Audit log recorded
     
     API -> DB: 12a. COMMIT TRANSACTION
@@ -72,17 +72,17 @@ group Transaction: Ẩn Review, Tính lại Điểm & Ghi Audit Log
     API -> DB: 20b. Bắt đầu Transaction
     activate DB
     
-    API -> DB: 21b. UPDATE reviews\nSET is_visible = false, updated_at = NOW()\nWHERE review_id = :review_id\nRETURNING provider_id
-    DB --> API: 22b. Review hidden, trả về provider_id
+    API -> DB: 21b. UPDATE reviews\nSET is_visible = false, updated_at = NOW()\nWHERE review_id = :review_id\nRETURNING worker_id
+    DB --> API: 22b. Review hidden, trả về worker_id
     
     note over API, DB
         Tái tính toán lại Điểm trung bình và Tổng review sau khi loại bỏ review bị ẩn
     end note
     
-    API -> DB: 23b. SELECT ROUND(AVG(rating)::numeric, 1) as avg_rating, COUNT(review_id) as total_rev\nFROM reviews WHERE provider_id = :provider_id AND is_visible = true
+    API -> DB: 23b. SELECT ROUND(AVG(rating)::numeric, 1) as avg_rating, COUNT(review_id) as total_rev\nFROM reviews WHERE worker_id = :worker_id AND is_visible = true
     DB --> API: 24b. Điểm số mới sau kiểm duyệt
     
-    API -> DB: 25b. UPDATE provider_profiles\nSET average_rating = COALESCE(:avg_rating, 5.0), total_reviews = :total_rev\nWHERE provider_id = :provider_id
+    API -> DB: 25b. UPDATE worker_profiles\nSET average_rating = COALESCE(:avg_rating, 5.0), total_reviews = :total_rev\nWHERE worker_id = :worker_id
     DB --> API: 26b. Điểm của thợ đã được cập nhật chuẩn xác
     
     API -> DB: 27b. INSERT INTO audit_logs (\n  actor_id, action, target_entity, target_id, details\n) VALUES (\n  :admin_id, 'MODERATE_REVIEW_HIDE', 'reviews', :review_id,\n  'Ẩn đánh giá vi phạm thuần phong mỹ tục'\n)

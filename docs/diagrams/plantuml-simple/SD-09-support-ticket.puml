@@ -10,7 +10,7 @@ skinparam NoteBorderColor #F59E0B
 
 title SD-09: Tạo & Xử lý Phiếu hỗ trợ (Support Ticket & Ghi chú nội bộ)\n(Gộp FR-TKT-001, FR-TKT-003, FR-TKT-004, FR-TKT-005, FR-TKT-006, FR-TKT-007 & FR-ADMIN-008)
 
-actor "User\n(Customer/Provider)" as User #EBF2EE
+actor "User\n(Customer/Worker)" as User #EBF2EE
 actor "Admin" as Admin #FEF08A
 boundary "Web UI" as UI #FFFFFF
 control "API / Backend" as API #FFFFFF

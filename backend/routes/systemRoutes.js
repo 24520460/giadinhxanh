@@ -72,7 +72,7 @@ async function handleSystemRoutes(ctx) {
       tableCounts.ward = (db.ward || []).length;
       tableCounts.users = (db.users || []).length;
       tableCounts.customer_profiles = (db.customer_profiles || []).length;
-      tableCounts.provider_profiles = (db.provider_profiles || []).length;
+      tableCounts.worker_profiles = (db.worker_profiles || []).length;
       tableCounts.service_categories = (db.service_categories || []).length;
       tableCounts.services = (db.services || []).length;
       tableCounts.bookings = (db.bookings || []).length;
@@ -130,10 +130,10 @@ async function handleSystemRoutes(ctx) {
         // Admins are authorized to inspect all operational records.
       } else if (authUser?.role === "customer" && actor?.customerId) {
         data.bookings = bookings.filter((b) => String(b.customer_id) === String(actor.customerId));
-      } else if (authUser?.role === "provider" && actor?.providerId) {
-        data.bookings = bookings.filter((b) => String(b.provider_id) === String(actor.providerId));
-      } else if (authUser?.role === "company" && actor?.companyId) {
-        data.bookings = bookings.filter((b) => String(b.company_id) === String(actor.companyId));
+      } else if (authUser?.role === "worker" && actor?.workerId) {
+        data.bookings = bookings.filter((b) => String(b.worker_id) === String(actor.workerId));
+      } else if (authUser?.role === "business" && actor?.businessId) {
+        data.bookings = bookings.filter((b) => String(b.business_id) === String(actor.businessId));
       } else {
         data.bookings = [];
       }
@@ -143,8 +143,8 @@ async function handleSystemRoutes(ctx) {
       const customerId = actor?.customerId == null ? null : String(actor.customerId);
       data.users = isAdmin ? (data.users || []) : userId ? (data.users || []).filter((u) => String(u.user_id) === userId) : [];
       data.customer_profiles = isAdmin ? (data.customer_profiles || []) : userId ? (data.customer_profiles || []).filter((p) => String(p.user_id) === userId) : [];
-      data.provider_profiles = isAdmin ? (data.provider_profiles || []) : userId ? (data.provider_profiles || []).filter((p) => String(p.user_id) === userId) : [];
-      data.company_profiles = isAdmin ? (data.company_profiles || []) : userId ? (data.company_profiles || []).filter((p) => String(p.user_id) === userId) : [];
+      data.worker_profiles = isAdmin ? (data.worker_profiles || []) : userId ? (data.worker_profiles || []).filter((p) => String(p.user_id) === userId) : [];
+      data.business_profiles = isAdmin ? (data.business_profiles || []) : userId ? (data.business_profiles || []).filter((p) => String(p.user_id) === userId) : [];
       data.favorites = isAdmin ? (data.favorites || []) : customerId ? (data.favorites || []).filter((f) => String(f.customer_id) === customerId) : [];
       data.customer_addresses = isAdmin ? (data.customer_addresses || []) : customerId ? (data.customer_addresses || []).filter((a) => String(a.customer_id) === customerId) : [];
       data.notifications = isAdmin ? (data.notifications || []) : userId ? (data.notifications || []).filter((n) => String(n.user_id) === userId) : [];

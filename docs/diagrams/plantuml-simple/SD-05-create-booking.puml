@@ -20,7 +20,7 @@ Cust -> UI: 1. Chọn Dịch vụ, Thợ, Giờ hẹn (>= 2h tới), Địa ch�
 activate Cust
 activate UI
 
-UI -> API: 2. POST /api/bookings (service_id, provider_id, booking_time, address)
+UI -> API: 2. POST /api/bookings (service_id, worker_id, booking_time, address)
 activate API
 
 group Transaction: Kiểm tra & Khởi tạo Đơn Đặt lịch

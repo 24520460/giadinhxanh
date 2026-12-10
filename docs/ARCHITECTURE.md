@@ -13,13 +13,13 @@ Dự án được xây dựng theo mô hình **Modular Monolith & Two-Tier Archi
   * *Chế độ Nhà phát triển (`dev mode`):* Hiển thị danh mục 34 UI phân theo 4 phân hệ nghiệp vụ và các bảng dữ liệu liên quan.
 * **Application & Gateway Layer (Backend):** Node.js dùng HTTP module chuẩn, với entrypoint `server.js` và phần định tuyến/tĩnh trong `backend/app.js`. Backend chia theo config, db, middleware, routes, services và utils; sử dụng `@supabase/supabase-js` khi tích hợp Supabase.
 * **Hybrid Data Layer (Cơ sở dữ liệu lai):**
-  * *Primary Cloud Database:* PostgreSQL contract cho backend/mock nằm tại `database/migrations/20261124000000_gia_dinh_xanh_schema.sql`, gồm users/customer/provider/company, catalog, broadcast/direct bookings, support, notifications và monitoring. Chi tiết mapping và cách áp dụng tại `docs/DATABASE.md`; booking workflow chạy qua Node routes, không gọi Supabase RPC.
+  * *Primary Cloud Database:* PostgreSQL contract cho backend/mock nằm trong `database/migrations/`, gồm users/customer/worker/business, catalog, broadcast/direct bookings, support, notifications và monitoring. Cách áp dụng nằm tại `docs/DATABASE.md`. Booking workflow chạy qua các route Node.
   * *Persistent Local Fallback Store:* Tệp JSON runtime (`backend/data/local-db.json`) được khởi tạo từ seed/schema dùng chung tại `shared/db-mock.js`.
 
 ### 1.2. Mục tiêu Nghiệp vụ Cốt lõi (Business Objectives)
 Gia Đình Xanh giải quyết bài toán kết nối theo thời gian thực và quản lý vòng đời dịch vụ chăm sóc gia đình tại chỗ (Home Service Booking) tại Việt Nam (hiện hỗ trợ các khu vực thuộc TP. Hồ Chí Minh, Hà Nội, Đà Nẵng):
 1. **Khách hàng (Customer):** Tìm kiếm dịch vụ theo phân loại, cấu hình thời lượng và định vị theo Phường/Xã (`ward_id`), kiểm tra lịch rảnh của thợ (`availability_schedules`), theo dõi trạng thái đơn hàng trực tiếp (`Live Tracking`), thanh toán và đánh giá minh bạch (`reviews`).
-2. **Đối tác Thợ (Provider):** Đăng ký hồ sơ xác thực danh tính (CCCD), đăng ký kỹ năng chuyên môn (`provider_services`) và khu vực nhận việc (`provider_areas`), nhận việc từ sàn công khai, ghi nhận ca làm việc thực tế (`Live Timer`), kê khai phụ phí phát sinh (`total_incidental`) và theo dõi ví thu nhập.
+2. **Đối tác Thợ (Worker):** Đăng ký hồ sơ xác thực danh tính (CCCD), đăng ký kỹ năng chuyên môn (`worker_services`) và khu vực nhận việc (`worker_areas`), nhận việc từ sàn công khai, ghi nhận ca làm việc thực tế (`Live Timer`), kê khai phụ phí phát sinh (`total_incidental`) và theo dõi ví thu nhập.
 3. **Quản trị viên (Admin):** Điều phối vận hành đơn hàng, duyệt hồ sơ thợ (KYC Review), cấu hình bảng giá và danh mục dịch vụ, xử lý khiếu nại (`support_tickets`), điều chỉnh hóa đơn và phân quyền tài khoản (`users.is_active`).
 4. **Tính trung thực & Kiểm toán:** Tuyệt đối không đưa vào các cam kết vượt ngoài phạm vi cơ sở dữ liệu; toàn bộ thay đổi trạng thái và chi phí bắt buộc phải được ghi nhận bất biến trong bảng nhật ký trạng thái (`booking_status_history`).
 
@@ -33,7 +33,7 @@ Bảng dưới đây tổng hợp đầy đủ ngăn xếp công nghệ được
 | :--- | :--- | :--- | :--- |
 | **Runtime & Language** | Node.js | `>= 20.0.0` (xác định tại `package.json`) | Môi trường thực thi phía Server |
 | | JavaScript | CommonJS phía server; browser JavaScript trong `public/js/app.js`; seed CommonJS/UMD tại `shared/db-mock.js` | Chưa dùng React, TypeScript hoặc frontend bundler |
-| | SQL / PL/pgSQL | PostgreSQL (`database/migrations/20261124000000_gia_dinh_xanh_schema.sql`) | Contract hiện hành; các file SQL standalone cũ đã nghỉ |
+| | SQL / PL/pgSQL | PostgreSQL (`database/migrations/`) | Schema và migration dùng cho backend |
 | | HTML5 & CSS3 | Native Web Standards (CSS Variables, Logical Viewports, `:user-invalid`, Native `<dialog>`) | Không dùng Tailwind/Bootstrap; tự xây dựng Design System |
 | **Web Frameworks & Core Libs** | HTTP Server | Node.js Native `http` module (`server.js`) | Không sử dụng Express, Fastify hay Koa |
 | | Database SDK | `@supabase/supabase-js` v2.49.1 (`package.json`) | Backend giao tiếp với Supabase qua REST; booking workflows chạy bằng Node routes |
@@ -142,11 +142,11 @@ Các điểm kết nối quan trọng:
   * *Chế độ Supabase:* Tích hợp với dịch vụ `auth.users` của Supabase qua JWT Bearer token và khóa công khai `anon_key`. Định danh người dùng thông qua hàm `auth.uid()`.
   * *Chế độ Local Mock:* Quản lý phiên làm việc qua đối tượng `db.session` với 4 định danh cố định đại diện cho các vai trò:
     * Khách hàng: `Nguyễn Minh Thảo` (`user_id`: `a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11`, `customer_id`: `101`).
-    * Đối tác Thợ: `Đặng Thị Mai Lan` (`user_id`: `b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21`, `provider_id`: `201`).
+    * Đối tác Thợ: `Đặng Thị Mai Lan` (`user_id`: `b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21`, `worker_id`: `201`).
     * Quản trị viên: `Nguyễn Quang Hào` (`user_id`: `c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99`, `role`: `admin`).
     * Khách vãng lai (`anon`).
 * **Phân quyền truy cập (Role-Based Access Control - RBAC):**
-  * Được phân định chặt chẽ bởi ENUM `user_role` (`customer`, `provider`, `admin`).
+  * Được phân định chặt chẽ bởi ENUM `user_role` (`customer`, `worker`, `admin`).
   * *Ở tầng Cơ sở dữ liệu:* RLS chặn truy cập trực tiếp bảng riêng tư. Quyền theo booking và máy trạng thái được kiểm tra tại Node routes trước khi backend dùng service-role client ghi PostgreSQL.
   * *Ở tầng Giao diện:* Kiểm soát hiển thị động qua hàm `renderUserTopbar()` và bộ lọc quyền hạn màn hình trong `public/js/app.js`.
 
@@ -165,5 +165,5 @@ Các điểm kết nối quan trọng:
 * **Tracing & APM:** **Not configured/Found** (Chưa tích hợp OpenTelemetry, Jaeger, Datadog hay New Relic).
 * **Kiểm tra Sức khỏe Hệ thống (Health Check & Diagnostics):**
   * Cung cấp endpoint chẩn đoán chuyên dụng `GET /api/status`.
-  * Trả về chi tiết: Trạng thái kết nối Supabase, chế độ lưu trữ hiện tại (`supabase` hoặc `local_sql_store`), kiểm tra sự tồn tại của các biến môi trường, và số lượng bản ghi thực tế của 10 bảng trọng yếu (`users`, `customer_profiles`, `provider_profiles`, `services`, `bookings`, `reviews`, `support_tickets`,...).
+  * Trả về chi tiết: Trạng thái kết nối Supabase, chế độ lưu trữ hiện tại (`supabase` hoặc `local_sql_store`), kiểm tra sự tồn tại của các biến môi trường, và số lượng bản ghi thực tế của 10 bảng trọng yếu (`users`, `customer_profiles`, `worker_profiles`, `services`, `bookings`, `reviews`, `support_tickets`,...).
 * **Đo lường & Kiểm định Chất lượng Giao diện (Visual UI Auditing):** Tích hợp công cụ đo lường Chrome DevTools Protocol (`inspect.mjs`) thông qua lệnh `npm run inspect` để tự động hóa việc đo kiểm độ tương phản WCAG AA, kích thước typography, số dòng hiển thị tiêu đề và chụp ảnh màn hình tự động ở 3 kích thước: Desktop (`1440px`), Tablet (`768px`) và Mobile (`390px`).

@@ -199,7 +199,7 @@ async function submitAiMessage(text, input) {
       role: "assistant",
       content: res.reply,
       recommended_services: res.recommended_services || [],
-      recommended_providers: res.recommended_providers || [],
+      recommended_workers: res.recommended_workers || [],
       created_at: new Date().toISOString(),
     });
     renderAiMessages();

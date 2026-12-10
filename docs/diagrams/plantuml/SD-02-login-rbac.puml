@@ -12,7 +12,7 @@ skinparam ParticipantPadding 10
 
 title SD-02: Đăng nhập & Điều hướng Phân quyền theo Role / Trạng thái\n(Gộp FR-AUTH-03 & FR-AUTH-06)
 
-actor "User\n(Customer/Provider/Admin)" as User #EBF2EE
+actor "User\n(Customer/Worker/Admin)" as User #EBF2EE
 boundary "Web UI\n(Gia Đình Xanh)" as UI #FFFFFF
 control "API / Backend\n(Node.js / Express)" as API #FFFFFF
 participant "Supabase Auth\n(GoTrue Service)" as Auth #E0F2FE
@@ -68,8 +68,8 @@ else Xác thực Auth thành công
         
         alt role == 'admin'
             UI -> UI: 13a. Lưu session & Chuyển hướng đến Admin Portal (/admin-dashboard)
-        else role == 'provider'
-            UI -> UI: 13b. Lưu session & Chuyển hướng đến Provider Portal (/provider-schedule)
+        else role == 'worker'
+            UI -> UI: 13b. Lưu session & Chuyển hướng đến Worker Portal (/worker-schedule)
         else role == 'customer'
             UI -> UI: 13c. Lưu session & Chuyển hướng đến Khách hàng Portal (/home)
         end

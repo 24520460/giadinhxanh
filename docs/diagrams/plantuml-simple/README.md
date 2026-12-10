@@ -28,17 +28,17 @@ Thư mục **`plantuml-simple/`** được tạo ra nhằm phục vụ việc đ
 
 | STT | Mã SD | Tên Sơ Đồ | Mã FR Liên Quan | File Tinh Gọn (.puml) | File Chi Tiết Gốc |
 | :---: | :---: | :--- | :--- | :--- | :--- |
-| **01** | `SD-01` | Đăng ký Provider & Thiết lập khu vực hoạt động | `FR-AUTH-02`, `FR-PROV-03` | [SD-01-register-provider.puml](file:///plantuml-simple/SD-01-register-provider.puml) | [SD-01 gốc](file:///plantuml/SD-01-register-provider.puml) |
+| **01** | `SD-01` | Đăng ký Worker & Thiết lập khu vực hoạt động | `FR-AUTH-02`, `FR-PROV-03` | [SD-01-register-worker.puml](file:///plantuml-simple/SD-01-register-worker.puml) | [SD-01 gốc](file:///plantuml/SD-01-register-worker.puml) |
 | **02** | `SD-02` | Đăng nhập & Điều hướng phân quyền Role/Status | `FR-AUTH-03`, `FR-AUTH-06` | [SD-02-login-rbac.puml](file:///plantuml-simple/SD-02-login-rbac.puml) | [SD-02 gốc](file:///plantuml/SD-02-login-rbac.puml) |
 | **03** | `SD-03` | Tìm kiếm, Lọc dịch vụ & Hiển thị Bản đồ | `FR-SEARCH-01, 02, 03`, `FR-MAP-01` | [SD-03-search-filter-map.puml](file:///plantuml-simple/SD-03-search-filter-map.puml) | [SD-03 gốc](file:///plantuml/SD-03-search-filter-map.puml) |
 | **04** | `SD-04` | Cấu hình lịch rảnh, Ngoại lệ & Kiểm tra xung đột | `FR-AVAIL-01, 02, 04` | [SD-04-availability-conflict.puml](file:///plantuml-simple/SD-04-availability-conflict.puml) | [SD-04 gốc](file:///plantuml/SD-04-availability-conflict.puml) |
 | **05** | `SD-05` | Tạo yêu cầu Booking (Kiểm tra, Chống trùng & Snapshot) | `FR-CUST-03`, `FR-AVAIL-03, 04`, `FR-BOOK-01, 02, 07`, `FR-NOT-001` | [SD-05-create-booking.puml](file:///plantuml-simple/SD-05-create-booking.puml) | [SD-05 gốc](file:///plantuml/SD-05-create-booking.puml) |
 | **06** | `SD-06` | Phản hồi Booking (Accept -> confirmed, Reject/Cancel, Cron 24h) | `FR-BOOK-03, 04, 07`, `FR-NOT-001, 004` | [SD-06-respond-booking.puml](file:///plantuml-simple/SD-06-respond-booking.puml) | [SD-06 gốc](file:///plantuml/SD-06-respond-booking.puml) |
 | **07** | `SD-07` | Thực hiện, Hoàn tất dịch vụ (Phụ phí) & Quyết toán | `FR-BOOK-05, 06, 07, 09`, `FR-NOT-001` | [SD-07-complete-service.puml](file:///plantuml-simple/SD-07-complete-service.puml) | [SD-07 gốc](file:///plantuml/SD-07-complete-service.puml) |
-| **08** | `SD-08` | Gửi Đánh giá & Tính lại điểm hiệu suất Provider | `FR-REV-001, 002, 006, 007`, `FR-PROV-05` | [SD-08-review-rating.puml](file:///plantuml-simple/SD-08-review-rating.puml) | [SD-08 gốc](file:///plantuml/SD-08-review-rating.puml) |
+| **08** | `SD-08` | Gửi Đánh giá & Tính lại điểm hiệu suất Worker | `FR-REV-001, 002, 006, 007`, `FR-PROV-05` | [SD-08-review-rating.puml](file:///plantuml-simple/SD-08-review-rating.puml) | [SD-08 gốc](file:///plantuml/SD-08-review-rating.puml) |
 | **09** | `SD-09` | Tạo & Xử lý Ticket hỗ trợ (Ghi chú nội bộ) | `FR-TKT-001, 003..007`, `FR-ADMIN-008` | [SD-09-support-ticket.puml](file:///plantuml-simple/SD-09-support-ticket.puml) | [SD-09 gốc](file:///plantuml/SD-09-support-ticket.puml) |
 | **10** | `SD-10` | Tư vấn dịch vụ qua AI Chatbot (Grounding thực tế) | `FR-AI-001, 003..008` | [SD-10-ai-chatbot.puml](file:///plantuml-simple/SD-10-ai-chatbot.puml) | [SD-10 gốc](file:///plantuml/SD-10-ai-chatbot.puml) |
-| **11** | `SD-11` | Admin Phê duyệt Provider, Kiểm duyệt & Ghi Audit Log | `FR-ADMIN-003, 004, 007, 009`, `FR-REV-005`, `FR-SVC-03` | [SD-11-admin-approval-audit.puml](file:///plantuml-simple/SD-11-admin-approval-audit.puml) | [SD-11 gốc](file:///plantuml/SD-11-admin-approval-audit.puml) |
+| **11** | `SD-11` | Admin Phê duyệt Worker, Kiểm duyệt & Ghi Audit Log | `FR-ADMIN-003, 004, 007, 009`, `FR-REV-005`, `FR-SVC-03` | [SD-11-admin-approval-audit.puml](file:///plantuml-simple/SD-11-admin-approval-audit.puml) | [SD-11 gốc](file:///plantuml/SD-11-admin-approval-audit.puml) |
 
 ---
 

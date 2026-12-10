@@ -6,7 +6,7 @@
 
 ### TỔNG QUAN QUY MÔ HỆ THỐNG
 * **Tổng số lượng:** **34 màn hình & hộp thoại (19 Pages + 15 Modals / Drawers / Components)**.
-* **Số phân hệ:** **4 phân hệ nghiệp vụ** độc lập, bảo mật phân quyền theo `users.role` (`customer`, `provider`, `admin`).
+* **Số phân hệ:** **4 phân hệ nghiệp vụ** độc lập, bảo mật phân quyền theo `users.role` (`customer`, `worker`, `admin`).
 * **Database liên kết:** Màn hình dùng Local Store cho dữ liệu demo; PostgreSQL/Supabase contract được định nghĩa tại `database/migrations/20261124000000_gia_dinh_xanh_schema.sql` và `docs/DATABASE.md`.
 * **Phong cách thiết kế:** 
   - Khách hàng (Trang chủ & Đặt lịch): *The page is the object* (Stationery, Care Charter, Menu Pricing).
@@ -20,11 +20,11 @@
 
 ### 0.1. Đăng nhập / Đăng ký / Khôi phục mật khẩu (Page)
 * **Bảng dữ liệu:** `auth.users`, `public.users`.
-* **Mục đích Production:** Cổng xác thực bắt buộc để lấy `auth.uid()` cho toàn bộ các hàm RLS (`is_admin()`, `current_customer_id()`, `current_provider_id()`) và gán vai trò ban đầu.
+* **Mục đích Production:** Cổng xác thực bắt buộc để lấy `auth.uid()` cho toàn bộ các hàm RLS (`is_admin()`, `current_customer_id()`, `current_worker_id()`) và gán vai trò ban đầu.
 * **Thành phần UI:**
   - Tabs chuyển đổi: *Đăng nhập*, *Đăng ký*, *Quên mật khẩu*.
   - Khối Đăng nhập: Input Email/Phone, Input Password, Nút "Đăng nhập".
-  - Khối Đăng ký: Input Họ và tên (`users.full_name`), Input SĐT (`users.phone_number` - UNIQUE), Input Email định danh, Radio chọn vai trò (`customer` hoặc `provider` theo RLS `users_insert_own`), Nút "Tạo tài khoản".
+  - Khối Đăng ký: Input Họ và tên (`users.full_name`), Input SĐT (`users.phone_number` - UNIQUE), Input Email định danh, Radio chọn vai trò (`customer` hoặc `worker` theo RLS `users_insert_own`), Nút "Tạo tài khoản".
   - Khối Quên mật khẩu: Input Email, Nút "Gửi yêu cầu khôi phục".
 
 ### 0.2. Thiết lập hồ sơ Khách hàng (Customer Onboarding) (Page Step Form)
@@ -38,18 +38,18 @@
   - Bản đồ & Tọa độ GPS (`customer_profiles.latitude`, `longitude`).
   - Nút "Hoàn tất thiết lập & Vào trang chủ".
 
-### 0.3. Đăng ký hành nghề Thợ (Provider Onboarding) (Page Step Form)
-* **Bảng dữ liệu:** `users`, `provider_profiles`, `provider_services`, `provider_areas`.
+### 0.3. Đăng ký hành nghề Thợ (Worker Onboarding) (Page Step Form)
+* **Bảng dữ liệu:** `users`, `worker_profiles`, `worker_services`, `worker_areas`.
 * **Mục đích Production:** Bắt buộc thu thập CCCD (`id_card_number` UNIQUE NOT NULL), ảnh đại diện, chuyên môn và địa bàn hoạt động để khởi tạo hồ sơ ở trạng thái `pending` chờ Admin duyệt.
 * **Thành phần UI:**
   - Bước 1: Số CCCD/CMND (`id_card_number`), Tải ảnh đại diện (`avatar_url`), Giới thiệu kinh nghiệm (`info`).
-  - Bước 2: Danh sách dịch vụ đăng ký nhận làm (`provider_services` liên kết `services`).
-  - Bước 3: Danh sách Phường/Xã hoạt động (`provider_areas` liên kết `ward`).
+  - Bước 2: Danh sách dịch vụ đăng ký nhận làm (`worker_services` liên kết `services`).
+  - Bước 3: Danh sách Phường/Xã hoạt động (`worker_areas` liên kết `ward`).
   - Nút "Gửi hồ sơ xét duyệt" (khởi tạo `verification_status = 'pending'`).
 
 ### 0.4. Trạng thái Hồ sơ Thợ (Chờ duyệt / Bị từ chối) (Page Status Screen)
-* **Bảng dữ liệu:** `provider_profiles` (`verification_status`).
-* **Mục đích Production:** RLS chặn thợ chưa đạt trạng thái `verified` xuất hiện trên View `provider_public_profiles`. Cần màn hình thông báo đang chờ duyệt hoặc cho phép nộp lại CCCD/hồ sơ nếu bị `rejected`.
+* **Bảng dữ liệu:** `worker_profiles` (`verification_status`).
+* **Mục đích Production:** RLS chặn thợ chưa đạt trạng thái `verified` xuất hiện trên View `worker_public_profiles`. Cần màn hình thông báo đang chờ duyệt hoặc cho phép nộp lại CCCD/hồ sơ nếu bị `rejected`.
 * **Thành phần UI:**
   - Badge trạng thái: `pending` (Đang chờ duyệt) hoặc `rejected` (Bị từ chối).
   - Khối thông báo tiến độ thẩm định hồ sơ.
@@ -77,14 +77,14 @@
   - Danh mục dịch vụ dạng thực đơn (Menu-Style Catalog): Phân nhóm theo `service_categories.parent_id`, liệt kê thẻ dịch vụ (`title`, `price`, `pricing_type`, `estimated_duration`), nút trái tim lưu yêu thích (bảng `favorites`).
 
 ### 1.2. Cấu hình dịch vụ trước khi đặt (Booking Wizard) (Page)
-* **Bảng dữ liệu:** `services`, `provider_public_profiles`, `provider_services`, `provider_areas`, `availability_schedules`, `bookings`.
+* **Bảng dữ liệu:** `services`, `worker_public_profiles`, `worker_services`, `worker_areas`, `availability_schedules`, `bookings`.
 * **Thành phần UI:**
   - Cột cấu hình: Chọn dịch vụ, điều chỉnh số giờ (đối với dịch vụ `hourly`), chọn ngày giờ hẹn (`bookings.scheduled_time`), chọn Phường/Xã và địa chỉ chi tiết, nhập ghi chú cho thợ (`bookings.notes`).
   - Danh sách thợ phù hợp: Chỉ lọc các thợ có lịch rảnh, khớp khu vực và khớp kỹ năng, hiển thị avatar, tên, số sao, số đánh giá, nút xem hồ sơ (Modal 1.7).
   - Hóa đơn tạm tính dạng phiếu biên nhận (Receipt Slip): Tóm tắt chi phí, thời gian, nút "Xác nhận đặt lịch" (tạo đơn `status = 'pending'`, `payment_status = 'unpaid'`).
 
 ### 1.3. Theo dõi đơn hàng trực tiếp (Live Tracking) (Page)
-* **Bảng dữ liệu:** `bookings`, `booking_status_history`, `provider_public_profiles`.
+* **Bảng dữ liệu:** `bookings`, `booking_status_history`, `worker_public_profiles`.
 * **Thành phần UI:**
   - Thanh tiến trình trạng thái (Stepper): `pending` $\rightarrow$ `confirmed` $\rightarrow$ `in_progress` $\rightarrow$ `completed`.
   - Bản đồ GPS trực tiếp: Vị trí khách (`latitude`, `longitude`) và vị trí thợ (`lattitude`, `longtitude`).
@@ -113,10 +113,10 @@
   - Nút "Xóa khỏi mục lưu", nút "Đặt lịch ngay &rarr;".
 
 ### 1.7. Hồ sơ công khai của Thợ (Modal)
-* **Bảng dữ liệu:** View `provider_public_profiles`, `reviews`, `provider_services`.
+* **Bảng dữ liệu:** View `worker_public_profiles`, `reviews`, `worker_services`.
 * **Thành phần UI:**
   - Header: Avatar, họ tên, điểm đánh giá trung bình (`average_rating`), tổng lượt đánh giá (`total_reviews`), trạng thái trực tuyến.
-  - Giới thiệu năng lực (`info`), danh sách dịch vụ nhận làm (`provider_services`).
+  - Giới thiệu năng lực (`info`), danh sách dịch vụ nhận làm (`worker_services`).
   - Danh sách nhận xét và số sao từ các khách hàng trước (`reviews`).
 
 ### 1.8. Cổng Thanh toán hóa đơn (Checkout) (Modal)
@@ -149,7 +149,7 @@
 
 ---
 
-## PHÂN HỆ 2: GIAO DIỆN ĐỐI TÁC / THỢ (PROVIDER PORTAL)
+## PHÂN HỆ 2: GIAO DIỆN ĐỐI TÁC / THỢ (WORKER PORTAL)
 * **Quy mô:** 9 Giao diện (4 Pages + 5 Modals/Components).
 * **Mục đích:** Sàn nhận việc, bấm giờ ca làm, quyết toán chi phí phát sinh và quản lý lịch biểu.
 
@@ -178,15 +178,15 @@
   - Nút "Cài đặt Lịch cố định & Nghỉ phép" (mở Modal 2.6).
 
 ### 2.4. Cấu hình Năng lực & Khu vực hoạt động (Page)
-* **Bảng dữ liệu:** `provider_profiles`, `provider_services`, `provider_areas`, `ward`.
+* **Bảng dữ liệu:** `worker_profiles`, `worker_services`, `worker_areas`, `ward`.
 * **Thành phần UI:**
   - Thông tin cá nhân: Họ tên, SĐT, Số CCCD (Readonly đối với thợ đã verified), Mô tả kinh nghiệm (`info`).
-  - Lưới chọn dịch vụ tiếp nhận (`provider_services`).
-  - Lưới chọn Phường/Xã nhận việc (`provider_areas`).
+  - Lưới chọn dịch vụ tiếp nhận (`worker_services`).
+  - Lưới chọn Phường/Xã nhận việc (`worker_areas`).
   - Nút "Lưu thay đổi năng lực".
 
 ### 2.5. Thanh trạng thái Nhận việc & GPS (Header Component)
-* **Bảng dữ liệu:** `provider_profiles` (`is_available_online`, `lattitude`, `longtitude`).
+* **Bảng dữ liệu:** `worker_profiles` (`is_available_online`, `lattitude`, `longtitude`).
 * **Thành phần UI:**
   - Nút gạt chuyển trạng thái: *Đang nhận việc* (xanh lá) $\leftrightarrow$ *Tạm dừng nhận đơn*.
   - Nút cập nhật tọa độ GPS thời gian thực kèm hiển thị kinh độ, vĩ độ.
@@ -222,7 +222,7 @@
 * **Mục đích:** Giám sát doanh thu, điều phối đơn kẹt, kiểm duyệt KYC thợ, quản trị biểu giá và giải quyết khiếu nại.
 
 ### 3.1. Dashboard Tổng quan & Điều phối Trung tâm (Page)
-* **Bảng dữ liệu:** `bookings`, `provider_profiles`, `users`, `support_tickets`.
+* **Bảng dữ liệu:** `bookings`, `worker_profiles`, `users`, `support_tickets`.
 * **Thành phần UI:**
   - Khối KPI: Doanh thu thực nhận, số đơn đang chạy / chờ điều phối, hồ sơ thợ chờ duyệt KYC, phiếu hỗ trợ đang mở.
   - Biểu đồ đường doanh thu 6 tháng gần nhất (vẽ bằng SVG `Charts.line`).
@@ -237,7 +237,7 @@
   - Nút "+ Thêm Danh mục / Dịch vụ" (mở Modal 3.8).
 
 ### 3.3. Xét duyệt Hồ sơ Đối tác (KYC Review) (Page)
-* **Bảng dữ liệu:** `provider_profiles`, `users`, `provider_services`, `provider_areas`.
+* **Bảng dữ liệu:** `worker_profiles`, `users`, `worker_services`, `worker_areas`.
 * **Thành phần UI:**
   - Tabs bộ lọc: Chờ duyệt (`pending`) | Đã phê duyệt (`verified`) | Đã từ chối (`rejected`).
   - Thẻ duyệt hồ sơ: Avatar, họ tên, SĐT, số CCCD, lý lịch kinh nghiệm, dịch vụ đăng ký, khu vực đăng ký.

@@ -58,16 +58,16 @@
           </button>
         </nav>
 
-        <!-- Header Right: Location Pill + Role Switcher + Provider Status + Mode Switcher -->
+        <!-- Header Right: Location Pill + Role Switcher + Worker Status + Mode Switcher -->
         <div class="topbar-right header-actions" data-ui="true">
           <!-- Component 2.5: Thanh trạng thái Nhận việc & Tọa độ (khi là Thợ) -->
-          <div class="provider-header-widget" id="providerHeaderWidget" style="display:none;" title="Trạng thái nhận việc & tọa độ">
-            <button type="button" class="online-switch-btn" id="toggleOnlineBtn" data-pending-action="provider-online-gps" onclick="GDXApp.toggleProviderOnline()" aria-label="Nhận việc trực tuyến" aria-pressed="false">
-              <span class="status-dot is-online" id="providerOnlineDot" aria-hidden="true"></span>
-              <span id="providerOnlineLabel">Đang nhận việc</span>
+          <div class="worker-header-widget" id="workerHeaderWidget" style="display:none;" title="Trạng thái nhận việc & tọa độ">
+            <button type="button" class="online-switch-btn" id="toggleOnlineBtn" data-pending-action="worker-online-gps" onclick="GDXApp.toggleWorkerOnline()" aria-label="Nhận việc trực tuyến" aria-pressed="false">
+              <span class="status-dot is-online" id="workerOnlineDot" aria-hidden="true"></span>
+              <span id="workerOnlineLabel">Đang nhận việc</span>
             </button>
-            <button type="button" class="gps-coord-btn" id="updateGpsBtn" data-pending-action="provider-online-gps" onclick="GDXApp.refreshProviderGPS()" title="Cập nhật tọa độ vị trí" aria-label="Cập nhật tọa độ vị trí" aria-describedby="providerGpsText">
-              <span id="providerGpsText">10.73, 106.71</span>
+            <button type="button" class="gps-coord-btn" id="updateGpsBtn" data-pending-action="worker-online-gps" onclick="GDXApp.refreshWorkerGPS()" title="Cập nhật tọa độ vị trí" aria-label="Cập nhật tọa độ vị trí" aria-describedby="workerGpsText">
+              <span id="workerGpsText">10.73, 106.71</span>
             </button>
           </div>
 

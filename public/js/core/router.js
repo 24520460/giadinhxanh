@@ -1,8 +1,8 @@
 import { refreshDemoToken } from "./api.js";
 import { formatSeconds } from "./formatters.js";
-import { getCurrentProviderProfile, getProviderCoordinates, isCurrentProviderSession, SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
+import { getCurrentWorkerProfile, getWorkerCoordinates, isCurrentWorkerSession, SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
 import { trackEvent } from "../shared/telemetry.js";
-import { applyPendingActions, applyUserModeCleanups, showToast, updateProviderOnlineWidget } from "../shared/ui-utils.js";
+import { applyPendingActions, applyUserModeCleanups, showToast, updateWorkerOnlineWidget } from "../shared/ui-utils.js";
 
 export const SCREEN_RENDERERS = {};
 export function registerScreenRenderers(map) {
@@ -26,14 +26,16 @@ export function getPathForScreen(screenId, params = {}) {
     return `/bookings/${encodeURIComponent(params.bookingId)}/payment`;
   }
   if (screenId === "2.2" && params && params.bookingId != null) {
-    return `/provider/shift/${encodeURIComponent(params.bookingId)}`;
+    return `/worker/shift/${encodeURIComponent(params.bookingId)}`;
   }
   return SCREEN_ROUTES[screenId] || "/home";
 }
 
 export function resolveRouteFromLocation() {
-  const pathname =
-    (window.location.pathname || "/").replace(/\/+$/, "") || "/";
+  const pathname = (window.location.pathname || "/")
+    .replace(/^\/provider(?=\/|$)/, "/worker")
+    .replace(/^\/(onboarding\/)?company(?=\/|$)/, "/$1business")
+    .replace(/\/+$/, "") || "/";
   const hash = (window.location.hash || "").replace(/^#/, "");
 
   // Hỗ trợ legacy hash (#1.2)
@@ -96,7 +98,7 @@ export function resolveRouteFromLocation() {
       normalizedPath: pathname,
     };
   }
-  m = pathname.match(/^\/provider\/shift\/([^/]+)$/);
+  m = pathname.match(/^\/worker\/shift\/([^/]+)$/);
   if (m) {
     const bid = isNaN(Number(m[1])) ? m[1] : Number(m[1]);
     return {
@@ -118,18 +120,18 @@ export function resolveRouteFromLocation() {
       normalizedPath: "/admin/dashboard",
     };
   }
-  if (pathname === "/company") {
+  if (pathname === "/business") {
     return {
       screenId: "4.1",
       params: {},
-      normalizedPath: "/company/dashboard",
+      normalizedPath: "/business/dashboard",
     };
   }
-  if (pathname === "/provider") {
+  if (pathname === "/worker") {
     return {
       screenId: "2.1",
       params: {},
-      normalizedPath: "/provider/jobs",
+      normalizedPath: "/worker/jobs",
     };
   }
 
@@ -175,15 +177,15 @@ export function startLiveTimer() {
 }
 
 
-export function renderProviderHeader() {
-  const widget = document.getElementById("providerHeaderWidget");
+export function renderWorkerHeader() {
+  const widget = document.getElementById("workerHeaderWidget");
   if (!widget) return;
 
   widget.style.display = state.currentPortal === 2 ? "flex" : "none";
-  const profile = getCurrentProviderProfile();
-  const busy = isCurrentProviderSession(state.providerRequest);
+  const profile = getCurrentWorkerProfile();
+  const busy = isCurrentWorkerSession(state.workerRequest);
   const online = profile?.is_available_online === true;
-  const coordinates = getProviderCoordinates(profile?.lattitude, profile?.longtitude);
+  const coordinates = getWorkerCoordinates(profile?.lattitude, profile?.longtitude);
   const onlineButton = document.getElementById("toggleOnlineBtn");
   const gpsButton = document.getElementById("updateGpsBtn");
 
@@ -191,15 +193,15 @@ export function renderProviderHeader() {
   onlineButton.disabled = busy || !profile;
   gpsButton.disabled = busy || !profile;
   onlineButton.setAttribute("aria-pressed", String(online));
-  document.getElementById("providerOnlineDot").classList.toggle("is-online", online);
-  document.getElementById("providerOnlineLabel").textContent = profile
+  document.getElementById("workerOnlineDot").classList.toggle("is-online", online);
+  document.getElementById("workerOnlineLabel").textContent = profile
     ? (online ? "Đang nhận việc" : "Tạm dừng nhận đơn")
     : "Chưa có hồ sơ đối tác";
-  document.getElementById("providerGpsText").textContent = coordinates
+  document.getElementById("workerGpsText").textContent = coordinates
     ? `${coordinates.lattitude}, ${coordinates.longtitude}`
     : "Chưa có GPS";
 
-  const jobStatus = document.getElementById("providerJobStatus");
+  const jobStatus = document.getElementById("workerJobStatus");
   if (jobStatus && profile) {
     jobStatus.disabled = busy;
     jobStatus.classList.toggle("is-online", online);
@@ -209,7 +211,7 @@ export function renderProviderHeader() {
 }
 
 export function renderUserTopbar() {
-  renderProviderHeader();
+  renderWorkerHeader();
   const userNav = document.getElementById("userMainNav");
   const captionEl = document.getElementById("activeRoleCaption");
   const roleSelect = document.getElementById("userRoleSelect");
@@ -279,9 +281,9 @@ export function renderUserTopbar() {
     `;
     } else {
       const roleLabel =
-        state.currentUser.role === "provider"
+        state.currentUser.role === "worker"
           ? "Đối tác Thợ"
-          : state.currentUser.role === "company"
+          : state.currentUser.role === "business"
             ? "Doanh nghiệp"
             : state.currentUser.role === "admin"
               ? "Quản trị"
@@ -307,7 +309,7 @@ export function renderUserTopbar() {
   const pendingJobsCount = (db.bookings || []).filter(
     (b) => b.status === "pending",
   ).length;
-  const pendingKycCount = (db.company_profiles || []).filter(
+  const pendingKycCount = (db.business_profiles || []).filter(
     (c) => c.verification_status === "pending",
   ).length;
 
@@ -381,9 +383,9 @@ export function renderUserTopbar() {
   } else if (state.currentPortal === 4) {
     if (captionEl) captionEl.textContent = "Cổng Quản lý Công ty Đối tác";
     if (userNav) {
-      const compStaffCount = (db.provider_profiles || []).filter(
+      const compStaffCount = (db.worker_profiles || []).filter(
         (p) =>
-          String(p.company_id) === String(state.activeCompanyId || 501),
+          String(p.business_id) === String(state.activeBusinessId || 501),
       ).length;
       const items = [
         { id: "4.1", label: "Tổng quan Công ty" },
@@ -412,7 +414,7 @@ export function renderUserTopbar() {
       ].filter((item) => {
         if (item.id === "0.2") return state.currentUser?.role === "customer";
         if (item.id === "0.3" || item.id === "0.4")
-          return state.currentUser?.role === "company";
+          return state.currentUser?.role === "business";
         return true;
       });
       userNav.innerHTML = items
@@ -571,17 +573,17 @@ export function switchPortal(
     renderSidebar(dest);
     go(dest, params, options);
   } else if (portalId === 2) {
-    const provider = getCurrentProviderProfile();
+    const worker = getCurrentWorkerProfile();
     if (captionEl && state.viewMode === "dev")
-      captionEl.textContent = "Phân hệ 2 · Thợ / Đối tác (Provider)";
+      captionEl.textContent = "Phân hệ 2 · Thợ / Đối tác (Worker)";
     if (identityEl) {
-      identityEl.textContent = provider
-        ? `auth.uid(): ${state.currentUser.full_name} (provider_id #${provider.provider_id})`
+      identityEl.textContent = worker
+        ? `auth.uid(): ${state.currentUser.full_name} (worker_id #${worker.worker_id})`
         : "Chưa có hồ sơ đối tác cho phiên đăng nhập này";
     }
-    state.userRole = "provider";
-    if (!state.currentUser || state.currentUser.role !== "provider") {
-      refreshDemoToken("provider");
+    state.userRole = "worker";
+    if (!state.currentUser || state.currentUser.role !== "worker") {
+      refreshDemoToken("worker");
     }
     const dest = targetScreenId || "2.1";
     renderSidebar(dest);
@@ -605,10 +607,10 @@ export function switchPortal(
     go(dest, params, options);
   } else if (portalId === 4) {
     const activeComp =
-      (db.company_profiles || []).find(
-        (c) => String(c.company_id) === String(state.activeCompanyId),
+      (db.business_profiles || []).find(
+        (c) => String(c.business_id) === String(state.activeBusinessId),
       ) ||
-      (db.company_profiles && db.company_profiles[0]) ||
+      (db.business_profiles && db.business_profiles[0]) ||
       null;
     const compUser =
       (activeComp &&
@@ -617,17 +619,17 @@ export function switchPortal(
         )) ||
       null;
     if (captionEl && state.viewMode === "dev")
-      captionEl.textContent = "Phân hệ 4 · Công ty Đối tác (Company)";
+      captionEl.textContent = "Phân hệ 4 · Công ty Đối tác (Business)";
     if (identityEl) {
-      identityEl.textContent = `auth.uid(): ${(activeComp && activeComp.company_name) || (compUser && compUser.full_name) || "Công ty An Bình"} (company_id #${(activeComp && activeComp.company_id) || 501})`;
+      identityEl.textContent = `auth.uid(): ${(activeComp && activeComp.business_name) || (compUser && compUser.full_name) || "Công ty An Bình"} (business_id #${(activeComp && activeComp.business_id) || 501})`;
     }
-    state.userRole = "company";
-    if (!state.currentUser || state.currentUser.role !== "company") {
+    state.userRole = "business";
+    if (!state.currentUser || state.currentUser.role !== "business") {
       state.activeUserId =
         (activeComp && activeComp.user_id) ||
         "d3eebc99-9c0b-4ef8-bb6d-6bb9bd380d31";
-      state.activeCompanyId = (activeComp && activeComp.company_id) || 501;
-      refreshDemoToken("company");
+      state.activeBusinessId = (activeComp && activeComp.business_id) || 501;
+      refreshDemoToken("business");
     }
     const dest = targetScreenId || "4.1";
     renderSidebar(dest);
