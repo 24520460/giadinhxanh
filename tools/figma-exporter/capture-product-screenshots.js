@@ -18,7 +18,7 @@ const SCREENS = [
   // PHÂN HỆ 0: XÁC THỰC & ONBOARDING (5 màn hình)
   { num: '01', id: '0.1', portal: 0, portalName: 'Xác thực', name: '01_0.1_Dang_Nhap_Dang_Ky', title: '0.1. Đăng nhập / Đăng ký / Khôi phục mật khẩu', type: 'page' },
   { num: '02', id: '0.2', portal: 0, portalName: 'Xác thực', name: '02_0.2_Thiet_Lap_Ho_So_Khach_Hang', title: '0.2. Thiết lập hồ sơ Khách hàng (Customer Onboarding)', type: 'page' },
-  { num: '03', id: '0.3', portal: 0, portalName: 'Xác thực', name: '03_0.3_Dang_Ky_Hanh_Nghe_Tho', title: '0.3. Đăng ký hành nghề Thợ (Provider Onboarding)', type: 'page' },
+  { num: '03', id: '0.3', portal: 0, portalName: 'Xác thực', name: '03_0.3_Dang_Ky_Hanh_Nghe_Tho', title: '0.3. Đăng ký hành nghề Thợ (Worker Onboarding)', type: 'page' },
   { num: '04', id: '0.4', portal: 0, portalName: 'Xác thực', name: '04_0.4_Trang_Thai_Ho_So_Tho', title: '0.4. Trạng thái Hồ sơ Thợ (Chờ duyệt / Bị từ chối)', type: 'page' },
   { num: '05', id: '0.5', portal: 0, portalName: 'Xác thực', name: '05_0.5_Thong_Bao_Tai_Khoan_Bi_Khoa', title: '0.5. Thông báo Tài khoản bị khóa (Account Suspended)', type: 'page' },
 

@@ -158,11 +158,11 @@ export function cleanTechnicalLabelText(str) {
   if (!str) return str;
   return str
     .replace(
-      /\s*\((?:users|auth\.users|customer_profiles|company_profiles|provider_profiles|provider_public_profiles|provider_services|provider_areas|availability_schedules|availability_exceptions|bookings|booking_status_history|reviews|favorites|support_tickets|service_categories|services|province|ward)[^)]*\)/gi,
+      /\s*\((?:users|auth\.users|customer_profiles|business_profiles|worker_profiles|worker_public_profiles|worker_services|worker_areas|availability_schedules|availability_exceptions|bookings|booking_status_history|reviews|favorites|support_tickets|service_categories|services|province|ward)[^)]*\)/gi,
       "",
     )
     .replace(
-      /\s*\((?:ward_id|id_card_number|tax_code|company_id|default_address|category_id|parent_id|pricing_type|total_incidental|total_amount|payment_status|status|priority|subject|exception_date|day_of_week|base_price|Charts\.bars|Charts\.line|verification_status|ticket_status|ticket_priority|booking_id|image_url|is_active|UNIQUE|0\.\.6)[^)]*\)/gi,
+      /\s*\((?:ward_id|id_card_number|tax_code|business_id|default_address|category_id|parent_id|pricing_type|total_incidental|total_amount|payment_status|status|priority|subject|exception_date|day_of_week|base_price|Charts\.bars|Charts\.line|verification_status|ticket_status|ticket_priority|booking_id|image_url|is_active|UNIQUE|0\.\.6)[^)]*\)/gi,
       "",
     )
     .replace(

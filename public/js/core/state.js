@@ -6,6 +6,12 @@ export const isDevFromUrl =
   initialModeParam === "dev" || urlParams.get("dev") === "1";
 export const isProdFromUrl = initialModeParam === "production";
 export const initialViewMode = isDevFromUrl ? "dev" : "production";
+export function normalizeRole(role) {
+  if (role === "provider") return "worker";
+  if (role === "company") return "business";
+  return role;
+}
+
 function readSavedAuth() {
   try {
     const token = localStorage.getItem("gdx_auth_token");
@@ -14,8 +20,7 @@ function readSavedAuth() {
     if (!token || !user || typeof user !== "object" || !user.user_id) {
       return { token: null, user: null };
     }
-    // Older builds used "business" for the company portal role.
-    if (user.role === "business") user.role = "company";
+    user.role = normalizeRole(user.role);
     return { token, user };
   } catch (_) {
     return { token: null, user: null };
@@ -33,22 +38,22 @@ if (typeof document !== "undefined" && document.body) {
 export const state = {
   viewMode: initialViewMode, // 'user' | 'dev' | 'production'
   isProduction: isProdFromUrl,
-  currentPortal: 1, // 0: Auth, 1: Customer, 2: Provider, 3: Admin, 4: Company
+  currentPortal: 1, // 0: Auth, 1: Customer, 2: Worker, 3: Admin, 4: Business
   currentScreen: "1.1",
   currentUser: savedAuth.user,
   isDemoSession: false,
   authToken: savedAuth.token,
   activeModal: null,
   activeBookingId: 1042,
-  activeProviderId: null,
-  currentProviderProfile: null,
-  providerProfileVersion: 0,
-  providerAreasLoaded: false,
-  providerAreasVersion: 0,
-  providerAvailability: { weekly: null, exceptions: null },
-  providerRequest: null,
+  activeWorkerId: null,
+  currentWorkerProfile: null,
+  workerProfileVersion: 0,
+  workerAreasLoaded: false,
+  workerAreasVersion: 0,
+  workerAvailability: { weekly: null, exceptions: null },
+  workerRequest: null,
   activeCustomerId: !isDevFromUrl || isProdFromUrl ? null : 101,
-  activeCompanyId: !isDevFromUrl || isProdFromUrl ? null : 501,
+  activeBusinessId: !isDevFromUrl || isProdFromUrl ? null : 501,
   activeUserId:
     savedAuth.user?.user_id ||
     (!isDevFromUrl || isProdFromUrl
@@ -65,7 +70,7 @@ export const state = {
     query: "",
     searchQuery: "",
   },
-  companyStaffFilter: "",
+  businessStaffFilter: "",
   supportTicketImageDraft: null,
   bookingListFilter: "all",
   jobBoardFilter: {
@@ -84,7 +89,7 @@ export const state = {
   liveTimerInterval: null,
   reviewRating: 5,
   reviewDraftRating: 5,
-  onboardingAvatar: "/assets/provider-mai.jpg",
+  onboardingAvatar: "/assets/worker-mai.jpg",
   wizardDraft: {
     service_id: null,
     scheduled_time: "2026-10-25T08:30",
@@ -93,7 +98,7 @@ export const state = {
     address: "",
     latitude: null,
     longitude: null,
-    provider_id: 201,
+    worker_id: 201,
     notes: "Hãy điền thông tin mà bạn muốn nhân viên dọn dẹp biết.",
     hours: 3,
   },
@@ -116,20 +121,20 @@ export const state = {
   customerServiceLoadError: null,
 };
 
-export function getCurrentProviderProfile(profiles = [state.currentProviderProfile]) {
+export function getCurrentWorkerProfile(profiles = [state.currentWorkerProfile]) {
   const user = state.currentUser;
-  if (!state.authToken || state.isDemoSession || user?.role !== "provider" || !user.user_id) return null;
+  if (!state.authToken || state.isDemoSession || user?.role !== "worker" || !user.user_id) return null;
   return profiles.find((profile) =>
-    profile?.provider_id && String(profile.user_id) === String(user.user_id),
+    profile?.worker_id && String(profile.user_id) === String(user.user_id),
   ) ?? null;
 }
 
-export function isCurrentProviderSession(session) {
+export function isCurrentWorkerSession(session) {
   return Boolean(session && !state.isDemoSession && state.currentUser === session.user &&
     state.authToken === session.token && state.isProduction === session.isProduction);
 }
 
-export function getProviderCoordinates(lattitude, longtitude) {
+export function getWorkerCoordinates(lattitude, longtitude) {
   const toNumber = (value) => typeof value === "string" && value.trim() !== "" ? Number(value) : value;
   const lat = toNumber(lattitude);
   const lng = toNumber(longtitude);
@@ -157,16 +162,16 @@ export const SCREENS = {
   0.3: {
     id: "0.3",
     portal: 0,
-    title: "0.3. Đăng ký Đối tác Công ty (Company Onboarding)",
+    title: "0.3. Đăng ký Đối tác Công ty (Business Onboarding)",
     type: "page",
-    table: "company_profiles, users, ward",
+    table: "business_profiles, users, ward",
   },
   0.4: {
     id: "0.4",
     portal: 0,
     title: "0.4. Trạng thái Xác minh Công ty (Chờ duyệt / Từ chối)",
     type: "page",
-    table: "company_profiles (verification_status)",
+    table: "business_profiles (verification_status)",
   },
   0.5: {
     id: "0.5",
@@ -188,14 +193,14 @@ export const SCREENS = {
     portal: 1,
     title: "1.2. Cấu hình dịch vụ trước khi đặt (Booking Wizard)",
     type: "page",
-    table: "services, provider_public_profiles, bookings",
+    table: "services, worker_public_profiles, bookings",
   },
   1.3: {
     id: "1.3",
     portal: 1,
     title: "1.3. Theo dõi đơn hàng trực tiếp (Live Tracking)",
     type: "page",
-    table: "bookings, booking_status_history, provider_public_profiles",
+    table: "bookings, booking_status_history, worker_public_profiles",
   },
   1.4: {
     id: "1.4",
@@ -223,7 +228,7 @@ export const SCREENS = {
     portal: 1,
     title: "1.7. Hồ sơ công khai của Thợ",
     type: "modal",
-    table: "provider_public_profiles, reviews, provider_services",
+    table: "worker_public_profiles, reviews, worker_services",
   },
   1.8: {
     id: "1.8",
@@ -280,14 +285,14 @@ export const SCREENS = {
     portal: 2,
     title: "2.4. Cấu hình Năng lực & Khu vực hoạt động",
     type: "page",
-    table: "provider_profiles, provider_services, provider_areas",
+    table: "worker_profiles, worker_services, worker_areas",
   },
   2.5: {
     id: "2.5",
     portal: 2,
     title: "2.5. Thanh trạng thái Nhận việc & GPS",
     type: "component",
-    table: "provider_profiles (is_available_online, GPS)",
+    table: "worker_profiles (is_available_online, GPS)",
   },
   2.6: {
     id: "2.6",
@@ -323,28 +328,28 @@ export const SCREENS = {
     portal: 3,
     title: "3.1. Dashboard Tổng quan & Điều phối",
     type: "page",
-    table: "bookings, provider_profiles, users, support_tickets",
+    table: "bookings, worker_profiles, users, support_tickets",
   },
   3.2: {
     id: "3.2",
     portal: 3,
     title: "3.2. Danh mục Gốc & Giám sát Dịch vụ Công ty",
     type: "page",
-    table: "service_categories, services, company_profiles",
+    table: "service_categories, services, business_profiles",
   },
   3.3: {
     id: "3.3",
     portal: 3,
     title: "3.3. Xét duyệt Hồ sơ Công ty Đối tác (KYC)",
     type: "page",
-    table: "company_profiles, users",
+    table: "business_profiles, users",
   },
   3.4: {
     id: "3.4",
     portal: 3,
     title: "3.4. Quản lý Tài khoản & Giải quyết Khiếu nại",
     type: "page",
-    table: "users, company_profiles, support_tickets",
+    table: "users, business_profiles, support_tickets",
   },
   3.5: {
     id: "3.5",
@@ -387,28 +392,28 @@ export const SCREENS = {
     portal: 4,
     title: "4.1. Tổng quan Công ty & Đơn hàng",
     type: "page",
-    table: "company_profiles, bookings, provider_profiles",
+    table: "business_profiles, bookings, worker_profiles",
   },
   4.2: {
     id: "4.2",
     portal: 4,
     title: "4.2. Quản lý Nhân viên Thợ & Phân công",
     type: "page",
-    table: "users, provider_profiles, provider_services",
+    table: "users, worker_profiles, worker_services",
   },
   4.3: {
     id: "4.3",
     portal: 4,
     title: "4.3. Quản lý Dịch vụ & Bảng giá Công ty",
     type: "page",
-    table: "services, service_categories, company_profiles",
+    table: "services, service_categories, business_profiles",
   },
   4.4: {
     id: "4.4",
     portal: 4,
     title: "4.4. Thêm / Cập nhật Hồ sơ Thợ Công ty",
     type: "modal",
-    table: "users, provider_profiles, provider_services",
+    table: "users, worker_profiles, worker_services",
   },
   4.5: {
     id: "4.5",
@@ -422,8 +427,8 @@ export const SCREENS = {
 export const SCREEN_ROUTES = {
   0.1: "/auth/login",
   0.2: "/onboarding/customer",
-  0.3: "/onboarding/company",
-  0.4: "/company/status",
+  0.3: "/onboarding/business",
+  0.4: "/business/status",
   0.5: "/account/suspended",
   1.1: "/home",
   1.2: "/bookings/new",
@@ -432,17 +437,17 @@ export const SCREEN_ROUTES = {
   1.5: "/profile",
   1.6: "/favorites",
   1.8: "/bookings/payment",
-  2.1: "/provider/jobs",
-  2.2: "/provider/shift",
-  2.3: "/provider/earnings",
-  2.4: "/provider/settings",
+  2.1: "/worker/jobs",
+  2.2: "/worker/shift",
+  2.3: "/worker/earnings",
+  2.4: "/worker/settings",
   3.1: "/admin/dashboard",
   3.2: "/admin/services",
   3.3: "/admin/kyc",
   3.4: "/admin/support",
-  4.1: "/company/dashboard",
-  4.2: "/company/staff",
-  4.3: "/company/services",
+  4.1: "/business/dashboard",
+  4.2: "/business/staff",
+  4.3: "/business/services",
 };
 
 

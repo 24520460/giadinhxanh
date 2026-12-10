@@ -25,11 +25,11 @@ Lượt E2E trong sandbox trước đó timeout ở hook khởi tạo browser v�
 
 Các kiểm tra đã có trong `test/integration.test.js` và chạy pass trong lượt này:
 
-- `INT-03`: ID customer/provider giả trong body không thay đổi actor/owner lấy từ token.
+- `INT-03`: ID customer/worker giả trong body không thay đổi actor/owner lấy từ token.
 - `INT-04`: customer khác không đọc được booking.
-- `INT-05`: hai provider accept đồng thời cùng booking broadcast cho kết quả `[200, 409]`.
-- `INT-06`: provider khác không thể bắt đầu booking; các chuyển trạng thái sai bị từ chối.
-- `INT-10`: direct dispatch chỉ provider được chỉ định nhận được; giả mạo actor ID không đổi owner; booking không tồn tại trả `404`; provider đúng nhận/bắt đầu/hoàn thành.
+- `INT-05`: hai worker accept đồng thời cùng booking broadcast cho kết quả `[200, 409]`.
+- `INT-06`: worker khác không thể bắt đầu booking; các chuyển trạng thái sai bị từ chối.
+- `INT-10`: direct dispatch chỉ worker được chỉ định nhận được; giả mạo actor ID không đổi owner; booking không tồn tại trả `404`; worker đúng nhận/bắt đầu/hoàn thành.
 
 **Kết luận:** coverage API/integration về broadcast, direct dispatch, ownership, concurrency và lỗi đã pass. Tổng tác vụ chưa hoàn thành vì API còn một lỗi môi trường/phụ thuộc reverse geocoding và E2E không chạy được luồng UI. Không ghi nhận pass cho E2E booking.
 ---
@@ -88,20 +88,20 @@ Nhánh `feat/nguyen-hao-booking-api` đã được merge vào `main` qua [`9d991
 | Mã | Ghi nhận trong audit trước | Bằng chứng trên commit hiện tại |
 | --- | --- | --- |
 | BUG-01 · Critical | API ghi booking từng chấp nhận request thiếu xác thực. `INT-02` ghi nhận `201` thay vì `401`. | [`INT-02`][int-02] đạt, xác nhận `401` khi thiếu token ở các thao tác tạo, nhận, bắt đầu và hoàn thành được kiểm tra. |
-| BUG-02 · Critical | Backend từng tin `customer_id` hoặc `provider_id` từ body. `INT-03` ghi nhận `99999` thay vì `101`. | [`INT-03`][int-03] đạt, xác nhận danh tính từ token trong ca tạo và nhận đơn có ID giả mạo. |
+| BUG-02 · Critical | Backend từng tin `customer_id` hoặc `worker_id` từ body. `INT-03` ghi nhận `99999` thay vì `101`. | [`INT-03`][int-03] đạt, xác nhận danh tính từ token trong ca tạo và nhận đơn có ID giả mạo. |
 | BUG-03 · High | Thiếu API đọc booking có phân quyền. `INT-04` từng nhận `404` thay vì `401`. Audit cũ cũng ghi nhận dữ liệu booking qua bootstrap công khai. | [`INT-04`][int-04] đạt cho các tình huống đọc booking được kiểm tra. Quyền truy cập bootstrap thuộc [Issue #9][issue-9]. |
 | BUG-04 · High | Chuyển trạng thái sai hoặc cập nhật ca của thợ khác từng được chấp nhận. Audit cũ ghi nhận thao tác bắt đầu đơn `pending` trả `200`. | [`INT-06`][int-06] đạt cho các chuyển trạng thái và kiểm tra quyền sở hữu trong suite. |
 | BUG-05 · High | Modal vật tư 2.7 gọi `PATCH` trong khi backend chỉ nhận `POST`. `INT-07` từng nhận `404` thay vì `200`, và báo cáo cũ ghi nhận UI có thể báo thành công sai. | [`INT-07`][int-07] và [`E2E-3`][e2e-3] đạt trên Local Store. |
-| BUG-06 · High | Luồng Customer → Partner từng hết thời gian chờ đơn ở màn 2.1 khi dùng `.env.local`. Báo cáo cũ ghi nhận bootstrap tải dịch vụ UUID từ Supabase, cách gán `provider_id` và điều kiện phiên Partner. | [`E2E-2`][e2e-2] hiện dừng ở bước chờ response nhận đơn trên Local Store. Kịch bản Supabase trong audit cũ chưa được chạy lại. |
+| BUG-06 · High | Luồng Customer → Partner từng hết thời gian chờ đơn ở màn 2.1 khi dùng `.env.local`. Báo cáo cũ ghi nhận bootstrap tải dịch vụ UUID từ Supabase, cách gán `worker_id` và điều kiện phiên Partner. | [`E2E-2`][e2e-2] hiện dừng ở bước chờ response nhận đơn trên Local Store. Kịch bản Supabase trong audit cũ chưa được chạy lại. |
 | BUG-07 · Medium | Modal 2.7 từng hết thời gian chờ request `/incidental` khi test dùng booking số `1042` trong kịch bản có dữ liệu UUID. | [`E2E-3`][e2e-3] đạt trên Local Store. Luồng UUID chưa được xác minh. |
 | BUG-08 · Low | Import formatter gián tiếp qua `state.js` từng gây `ReferenceError: window is not defined` trong Node.js. | [Ca Unit của formatter][unit-formatters] đạt khi import và chạy các hàm trong Node.js. |
 
 ## 5. Các vấn đề còn mở
 
 - [Issue #9][issue-9] — Phạm vi dữ liệu trả từ bootstrap và quyền truy cập dữ liệu Customer.
-- [Issue #12][issue-12] — Xác thực, vai trò và quyền sở hữu ở API Provider.
+- [Issue #12][issue-12] — Xác thực, vai trò và quyền sở hữu ở API Worker.
 - [Issue #13][issue-13] — Đồng bộ schema, migration và seed để có môi trường Supabase thử nghiệm cho luồng UUID.
-- [Issue #14][issue-14] — Kiểm thử tích hợp booking Customer → Provider, bao gồm luồng E2E còn dừng ở bước nhận đơn.
+- [Issue #14][issue-14] — Kiểm thử tích hợp booking Customer → Worker, bao gồm luồng E2E còn dừng ở bước nhận đơn.
 
 ## 6. Quy trình tái lập
 

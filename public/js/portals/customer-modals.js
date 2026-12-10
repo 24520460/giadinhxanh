@@ -14,27 +14,27 @@ const supportAction = () => `customer-ticket:${state.activeUserId}`;
 // 1.7: Hồ sơ công khai của Thợ & Lịch rảnh tuần (Drawer / Schedule Dialog)
 export function renderModal_1_7(el, params = {}) {
   const db = window.GDX_DB;
-  const provId = params.providerId || 201;
+  const provId = params.workerId || 201;
   const p =
-    db.provider_public_profiles.find((x) => String(x.provider_id) === String(provId)) ||
-    db.provider_public_profiles[0];
+    db.worker_public_profiles.find((x) => String(x.worker_id) === String(provId)) ||
+    db.worker_public_profiles[0];
   const isFavProv = (db.favorites || []).some(
     (f) =>
       String(f.customer_id) === String(state.activeCustomerId) &&
-      String(f.provider_id) === String(p.provider_id),
+      String(f.worker_id) === String(p.worker_id),
   );
   const revs = db.reviews.filter(
-    (r) => r.provider_id === p.provider_id && r.status !== "hidden",
+    (r) => r.worker_id === p.worker_id && r.status !== "hidden",
   );
-  const skillIds = db.provider_services
-    .filter((ps) => ps.provider_id === p.provider_id)
+  const skillIds = db.worker_services
+    .filter((ps) => ps.worker_id === p.worker_id)
     .map((ps) => ps.service_id);
   const skills = db.services.filter((s) => skillIds.includes(s.service_id));
   const schedules = db.availability_schedules.filter(
-    (a) => a.provider_id === p.provider_id && a.is_available,
+    (a) => a.worker_id === p.worker_id && a.is_available,
   );
   const exceptions = db.availability_exceptions.filter(
-    (e) => e.provider_id === p.provider_id && !e.is_available,
+    (e) => e.worker_id === p.worker_id && !e.is_available,
   );
 
   const days = [
@@ -76,7 +76,7 @@ export function renderModal_1_7(el, params = {}) {
   <div class="v3-prov-drawer">
     <div class="v3-prov-drawer-head">
       <div class="v3-prov-identity">
-        <img src="${p.avatar_url || "/assets/provider-lan.jpg"}" onerror="this.onerror=null; this.src='/assets/provider-lan.jpg';" alt="${p.full_name}" class="v3-prov-avatar">
+        <img src="${p.avatar_url || "/assets/worker-lan.jpg"}" onerror="this.onerror=null; this.src='/assets/worker-lan.jpg';" alt="${p.full_name}" class="v3-prov-avatar">
         <div>
           <h2 class="v3-prov-name">${p.full_name}</h2>
           <div class="v3-prov-badge-pill">
@@ -87,7 +87,7 @@ export function renderModal_1_7(el, params = {}) {
         </div>
       </div>
       <div class="v3-prov-head-actions">
-        <button type="button" class="v3-prov-icon-btn ${isFavProv ? "is-active" : ""}" data-pending-action="${escapeHtml(favoriteAction("provider", p.provider_id))}" data-pending-label="…" onclick="GDXApp.toggleProviderFavorite(${inlineIdentifier(p.provider_id)})" title="${isFavProv ? "Bỏ lưu thợ" : "Lưu thợ yêu thích"}" aria-label="Yêu thích thợ ${escapeHtml(p.full_name)}" aria-pressed="${isFavProv}">
+        <button type="button" class="v3-prov-icon-btn ${isFavProv ? "is-active" : ""}" data-pending-action="${escapeHtml(favoriteAction("worker", p.worker_id))}" data-pending-label="…" onclick="GDXApp.toggleWorkerFavorite(${inlineIdentifier(p.worker_id)})" title="${isFavProv ? "Bỏ lưu thợ" : "Lưu thợ yêu thích"}" aria-label="Yêu thích thợ ${escapeHtml(p.full_name)}" aria-pressed="${isFavProv}">
           <span aria-hidden="true">${isFavProv ? "&#10084;" : "&#9825;"}</span>
         </button>
         <button type="button" class="v3-prov-icon-btn" onclick="GDXApp.closeModal()" aria-label="Đóng hồ sơ thợ">&times;</button>
@@ -185,7 +185,7 @@ export function renderModal_1_7(el, params = {}) {
     </div>
 
     <div class="v3-prov-drawer-foot">
-      <button type="button" class="v3-prov-cta-btn" onclick="GDXApp.closeModal(); GDXApp.go('1.2', {serviceId: ${inlineIdentifier(skills[0]?.service_id ?? 101)}, providerId: ${inlineIdentifier(p.provider_id)}})">
+      <button type="button" class="v3-prov-cta-btn" onclick="GDXApp.closeModal(); GDXApp.go('1.2', {serviceId: ${inlineIdentifier(skills[0]?.service_id ?? 101)}, workerId: ${inlineIdentifier(p.worker_id)}})">
         Chọn thợ này để đặt lịch &rarr;
       </button>
     </div>
@@ -592,7 +592,7 @@ export function renderModal_1_9(el, params = {}) {
       <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Đóng</button></div>`;
     return;
   }
-  const prov = (db.provider_public_profiles || []).find((p) => String(p.provider_id) === String(bk.provider_id));
+  const prov = (db.worker_public_profiles || []).find((p) => String(p.worker_id) === String(bk.worker_id));
   const quickTags = [
     "✓ Đúng giờ",
     "✓ Sạch sẽ tỉ mỉ",
@@ -956,18 +956,12 @@ export function renderModal_1_11(el, params = {}) {
           <textarea id="tkDesc" name="description" class="textarea" rows="3" required placeholder="Nhập nội dung cần bộ phận điều phối hỗ trợ..."></textarea>
         </div>
 
-        <div class="form-row-2">
-          <div class="field-group">
-            <span class="field-label" id="tkImageHint">Ảnh minh chứng (tùy chọn)</span>
-            <label for="tkImageFile" class="v3-upload-btn">
-              <input type="file" id="tkImageFile" class="sr-only" aria-describedby="tkImageHint" accept="image/*" onchange="GDXApp.handleSupportImageSelect(this)">
-              <span aria-hidden="true">📎</span> Chọn ảnh từ thiết bị
-            </label>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="tkImageUrl">Hoặc dán link ảnh</label>
-            <input type="url" id="tkImageUrl" name="image_url" class="input" placeholder="https://...">
-          </div>
+        <div class="field-group">
+          <span class="field-label" id="tkImageHint">Ảnh minh chứng (tùy chọn)</span>
+          <label for="tkImageFile" class="v3-upload-btn">
+            <input type="file" id="tkImageFile" class="sr-only" aria-describedby="tkImageHint" accept="image/*" onchange="GDXApp.handleSupportImageSelect(this)">
+            <span aria-hidden="true">📎</span> Chọn ảnh từ thiết bị
+          </label>
         </div>
         <div id="tkImagePreview" style="display:${state.supportTicketImageDraft ? "block" : "none"};">
           ${state.supportTicketImageDraft ? `<img src="${state.supportTicketImageDraft}" alt="Xem trước ảnh đính kèm" style="max-height:140px; border-radius:12px; border:1px solid var(--color-border);">` : ""}
@@ -1051,7 +1045,7 @@ export function submitSupportTicket(form) {
       booking_id: Number(form.booking_id.value),
       subject: form.subject.value,
       description: form.description.value,
-      image_url: imageDraft || form.image_url?.value.trim() || null,
+      image_url: imageDraft || null,
       priority: form.priority.value,
       status: "open",
       created_at: new Date().toISOString(),

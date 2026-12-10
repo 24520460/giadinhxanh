@@ -1,6 +1,6 @@
 import { formatMoney } from "./formatters.js";
-import { go, pushScreenUrl, renderProviderHeader } from "./router.js";
-import { getCurrentProviderProfile, isCurrentProviderSession, state } from "./state.js";
+import { go, pushScreenUrl, renderWorkerHeader } from "./router.js";
+import { getCurrentWorkerProfile, isCurrentWorkerSession, normalizeRole, state } from "./state.js";
 import { fetchNotifications } from "../shared/notifications.js";
 import { initExternalAnalytics } from "../shared/telemetry.js";
 import { showToast } from "../shared/ui-utils.js";
@@ -79,11 +79,11 @@ export async function requestBootstrap() {
   return bootstrapPromise;
 }
 
-export function applyProviderProfile(profile, version) {
-  if (version < state.providerProfileVersion) return false;
-  state.providerProfileVersion = version;
-  state.currentProviderProfile = profile;
-  const profiles = window.GDX_DB.provider_profiles ??= [];
+export function applyWorkerProfile(profile, version) {
+  if (version < state.workerProfileVersion) return false;
+  state.workerProfileVersion = version;
+  state.currentWorkerProfile = profile;
+  const profiles = window.GDX_DB.worker_profiles ??= [];
   const index = profiles.findIndex((item) => String(item.user_id) === String(profile.user_id));
   if (index === -1) profiles.push(profile);
   else profiles[index] = profile;
@@ -120,16 +120,16 @@ export function syncActiveIdentityWithDb() {
   }
 
   if (
-    Array.isArray(db.company_profiles) &&
-    db.company_profiles.length > 0
+    Array.isArray(db.business_profiles) &&
+    db.business_profiles.length > 0
   ) {
-    const matchComp = db.company_profiles.find(
-      (c) => String(c.company_id) === String(state.activeCompanyId),
+    const matchComp = db.business_profiles.find(
+      (c) => String(c.business_id) === String(state.activeBusinessId),
     );
     if (!matchComp) {
-      state.activeCompanyId = db.company_profiles[0].company_id;
-      if (state.currentPortal === 4 && db.company_profiles[0].user_id) {
-        state.activeUserId = db.company_profiles[0].user_id;
+      state.activeBusinessId = db.business_profiles[0].business_id;
+      if (state.currentPortal === 4 && db.business_profiles[0].user_id) {
+        state.activeUserId = db.business_profiles[0].user_id;
       }
     }
   }
@@ -137,7 +137,7 @@ export function syncActiveIdentityWithDb() {
 
 export async function refreshDemoToken(role) {
   if (state.isProduction || (state.currentUser && state.viewMode !== "dev")) return;
-  if (getCurrentProviderProfile()) return;
+  if (getCurrentWorkerProfile()) return;
   const { authToken, currentUser } = state;
   const res = await apiRequest("/api/auth/demo-session", {
     method: "POST",
@@ -154,7 +154,7 @@ export async function refreshDemoToken(role) {
     if (
       state.viewMode === "dev" &&
       (state.currentScreen === "2.1" || state.currentScreen === "2.2") &&
-      state.userRole === "provider"
+      state.userRole === "worker"
     ) {
       go(state.currentScreen, state.currentRouteParams || {}, { skipHistory: true });
     }
@@ -176,11 +176,11 @@ export async function syncWithBackend() {
   // that could become stale during async operations.
   if (sync !== latestBackendSync) return;
 
-  const applyProfiles = version >= state.providerProfileVersion;
-  const applyAreas = version >= state.providerAreasVersion;
+  const applyProfiles = version >= state.workerProfileVersion;
+  const applyAreas = version >= state.workerAreasVersion;
 
   const availability = bootRes?.ok === true ? bootRes.db : null;
-  state.providerAvailability = {
+  state.workerAvailability = {
     weekly: Array.isArray(availability?.availability_schedules) ? availability.availability_schedules : null,
     exceptions: Array.isArray(availability?.availability_exceptions) ? availability.availability_exceptions : null,
   };
@@ -240,8 +240,8 @@ export async function syncWithBackend() {
     const db = window.GDX_DB;
     const remote = bootRes.db;
     if (applyAreas) {
-      state.providerAreasVersion = version;
-      state.providerAreasLoaded = Array.isArray(remote.provider_areas);
+      state.workerAreasVersion = version;
+      state.workerAreasLoaded = Array.isArray(remote.worker_areas);
     }
 
     if (state.isProduction) {
@@ -249,10 +249,10 @@ export async function syncWithBackend() {
       const mockTables = [
         "users",
         "customer_profiles",
-        "company_profiles",
-        "provider_profiles",
-        "provider_services",
-        "provider_areas",
+        "business_profiles",
+        "worker_profiles",
+        "worker_services",
+        "worker_areas",
         "availability_schedules",
         "availability_exceptions",
         "bookings",
@@ -262,10 +262,10 @@ export async function syncWithBackend() {
         "support_tickets",
       ];
       mockTables.forEach((t) => {
-        if ((t === "provider_profiles" && !applyProfiles) || (t === "provider_areas" && !applyAreas)) return;
+        if ((t === "worker_profiles" && !applyProfiles) || (t === "worker_areas" && !applyAreas)) return;
         db[t] = [];
       });
-      db.provider_public_profiles = [];
+      db.worker_public_profiles = [];
     }
 
     const tables = [
@@ -275,12 +275,12 @@ export async function syncWithBackend() {
       "wards",
       "users",
       "customer_profiles",
-      "company_profiles",
-      "provider_profiles",
+      "business_profiles",
+      "worker_profiles",
       "service_categories",
       "services",
-      "provider_services",
-      "provider_areas",
+      "worker_services",
+      "worker_areas",
       "availability_schedules",
       "availability_exceptions",
       "bookings",
@@ -296,7 +296,7 @@ export async function syncWithBackend() {
       "ai_messages",
     ];
     tables.forEach((t) => {
-      if ((t === "provider_profiles" && !applyProfiles) || (t === "provider_areas" && !applyAreas)) return;
+      if ((t === "worker_profiles" && !applyProfiles) || (t === "worker_areas" && !applyAreas)) return;
       if (Array.isArray(remote[t])) {
         if (t === "service_categories") {
           db[t] = remote[t]
@@ -351,7 +351,7 @@ export async function syncWithBackend() {
             ) {
               return {
                 ...b,
-                provider_id: null,
+                worker_id: null,
                 dispatch_type: "broadcast",
               };
             }
@@ -380,8 +380,8 @@ export async function syncWithBackend() {
       db.wards = remote.ward;
     }
 
-    if (Array.isArray(remote.provider_public_profiles)) {
-      db.provider_public_profiles = remote.provider_public_profiles;
+    if (Array.isArray(remote.worker_public_profiles)) {
+      db.worker_public_profiles = remote.worker_public_profiles;
     }
 
     // Khôi phục phiên đăng nhập thực tế từ localStorage nếu có
@@ -390,21 +390,21 @@ export async function syncWithBackend() {
       const savedToken = localStorage.getItem("gdx_auth_token");
       if (savedToken && savedToken === state.authToken && savedUserRaw) {
         const savedUser = JSON.parse(savedUserRaw);
-        if (savedUser.role === "business") savedUser.role = "company";
+        savedUser.role = normalizeRole(savedUser.role);
         const found = (db.users || []).find(
           (u) => u.user_id === savedUser.user_id,
         );
         const restoredUser = found || savedUser;
-        if (restoredUser.role === "business") restoredUser.role = "company";
+        restoredUser.role = normalizeRole(restoredUser.role);
         state.currentUser = restoredUser;
         state.isDemoSession = false;
         state.activeUserId = restoredUser.user_id;
         state.userRole = restoredUser.role;
         const roleHome = {
           customer: { portal: 1, screen: "1.1" },
-          provider: { portal: 2, screen: "2.1" },
+          worker: { portal: 2, screen: "2.1" },
           admin: { portal: 3, screen: "3.1" },
-          company: { portal: 4, screen: "4.1" },
+          business: { portal: 4, screen: "4.1" },
         }[restoredUser.role];
         if (roleHome && state.currentPortal !== roleHome.portal) {
           state.currentPortal = roleHome.portal;
@@ -422,18 +422,18 @@ export async function syncWithBackend() {
           state.wizardDraft.latitude = cp.latitude;
           state.wizardDraft.longitude = cp.longitude;
         }
-        const comp = (db.company_profiles || []).find(
+        const comp = (db.business_profiles || []).find(
           (c) => String(c.user_id) === String(state.activeUserId),
         );
-        if (comp) state.activeCompanyId = comp.company_id;
+        if (comp) state.activeBusinessId = comp.business_id;
       }
     } catch (_) {}
 
-    if (applyProfiles && Array.isArray(remote.provider_profiles)) {
-      state.providerProfileVersion = version;
-      state.currentProviderProfile = getCurrentProviderProfile(remote.provider_profiles);
-      if (state.currentUser?.role === "provider" && !state.isDemoSession) {
-        state.activeProviderId = state.currentProviderProfile?.provider_id ?? null;
+    if (applyProfiles && Array.isArray(remote.worker_profiles)) {
+      state.workerProfileVersion = version;
+      state.currentWorkerProfile = getCurrentWorkerProfile(remote.worker_profiles);
+      if (state.currentUser?.role === "worker" && !state.isDemoSession) {
+        state.activeWorkerId = state.currentWorkerProfile?.worker_id ?? null;
       }
     }
     syncActiveIdentityWithDb();
@@ -443,11 +443,11 @@ export async function syncWithBackend() {
     fetchNotifications();
   } else {
     window.GDX_DB.services = [];
-    if (applyAreas) state.providerAreasLoaded = false;
+    if (applyAreas) state.workerAreasLoaded = false;
   }
-  if (state.currentScreen === "2.4" && isCurrentProviderSession(state.providerRequest) &&
-    document.getElementById("v3ProviderConfigPanel")) {
-    renderProviderHeader();
+  if (state.currentScreen === "2.4" && isCurrentWorkerSession(state.workerRequest) &&
+    document.getElementById("v3WorkerConfigPanel")) {
+    renderWorkerHeader();
     return;
   }
   go(state.currentScreen, state.currentRouteParams || {}, {
@@ -617,7 +617,7 @@ export const RPC = {
     paymentStatus,
     bookingStatus,
     reason,
-    newProviderId,
+    newWorkerId,
   ) {
     const db = window.GDX_DB;
     const b = db.bookings.find(
@@ -637,7 +637,7 @@ export const RPC = {
     if (total !== undefined && total !== "") b.total_amount = Number(total);
     if (paymentStatus) b.payment_status = paymentStatus;
     if (bookingStatus) b.status = bookingStatus;
-    if (newProviderId) b.provider_id = Number(newProviderId);
+    if (newWorkerId) b.worker_id = Number(newWorkerId);
     b.updated_at = new Date().toISOString();
 
     db.booking_status_history.unshift({
@@ -658,7 +658,7 @@ export const RPC = {
         total_amount: b.total_amount,
         payment_status: b.payment_status,
         status: b.status,
-        provider_id: b.provider_id,
+        worker_id: b.worker_id,
         reason,
       }),
     });
@@ -668,19 +668,19 @@ export const RPC = {
 };
 
 
-export function refreshClientPublicProviders() {
+export function refreshClientPublicWorkers() {
   const db = window.GDX_DB;
   if (!db) return;
   const users = db.users || [];
-  const companies = db.company_profiles || [];
-  db.provider_public_profiles = (db.provider_profiles || [])
+  const businesses = db.business_profiles || [];
+  db.worker_public_profiles = (db.worker_profiles || [])
     .filter((p) => p.verification_status === "verified")
     .filter((p) => {
       const u = users.find((x) => String(x.user_id) === String(p.user_id));
       if (u && u.is_active === false) return false;
-      if (p.company_id != null) {
-        const comp = companies.find(
-          (c) => Number(c.company_id) === Number(p.company_id),
+      if (p.business_id != null) {
+        const comp = businesses.find(
+          (c) => Number(c.business_id) === Number(p.business_id),
         );
         if (!comp || comp.verification_status !== "verified") return false;
         const compUser = users.find(
@@ -692,14 +692,14 @@ export function refreshClientPublicProviders() {
     })
     .map((p) => {
       const u = users.find((x) => String(x.user_id) === String(p.user_id));
-      const comp = companies.find(
-        (c) => Number(c.company_id) === Number(p.company_id),
+      const comp = businesses.find(
+        (c) => Number(c.business_id) === Number(p.business_id),
       );
       return {
-        provider_id: p.provider_id,
+        worker_id: p.worker_id,
         user_id: p.user_id,
-        company_id: p.company_id || null,
-        company_name: comp ? comp.company_name : null,
+        business_id: p.business_id || null,
+        business_name: comp ? comp.business_name : null,
         full_name: u ? u.full_name : "Đối tác",
         avatar_url: p.avatar_url,
         info: p.info,

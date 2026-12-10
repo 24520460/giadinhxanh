@@ -5,11 +5,11 @@ Gia Đình Xanh là nền tảng kết nối trực tiếp giữa Khách hàng h
 
 ## Core User Roles
 1. **Khách hàng (Customer):** Tìm kiếm dịch vụ theo phân loại, cấu hình lịch hẹn theo phường/xã, theo dõi trạng thái đơn hàng thời gian thực, duyệt chi phí phát sinh minh bạch, thanh toán và chấm điểm thợ.
-2. **Thợ kỹ thuật / Đối tác (Provider):** Đăng ký hồ sơ xác thực CCCD, cài đặt năng lực dịch vụ và phường/xã nhận việc, nhận việc từ sàn, bấm giờ tính phí ca làm việc, cập nhật phụ phí phát sinh và theo dõi doanh thu ví.
+2. **Thợ kỹ thuật / Đối tác (Worker):** Đăng ký hồ sơ xác thực CCCD, cài đặt năng lực dịch vụ và phường/xã nhận việc, nhận việc từ sàn, bấm giờ tính phí ca làm việc, cập nhật phụ phí phát sinh và theo dõi doanh thu ví.
 3. **Quản trị viên (Admin):** Kiểm duyệt hồ sơ thợ (CCCD, chuyên môn), quản lý danh mục và dịch vụ, giám sát và điều phối đơn hàng, giải quyết khiếu nại (support tickets) và kích hoạt/vô hiệu hóa tài khoản.
 
 ## Data & Database Alignment
-- Schema PostgreSQL/Supabase theo backend gồm users, customer/provider/company profiles, service catalog, bookings, reviews, support, notifications và monitoring. Booking mới vào broadcast pool rồi provider nhận việc; chi tiết ở `database/migrations/20261124000000_gia_dinh_xanh_schema.sql` và `docs/DATABASE.md`.
+- Schema PostgreSQL/Supabase theo backend gồm users, customer/worker/business profiles, service catalog, bookings, reviews, support, notifications và monitoring. Booking mới vào broadcast pool rồi worker nhận việc; chi tiết ở `database/migrations/20261124000000_gia_dinh_xanh_schema.sql` và `docs/DATABASE.md`.
 - Hỗ trợ lưu trữ bền vững tại chỗ (`backend/data/local-db.json`) và sẵn sàng kết nối trực tiếp với Supabase qua SDK `@supabase/supabase-js` và `.env.local`.
 
 ## Experience Philosophy

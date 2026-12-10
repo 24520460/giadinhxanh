@@ -8,8 +8,8 @@ const { autoExpirePendingBookings } = require("./services/bookingService");
 
 const handleSystemRoutes = require("./routes/systemRoutes");
 const handleAuthRoutes = require("./routes/authRoutes");
-const handleCompanyRoutes = require("./routes/companyRoutes");
-const handleProviderRoutes = require("./routes/providerRoutes");
+const handleBusinessRoutes = require("./routes/businessRoutes");
+const handleWorkerRoutes = require("./routes/workerRoutes");
 const handleBookingRoutes = require("./routes/bookingRoutes");
 const handleCustomerRoutes = require("./routes/customerRoutes");
 const handleAdminRoutes = require("./routes/adminRoutes");
@@ -54,8 +54,8 @@ const staticDbMock = readStaticFile("shared/db-mock.js");
 const ROUTE_HANDLERS = [
   handleSystemRoutes,
   handleAuthRoutes,
-  handleCompanyRoutes,
-  handleProviderRoutes,
+  handleBusinessRoutes,
+  handleWorkerRoutes,
   handleBookingRoutes,
   handleCustomerRoutes,
   handleAdminRoutes,
@@ -97,6 +97,7 @@ function resolveStaticCandidate(pathname) {
   if (assetsIdx > 0) {
     clean = clean.slice(assetsIdx);
   }
+  clean = clean.replace(/^assets\/provider-(ha|lan|mai|tuan)\.jpg$/, "assets/worker-$1.jpg");
   // Ngăn directory traversal
   const normalized = path.normalize(clean);
   if (normalized.startsWith("..")) return null;

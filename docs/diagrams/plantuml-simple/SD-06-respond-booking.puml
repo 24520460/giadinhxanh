@@ -11,7 +11,7 @@ skinparam NoteBorderColor #F59E0B
 title SD-06: Phản hồi Booking (Accept/Reject, Hủy & Tự động hết hạn 24h)\n(Gộp FR-BOOK-03, FR-BOOK-04, FR-BOOK-07, FR-NOT-001 & FR-NOT-004)
 
 actor "Customer" as Cust #EBF2EE
-actor "Provider" as Prov #EBF2EE
+actor "Worker" as Prov #EBF2EE
 boundary "Web UI" as UI #FFFFFF
 control "API / Backend" as API #FFFFFF
 entity "Cron Worker" as Cron #FEF08A

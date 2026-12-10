@@ -50,8 +50,8 @@ else Xác thực thành công (trả về auth_uid)
         
         alt role == 'admin'
             UI -> UI: 11a. Điều hướng sang Admin Portal (/admin-dashboard)
-        else role == 'provider'
-            UI -> UI: 11b. Điều hướng sang Provider Portal (/provider-schedule)
+        else role == 'worker'
+            UI -> UI: 11b. Điều hướng sang Worker Portal (/worker-schedule)
         else role == 'customer'
             UI -> UI: 11c. Điều hướng sang Khách hàng Portal (/home)
         end

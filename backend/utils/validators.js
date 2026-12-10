@@ -98,7 +98,7 @@ function validateBookingStatusTransition(currentStatus, newStatus, actorRole = n
         error: "Khách hàng chỉ được phép hủy đơn đang chờ hoặc đã xác nhận."
       };
     }
-  } else if (actorRole === "provider") {
+  } else if (actorRole === "worker") {
     const provAllowed =
       (currentStatus === "pending" && ["confirmed", "rejected"].includes(newStatus)) ||
       (currentStatus === "confirmed" && ["in_progress", "cancelled"].includes(newStatus)) ||

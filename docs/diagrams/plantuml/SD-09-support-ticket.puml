@@ -12,7 +12,7 @@ skinparam ParticipantPadding 10
 
 title SD-09: Tạo và Xử lý Phiếu hỗ trợ (Support Ticket & Phân quyền Ghi chú nội bộ)\n(Gộp FR-TKT-001, FR-TKT-003, FR-TKT-004, FR-TKT-005, FR-TKT-006, FR-TKT-007 & FR-ADMIN-008)
 
-actor "User\n(Customer/Provider)" as User #EBF2EE
+actor "User\n(Customer/Worker)" as User #EBF2EE
 actor "Admin\n(Quản trị viên)" as Admin #FEF08A
 boundary "Web UI\n(Gia Đình Xanh)" as UI #FFFFFF
 control "API / Backend\n(Node.js / Express)" as API #FFFFFF

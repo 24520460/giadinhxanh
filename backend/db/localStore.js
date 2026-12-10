@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ROOT_DIR } = require("../config/env");
+const { migrateLocalTerminology } = require("../utils/terminology");
 const dbSeedModule = require(path.join(ROOT_DIR, "shared", "db-mock.js"));
 
 const DATA_DIR = path.join(ROOT_DIR, "backend", "data");
@@ -23,7 +24,8 @@ function ensureLocalDb() {
   try {
     if (fs.existsSync(LOCAL_DB_PATH)) {
       const raw = fs.readFileSync(LOCAL_DB_PATH, "utf8");
-      const parsed = JSON.parse(raw);
+      const original = JSON.parse(raw);
+      const parsed = migrateLocalTerminology(original);
       const initial = createInitialDatabase();
       let updated = false;
       for (const key of Object.keys(initial)) {
@@ -32,7 +34,7 @@ function ensureLocalDb() {
           updated = true;
         }
       }
-      if (updated) {
+      if (updated || JSON.stringify(parsed) !== JSON.stringify(original)) {
         try {
           fs.writeFileSync(LOCAL_DB_PATH, JSON.stringify(parsed, null, 2), "utf8");
         } catch (_) {}
@@ -72,24 +74,24 @@ function resetLocalDb() {
 }
 
 /**
- * View: provider_public_profiles (ẩn id_card_number, chỉ trả về verified + is_active).
+ * View: worker_public_profiles (ẩn id_card_number, chỉ trả về verified + is_active).
  */
-function computeProviderPublicProfiles(db) {
-  return (db.provider_profiles || [])
+function computeWorkerPublicProfiles(db) {
+  return (db.worker_profiles || [])
     .filter((pp) => {
       const u = (db.users || []).find((x) => x.user_id === pp.user_id);
-      const comp = (db.company_profiles || []).find((c) => String(c.company_id) === String(pp.company_id));
+      const comp = (db.business_profiles || []).find((c) => String(c.business_id) === String(pp.business_id));
       const compOk = !comp || comp.verification_status === "verified";
       return pp.verification_status === "verified" && u && u.is_active === true && compOk;
     })
     .map((pp) => {
       const u = (db.users || []).find((x) => x.user_id === pp.user_id);
-      const comp = (db.company_profiles || []).find((c) => String(c.company_id) === String(pp.company_id));
+      const comp = (db.business_profiles || []).find((c) => String(c.business_id) === String(pp.business_id));
       return {
-        provider_id: pp.provider_id,
+        worker_id: pp.worker_id,
         user_id: pp.user_id,
-        company_id: pp.company_id || null,
-        company_name: comp ? comp.company_name : "Công ty Đối tác Gia Đình Xanh",
+        business_id: pp.business_id || null,
+        business_name: comp ? comp.business_name : "Công ty Đối tác Gia Đình Xanh",
         full_name: u ? u.full_name : "Thợ Gia Đình Xanh",
         avatar_url: pp.avatar_url,
         info: pp.info,
@@ -103,14 +105,14 @@ function computeProviderPublicProfiles(db) {
     });
 }
 
-function recomputeProviderRating(db, providerId) {
+function recomputeWorkerRating(db, workerId) {
   const provReviews = (db.reviews || []).filter((r) => {
     if (r.status === "hidden") return false;
-    if (r.provider_id !== undefined) return String(r.provider_id) === String(providerId);
+    if (r.worker_id !== undefined) return String(r.worker_id) === String(workerId);
     const bk = (db.bookings || []).find((b) => String(b.booking_id) === String(r.booking_id));
-    return bk && String(bk.provider_id) === String(providerId);
+    return bk && String(bk.worker_id) === String(workerId);
   });
-  const pp = (db.provider_profiles || []).find((p) => String(p.provider_id) === String(providerId));
+  const pp = (db.worker_profiles || []).find((p) => String(p.worker_id) === String(workerId));
   if (pp) {
     pp.total_reviews = provReviews.length;
     if (provReviews.length === 0) {
@@ -127,6 +129,6 @@ module.exports = {
   ensureLocalDb,
   saveLocalDb,
   resetLocalDb,
-  computeProviderPublicProfiles,
-  recomputeProviderRating
+  computeWorkerPublicProfiles,
+  recomputeWorkerRating
 };

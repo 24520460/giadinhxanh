@@ -23,7 +23,7 @@ const SCREENS = [
   // PHÂN HỆ 0: XÁC THỰC & ONBOARDING (5 màn hình)
   { id: '0.1', portal: 0, portalName: 'Phân hệ 0 · Xác thực', title: '0.1. Đăng nhập - Đăng ký - Khôi phục mật khẩu', type: 'page' },
   { id: '0.2', portal: 0, portalName: 'Phân hệ 0 · Xác thực', title: '0.2. Thiết lập hồ sơ Khách hàng (Customer Onboarding)', type: 'page' },
-  { id: '0.3', portal: 0, portalName: 'Phân hệ 0 · Xác thực', title: '0.3. Đăng ký hành nghề Thợ (Provider Onboarding)', type: 'page' },
+  { id: '0.3', portal: 0, portalName: 'Phân hệ 0 · Xác thực', title: '0.3. Đăng ký hành nghề Thợ (Worker Onboarding)', type: 'page' },
   { id: '0.4', portal: 0, portalName: 'Phân hệ 0 · Xác thực', title: '0.4. Trạng thái Hồ sơ Thợ (Chờ duyệt - Bị từ chối)', type: 'page' },
   { id: '0.5', portal: 0, portalName: 'Phân hệ 0 · Xác thực', title: '0.5. Thông báo Tài khoản bị khóa (Account Suspended)', type: 'page' },
 

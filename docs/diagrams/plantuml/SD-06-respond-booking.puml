@@ -10,17 +10,17 @@ skinparam NoteBorderColor #F59E0B
 skinparam BoxPadding 10
 skinparam ParticipantPadding 10
 
-title SD-06: Phản hồi Booking (Provider Chấp nhận / Từ chối, Khách Hủy & Tự động hết hạn 24h)\n(Gộp FR-BOOK-03, FR-BOOK-04, FR-BOOK-07, FR-NOT-001 & FR-NOT-004)
+title SD-06: Phản hồi Booking (Worker Chấp nhận / Từ chối, Khách Hủy & Tự động hết hạn 24h)\n(Gộp FR-BOOK-03, FR-BOOK-04, FR-BOOK-07, FR-NOT-001 & FR-NOT-004)
 
 actor "Customer\n(Khách hàng)" as Cust #EBF2EE
-actor "Provider\n(Đối tác Thợ)" as Prov #EBF2EE
+actor "Worker\n(Đối tác Thợ)" as Prov #EBF2EE
 boundary "Web UI\n(Gia Đình Xanh)" as UI #FFFFFF
 control "API / Backend\n(Node.js / Express)" as API #FFFFFF
 entity "Background Worker\n(24h Expiry Cron)" as Cron #FEF08A
 database "PostgreSQL\n(Supabase DB)" as DB #F1F3F5
 participant "Notification Service\n(In-app / Realtime)" as Notif #E0F2FE
 
-alt Nhánh 1: Provider Chấp nhận đơn hẹn (FR-BOOK-03)
+alt Nhánh 1: Worker Chấp nhận đơn hẹn (FR-BOOK-03)
     Prov -> UI: 1a. Nhấn nút "Chấp nhận đơn" (Accept Booking)
     activate Prov
     activate UI
@@ -34,7 +34,7 @@ alt Nhánh 1: Provider Chấp nhận đơn hẹn (FR-BOOK-03)
     end note
     
     group Transaction: Chấp nhận & Xác nhận Đơn
-        API -> DB: 3a. SELECT booking_id, booking_status, booking_time, customer_id, provider_id\nFROM bookings WHERE booking_id = :id AND provider_id = :provider_id\nFOR UPDATE
+        API -> DB: 3a. SELECT booking_id, booking_status, booking_time, customer_id, worker_id\nFROM bookings WHERE booking_id = :id AND worker_id = :worker_id\nFOR UPDATE
         activate DB
         DB --> API: 4a. Thông tin đơn hàng hiện tại
         
@@ -46,7 +46,7 @@ alt Nhánh 1: Provider Chấp nhận đơn hẹn (FR-BOOK-03)
             API -> DB: 8a. UPDATE bookings\nSET booking_status = 'confirmed', updated_at = NOW()\nWHERE booking_id = :id
             DB --> API: 9a. Cập nhật booking thành công (status = 'confirmed')
             
-            API -> DB: 10a. INSERT INTO booking_status_history\n(booking_id, from_status, to_status, changed_by, notes)\nVALUES (:id, 'pending', 'confirmed', :provider_user_id, 'Thợ đã chấp nhận đơn hẹn')
+            API -> DB: 10a. INSERT INTO booking_status_history\n(booking_id, from_status, to_status, changed_by, notes)\nVALUES (:id, 'pending', 'confirmed', :worker_user_id, 'Thợ đã chấp nhận đơn hẹn')
             DB --> API: 11a. Ghi nhận status history thành công
             
             API -> DB: 12a. COMMIT TRANSACTION
@@ -81,7 +81,7 @@ else Nhánh 2: Thợ từ chối HOẶC Khách hủy đơn (FR-BOOK-04)
         activate API
     end
     
-    API -> DB: 3b. SELECT booking_status, customer_id, provider_id\nFROM bookings WHERE booking_id = :id FOR UPDATE
+    API -> DB: 3b. SELECT booking_status, customer_id, worker_id\nFROM bookings WHERE booking_id = :id FOR UPDATE
     activate DB
     DB --> API: 4b. Record found
     
@@ -115,7 +115,7 @@ else Nhánh 3: Tự động hết hạn sau 24h (FR-BOOK-07 & FR-NOT-004)
     Cron -> API: 2d. Trigger POST /api/cron/expire-pending-bookings\n(Bảo mật bằng Secret CRON_API_KEY)
     activate API
     
-    API -> DB: 3d. SELECT booking_id, customer_id, provider_id, created_at\nFROM bookings\nWHERE booking_status = 'pending'\n  AND created_at < NOW() - INTERVAL '24 hours'
+    API -> DB: 3d. SELECT booking_id, customer_id, worker_id, created_at\nFROM bookings\nWHERE booking_status = 'pending'\n  AND created_at < NOW() - INTERVAL '24 hours'
     activate DB
     DB --> API: 4d. Danh sách các đơn pending đã quá hạn 24 giờ
     

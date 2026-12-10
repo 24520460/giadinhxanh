@@ -1,5 +1,5 @@
 const { getSupabaseClient } = require("../config/env");
-const { ensureLocalDb, computeProviderPublicProfiles } = require("./localStore");
+const { ensureLocalDb, computeWorkerPublicProfiles } = require("./localStore");
 
 const GEO_CACHE_TTL_MS = 10 * 60 * 1000;
 const geoCache = new Map();
@@ -9,12 +9,12 @@ const BOOTSTRAP_TABLES = [
   "ward",
   "users",
   "customer_profiles",
-  "company_profiles",
-  "provider_profiles",
+  "business_profiles",
+  "worker_profiles",
   "service_categories",
   "services",
-  "provider_services",
-  "provider_areas",
+  "worker_services",
+  "worker_areas",
   "availability_schedules",
   "availability_exceptions",
   "bookings",
@@ -117,15 +117,15 @@ function sanitizeServicesAndCategories(remoteDb) {
         return { ...s, image_url: normalizeAssetPath(img) };
       });
   }
-  if (Array.isArray(remoteDb.provider_profiles)) {
-    remoteDb.provider_profiles.forEach((p) => {
+  if (Array.isArray(remoteDb.worker_profiles)) {
+    remoteDb.worker_profiles.forEach((p) => {
       if (p.avatar_url) p.avatar_url = normalizeAssetPath(p.avatar_url);
     });
   }
   if (Array.isArray(remoteDb.bookings)) {
     remoteDb.bookings.forEach((b) => {
       if (b.notes && b.notes.includes("[BROADCAST_POOL]") && b.status === "pending") {
-        b.provider_id = null;
+        b.worker_id = null;
         b.dispatch_type = "broadcast";
       }
     });
@@ -169,7 +169,7 @@ async function fetchBootstrapData(isProd = false) {
       remoteDb.wards = remoteDb.ward;
       sanitizeServicesAndCategories(remoteDb);
       remoteDb.session = null;
-      remoteDb.provider_public_profiles = computeProviderPublicProfiles(remoteDb);
+      remoteDb.worker_public_profiles = computeWorkerPublicProfiles(remoteDb);
 
       return {
         ok: true,
@@ -192,7 +192,7 @@ async function fetchBootstrapData(isProd = false) {
 
   const localDb = ensureLocalDb();
   sanitizeServicesAndCategories(localDb);
-  localDb.provider_public_profiles = computeProviderPublicProfiles(localDb);
+  localDb.worker_public_profiles = computeWorkerPublicProfiles(localDb);
   return {
     ok: true,
     mode: "local_sql_store",

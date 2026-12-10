@@ -8,15 +8,15 @@ const inFlightAcceptLocks = new Set();
 
 function normalizeBookingRecord(bk) {
   if (!bk || typeof bk !== "object") return bk;
-  const providerId = bk.provider_id ?? null;
+  const workerId = bk.worker_id ?? null;
   const dispatchType =
     bk.dispatch_type ||
-    (providerId == null || (bk.status === "pending" && String(bk.notes || "").includes("[BROADCAST_POOL]"))
+    (workerId == null || (bk.status === "pending" && String(bk.notes || "").includes("[BROADCAST_POOL]"))
       ? "broadcast"
       : "direct");
   return {
     ...bk,
-    provider_id: providerId,
+    worker_id: workerId,
     dispatch_type: dispatchType,
     total_incidental: Number(bk.total_incidental || 0),
     payment_status: bk.payment_status || "unpaid"
@@ -28,43 +28,43 @@ async function resolveActorContext(authUser, { useSupabase = false, db = null, c
   const uid = String(authUser.user_id || "").trim();
   const role = String(authUser.role || "customer");
   let customerId = null;
-  let providerId = null;
-  let companyId = null;
+  let workerId = null;
+  let businessId = null;
 
   if (useSupabase && client) {
     const [{ data: cp }, { data: pp }, { data: comp }] = await Promise.all([
       client.from("customer_profiles").select("customer_id, user_id").eq("user_id", uid).maybeSingle(),
       client
-        .from("provider_profiles")
-        .select("provider_id, user_id, company_id, verification_status")
+        .from("worker_profiles")
+        .select("worker_id, user_id, business_id, verification_status")
         .eq("user_id", uid)
         .maybeSingle(),
-      client.from("company_profiles").select("company_id, user_id").eq("user_id", uid).maybeSingle()
+      client.from("business_profiles").select("business_id, user_id").eq("user_id", uid).maybeSingle()
     ]);
     customerId = cp ? cp.customer_id : null;
-    providerId = pp ? pp.provider_id : null;
-    companyId = comp ? comp.company_id : pp ? pp.company_id : null;
+    workerId = pp ? pp.worker_id : null;
+    businessId = comp ? comp.business_id : pp ? pp.business_id : null;
   } else if (db) {
     const cp = (db.customer_profiles || []).find((c) => String(c.user_id) === uid);
-    const pp = (db.provider_profiles || []).find((p) => String(p.user_id) === uid);
-    const comp = (db.company_profiles || []).find((c) => String(c.user_id) === uid);
+    const pp = (db.worker_profiles || []).find((p) => String(p.user_id) === uid);
+    const comp = (db.business_profiles || []).find((c) => String(c.user_id) === uid);
     customerId = cp ? cp.customer_id : null;
-    providerId = pp ? pp.provider_id : null;
-    companyId = comp ? comp.company_id : pp ? pp.company_id : null;
+    workerId = pp ? pp.worker_id : null;
+    businessId = comp ? comp.business_id : pp ? pp.business_id : null;
   }
 
   return {
     userId: authUser.user_id,
     role,
     customerId,
-    providerId,
-    companyId
+    workerId,
+    businessId
   };
 }
 
 async function transitionBookingLifecycle(
   ctx,
-  { bookingId, newStatus, defaultReason, bodyReason, allowedRoles = ["customer", "provider", "admin"], fallbackActorId = null }
+  { bookingId, newStatus, defaultReason, bodyReason, allowedRoles = ["customer", "worker", "admin"], fallbackActorId = null }
 ) {
   const { req, res, isProd, db, client } = ctx;
   const authResult = await authenticateWriteOrScopedRequest(req, res, { isProd, client, allowedRoles });
@@ -106,8 +106,8 @@ async function transitionBookingLifecycle(
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Bạn không sở hữu đơn hàng này." });
         return true;
       }
-    } else if (authUser.role === "provider") {
-      if (!actor.providerId || String(curBk.provider_id) !== String(actor.providerId)) {
+    } else if (authUser.role === "worker") {
+      if (!actor.workerId || String(curBk.worker_id) !== String(actor.workerId)) {
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
         return true;
       }
@@ -203,7 +203,7 @@ async function transitionBookingLifecycle(
   const resolvedActor =
     (authUser && authUser.user_id) ||
     fallbackActorId ||
-    (authUser && authUser.role === "provider" ? "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21" : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11");
+    (authUser && authUser.role === "worker" ? "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21" : "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11");
   const historyRow = {
     history_id: nextHistoryId,
     booking_id: curBk.booking_id,

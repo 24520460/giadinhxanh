@@ -50,8 +50,8 @@ Local Store dùng seed nội bộ; PostgreSQL/Supabase và backend hiện tuân 
 | :--- | :--- | :--- | :--- | :--- |
 | **Khách hàng (Customer)** | Nguyễn Minh Thảo | `minhthao.q7@gmail.com` | `0908341289` | *Bất kỳ (ở Local Mode)* |
 | **Khách hàng (Customer)** | Trần Quốc Bảo | `quocbao.thuduc@gmail.com` | `0912883401` | *Bất kỳ (ở Local Mode)* |
-| **Thợ điện lạnh (Provider)** | Lê Hoàng Tuấn | `hoangtuan.kythuat@giadinhxanh.vn` | `0974115902` | *Bất kỳ (ở Local Mode)* |
-| **Thợ vệ sinh (Provider)** | Đặng Thị Mai Lan | `mailan.ve-sinh@giadinhxanh.vn` | `0938772190` | *Bất kỳ (ở Local Mode)* |
+| **Thợ điện lạnh (Worker)** | Lê Hoàng Tuấn | `hoangtuan.kythuat@giadinhxanh.vn` | `0974115902` | *Bất kỳ (ở Local Mode)* |
+| **Thợ vệ sinh (Worker)** | Đặng Thị Mai Lan | `mailan.ve-sinh@giadinhxanh.vn` | `0938772190` | *Bất kỳ (ở Local Mode)* |
 | **Quản trị viên (Admin)** | Nguyễn Quang Hào | `admin@giadinhxanh.vn` | `0901999888` | *Bất kỳ (ở Local Mode)* |
 
 ---
@@ -62,7 +62,7 @@ Local Store dùng seed nội bộ; PostgreSQL/Supabase và backend hiện tuân 
 | :--- | :--- | :--- |
 | **Luồng Người dùng (User Flow)** | [http://localhost:3000/?mode=user](http://localhost:3000/?mode=user) | Trải nghiệm trực quan, tinh gọn cho Khách hàng & Thợ |
 | **Cổng Khách hàng (Customer Portal)** | [http://localhost:3000/?mode=user#customer](http://localhost:3000/?mode=user#customer) | Tìm dịch vụ, đặt lịch hẹn, xem đơn hàng, chat AI, thanh toán VietQR |
-| **Cổng Đối tác Thợ (Provider Portal)** | [http://localhost:3000/?mode=user#provider](http://localhost:3000/?mode=user#provider) | Nhận việc từ sàn (Job Board), bấm giờ làm việc, cập nhật phụ phí |
+| **Cổng Đối tác Thợ (Worker Portal)** | [http://localhost:3000/?mode=user#worker](http://localhost:3000/?mode=user#worker) | Nhận việc từ sàn (Job Board), bấm giờ làm việc, cập nhật phụ phí |
 | **Cổng Quản trị (Admin Portal)** | [http://localhost:3000/?mode=user#admin](http://localhost:3000/?mode=user#admin) | Duyệt hồ sơ thợ (KYC CCCD), giá dịch vụ, xử lý khiếu nại |
 | **Đặc tả 34 Màn hình (Dev Spec)** | [http://localhost:3000/?mode=dev](http://localhost:3000/?mode=dev) | Xem 34 màn hình UI và các bảng dữ liệu tương ứng |
 | **Kiểm tra trạng thái (API Status)** | [http://localhost:3000/api/status](http://localhost:3000/api/status) | JSON trả về tình trạng kết nối DB và số lượng bản ghi Local Store/Supabase |
@@ -109,7 +109,7 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-secret-key
 
 ### Khởi tạo Supabase
 
-Migration chuẩn là [20261124000000_gia_dinh_xanh_schema.sql](database/migrations/20261124000000_gia_dinh_xanh_schema.sql). Áp dụng migration, nạp seed và chạy smoke SQL trên database Supabase thử nghiệm sạch theo [docs/DATABASE.md](docs/DATABASE.md). Các file company/monitoring/RPC standalone cũ hiện chỉ in thông báo đã nghỉ, không chạy thêm sau baseline.
+Áp dụng các file trong `database/migrations` theo thứ tự tên file. Với database đã có schema ban đầu, chỉ chạy migration đổi tên `worker` và `business` trước khi khởi động backend mới. Hướng dẫn nạp seed và kiểm thử SQL nằm trong [docs/DATABASE.md](docs/DATABASE.md).
 
 ---
 
@@ -129,7 +129,7 @@ Migration chuẩn là [20261124000000_gia_dinh_xanh_schema.sql](database/migrati
 │   └── data/                 # Local database runtime data
 ├── database/
 │   ├── migrations/           # Baseline Supabase và migration theo thứ tự
-│   ├── company_schema_migration.sql # Notice-only: schema công ty nằm trong baseline
+│   ├── business_schema_migration.sql # Notice-only: schema công ty nằm trong baseline
 │   └── supabase_rpc_functions.sql   # Notice-only: workflow chạy qua Node routes
 ├── docs/                     # Kiến trúc, onboarding, database, sản phẩm và thiết kế
 ├── public/

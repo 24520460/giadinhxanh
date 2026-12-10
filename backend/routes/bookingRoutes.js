@@ -13,7 +13,7 @@ const {
 } = require("../middleware/auth");
 const { saveLocalDb } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
-const { getLocalEligibleProviders, getSupabaseEligibleProviders, isBroadcastBooking, isProviderEligibleForBooking } = require("../services/dispatchService");
+const { getLocalEligibleWorkers, getSupabaseEligibleWorkers, isBroadcastBooking, isWorkerEligibleForBooking } = require("../services/dispatchService");
 const {
   autoExpirePendingBookings,
   inFlightAcceptLocks,
@@ -28,20 +28,20 @@ async function resolveSupabaseCustomerId(client, rawCustomerId) {
   return data?.customer_id ?? null;
 }
 
-async function resolveSupabaseProviderId(client, rawProviderId) {
-  if (!rawProviderId || isUuid(String(rawProviderId))) return null;
-  const { data } = await client.from("provider_profiles").select("provider_id").eq("provider_id", rawProviderId).maybeSingle();
-  return data?.provider_id ?? null;
+async function resolveSupabaseWorkerId(client, rawWorkerId) {
+  if (!rawWorkerId || isUuid(String(rawWorkerId))) return null;
+  const { data } = await client.from("worker_profiles").select("worker_id").eq("worker_id", rawWorkerId).maybeSingle();
+  return data?.worker_id ?? null;
 }
 
 async function handleBookingRoutes(ctx) {
   const { req, res, method, pathname, searchParams, isProd, db, client } = ctx;
 
-  if (method === "GET" && pathname === "/api/provider/jobs") {
-    const authUser = await requireAuthAsync(req, res, client, ["provider"]);
+  if (method === "GET" && pathname === "/api/worker/jobs") {
+    const authUser = await requireAuthAsync(req, res, client, ["worker"]);
     if (!authUser) return true;
     const actor = await resolveActorContext(authUser, { useSupabase: Boolean(isProd), db, client });
-    if (!actor?.providerId) {
+    if (!actor?.workerId) {
       sendJson(res, 403, { ok: false, code: "PROFILE_NOT_FOUND", error: "Tài khoản thợ chưa có hồ sơ hành nghề." });
       return true;
     }
@@ -60,8 +60,8 @@ async function handleBookingRoutes(ctx) {
       pendingJobs = data || [];
       const candidates = [];
       for (const booking of pendingJobs) {
-        if (!isBroadcastBooking(booking) && String(booking.provider_id) !== String(actor.providerId)) continue;
-        if (await isProviderEligibleForBooking({ db, client, isProd, booking, providerId: actor.providerId })) candidates.push(normalizeBookingRecord(booking));
+        if (!isBroadcastBooking(booking) && String(booking.worker_id) !== String(actor.workerId)) continue;
+        if (await isWorkerEligibleForBooking({ db, client, isProd, booking, workerId: actor.workerId })) candidates.push(normalizeBookingRecord(booking));
       }
       sendJson(res, 200, { ok: true, jobs: candidates });
       return true;
@@ -70,8 +70,8 @@ async function handleBookingRoutes(ctx) {
     pendingJobs = (db.bookings || []).filter((booking) => booking.status === "pending");
     const eligibleJobs = [];
     for (const booking of pendingJobs) {
-      if ((!isBroadcastBooking(booking) && String(booking.provider_id) !== String(actor.providerId)) ||
-        !(await isProviderEligibleForBooking({ db, client, isProd, booking, providerId: actor.providerId }))) continue;
+      if ((!isBroadcastBooking(booking) && String(booking.worker_id) !== String(actor.workerId)) ||
+        !(await isWorkerEligibleForBooking({ db, client, isProd, booking, workerId: actor.workerId }))) continue;
       eligibleJobs.push(normalizeBookingRecord(booking));
     }
     sendJson(res, 200, { ok: true, jobs: eligibleJobs });
@@ -80,7 +80,7 @@ async function handleBookingRoutes(ctx) {
 
   // GET /api/bookings — Lấy danh sách đơn theo quyền từ Bearer Token
   if (method === "GET" && pathname === "/api/bookings") {
-    const authUser = await requireAuthAsync(req, res, client, ["customer", "provider", "company", "admin"]);
+    const authUser = await requireAuthAsync(req, res, client, ["customer", "worker", "business", "admin"]);
     if (!authUser) return true;
 
     const statusFilter = searchParams ? String(searchParams.get("status") || "").trim() : "";
@@ -100,18 +100,18 @@ async function handleBookingRoutes(ctx) {
           return true;
         }
         query = query.eq("customer_id", actor.customerId);
-      } else if (authUser.role === "provider") {
-        if (actor && actor.providerId) {
-          query = query.or(`provider_id.eq.${actor.providerId},and(status.eq.pending,provider_id.is.null)`);
+      } else if (authUser.role === "worker") {
+        if (actor && actor.workerId) {
+          query = query.or(`worker_id.eq.${actor.workerId},and(status.eq.pending,worker_id.is.null)`);
         } else {
-          query = query.eq("status", "pending").is("provider_id", null);
+          query = query.eq("status", "pending").is("worker_id", null);
         }
-      } else if (authUser.role === "company") {
-        if (!actor || !actor.companyId) {
+      } else if (authUser.role === "business") {
+        if (!actor || !actor.businessId) {
           sendJson(res, 200, { ok: true, bookings: [] });
           return true;
         }
-        query = query.eq("company_id", actor.companyId);
+        query = query.eq("business_id", actor.businessId);
       }
 
       const { data: list, error: listErr } = await query;
@@ -131,22 +131,22 @@ async function handleBookingRoutes(ctx) {
       bookings = actor && actor.customerId
         ? bookings.filter((b) => String(b.customer_id) === String(actor.customerId))
         : [];
-    } else if (authUser.role === "provider") {
+    } else if (authUser.role === "worker") {
       bookings = bookings.filter(
         (b) =>
-          (actor && actor.providerId && String(b.provider_id) === String(actor.providerId)) ||
-          (b.status === "pending" && (b.provider_id === null || b.provider_id === undefined))
+          (actor && actor.workerId && String(b.worker_id) === String(actor.workerId)) ||
+          (b.status === "pending" && (b.worker_id === null || b.worker_id === undefined))
       );
-    } else if (authUser.role === "company") {
+    } else if (authUser.role === "business") {
       const compProvIds = new Set(
-        (db.provider_profiles || [])
-          .filter((p) => actor && actor.companyId && String(p.company_id) === String(actor.companyId))
-          .map((p) => String(p.provider_id))
+        (db.worker_profiles || [])
+          .filter((p) => actor && actor.businessId && String(p.business_id) === String(actor.businessId))
+          .map((p) => String(p.worker_id))
       );
       bookings = bookings.filter(
         (b) =>
-          (actor && actor.companyId && String(b.company_id) === String(actor.companyId)) ||
-          (b.provider_id != null && compProvIds.has(String(b.provider_id)))
+          (actor && actor.businessId && String(b.business_id) === String(actor.businessId)) ||
+          (b.worker_id != null && compProvIds.has(String(b.worker_id)))
       );
     }
     sendJson(res, 200, { ok: true, bookings: bookings.map(normalizeBookingRecord) });
@@ -157,7 +157,7 @@ async function handleBookingRoutes(ctx) {
   const getDetailMatch = pathname.match(/^\/api\/bookings\/([^/]+)$/);
   if (method === "GET" && getDetailMatch) {
     const rawBookingId = getDetailMatch[1];
-    const authUser = await requireAuthAsync(req, res, client, ["customer", "provider", "company", "admin"]);
+    const authUser = await requireAuthAsync(req, res, client, ["customer", "worker", "business", "admin"]);
     if (!authUser) return true;
 
     const useSupabase = Boolean(isProd || (client && isUuid(rawBookingId)));
@@ -181,14 +181,14 @@ async function handleBookingRoutes(ctx) {
           sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Bạn không có quyền xem đơn hàng của người khác." });
           return true;
         }
-      } else if (authUser.role === "provider") {
-        const isOpenPool = bk.status === "pending" && (bk.provider_id === null || bk.provider_id === undefined);
-        if (!isOpenPool && (!actor || !actor.providerId || String(bk.provider_id) !== String(actor.providerId))) {
+      } else if (authUser.role === "worker") {
+        const isOpenPool = bk.status === "pending" && (bk.worker_id === null || bk.worker_id === undefined);
+        if (!isOpenPool && (!actor || !actor.workerId || String(bk.worker_id) !== String(actor.workerId))) {
           sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
           return true;
         }
-      } else if (authUser.role === "company") {
-        if (!actor || !actor.companyId || String(bk.company_id) !== String(actor.companyId)) {
+      } else if (authUser.role === "business") {
+        if (!actor || !actor.businessId || String(bk.business_id) !== String(actor.businessId)) {
           sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc công ty của bạn." });
           return true;
         }
@@ -213,14 +213,14 @@ async function handleBookingRoutes(ctx) {
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Bạn không có quyền xem đơn hàng của người khác." });
         return true;
       }
-    } else if (authUser.role === "provider") {
-      const isOpenPool = bk.status === "pending" && (bk.provider_id === null || bk.provider_id === undefined);
-      if (!isOpenPool && (!actor || !actor.providerId || String(bk.provider_id) !== String(actor.providerId))) {
+    } else if (authUser.role === "worker") {
+      const isOpenPool = bk.status === "pending" && (bk.worker_id === null || bk.worker_id === undefined);
+      if (!isOpenPool && (!actor || !actor.workerId || String(bk.worker_id) !== String(actor.workerId))) {
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
         return true;
       }
-    } else if (authUser.role === "company") {
-      if (!actor || !actor.companyId || String(bk.company_id) !== String(actor.companyId)) {
+    } else if (authUser.role === "business") {
+      if (!actor || !actor.businessId || String(bk.business_id) !== String(actor.businessId)) {
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc công ty của bạn." });
         return true;
       }
@@ -246,10 +246,10 @@ async function handleBookingRoutes(ctx) {
     const address = String(body.address || "").trim();
     const wardId = String(body.ward_id || "27403").trim();
     const serviceId = normalizeId(body.service_id);
-    // Booking creation currently always starts in the broadcast pool; a provider
+    // Booking creation currently always starts in the broadcast pool; a worker
     // becomes the direct assignee only after accepting the job.
     const isBroadcast = true;
-    const providerId = null;
+    const workerId = null;
 
     const schedCheck = validateScheduledTime(body.scheduled_time);
     if (!schedCheck.ok) {
@@ -308,7 +308,7 @@ async function handleBookingRoutes(ctx) {
 
       let targetProvId = null;
       if (!isBroadcast) {
-        targetProvId = await resolveSupabaseProviderId(client, providerId);
+        targetProvId = await resolveSupabaseWorkerId(client, workerId);
         if (!targetProvId) {
           sendJson(res, 400, { ok: false, error: "Không tìm thấy đối tác thợ được chọn." });
           return true;
@@ -320,7 +320,7 @@ async function handleBookingRoutes(ctx) {
         const { data: exceptions } = await client
           .from("availability_exceptions")
           .select("*")
-          .eq("provider_id", targetProvId)
+          .eq("worker_id", targetProvId)
           .eq("exception_date", reqDate);
         if (exceptions && exceptions.some((ex) => ex.is_available !== true)) {
           sendJson(res, 409, {
@@ -336,7 +336,7 @@ async function handleBookingRoutes(ctx) {
         const { data: existingBks } = await client
           .from("bookings")
           .select("booking_id, scheduled_time, status")
-          .eq("provider_id", targetProvId)
+          .eq("worker_id", targetProvId)
           .in("status", ["confirmed", "in_progress"]);
         if (existingBks && existingBks.length > 0) {
           const conflict = existingBks.some((b) => {
@@ -388,7 +388,7 @@ async function handleBookingRoutes(ctx) {
 
       const newBk = {
         customer_id: resolvedCustomerId,
-        provider_id: finalProvId,
+        worker_id: finalProvId,
         service_id: serviceId,
         dispatch_type: "broadcast",
         scheduled_time: scheduledIso,
@@ -451,17 +451,17 @@ async function handleBookingRoutes(ctx) {
         });
       }
 
-      const eligibleProviderIds = await getSupabaseEligibleProviders(client, newBk);
-      if (eligibleProviderIds.length) {
-        const { data: eligibleProfiles } = await client.from("provider_profiles")
-          .select("user_id").in("provider_id", eligibleProviderIds);
+      const eligibleWorkerIds = await getSupabaseEligibleWorkers(client, newBk);
+      if (eligibleWorkerIds.length) {
+        const { data: eligibleProfiles } = await client.from("worker_profiles")
+          .select("user_id").in("worker_id", eligibleWorkerIds);
         for (const profile of eligibleProfiles || []) {
           await dispatchNotification(null, {
             user_id: profile.user_id,
             title: "Có việc mới phù hợp gần bạn",
             body: `Đơn #${createdBk.booking_id} cần thợ phù hợp trong khu vực. Nhận trước để được giao ca.`,
             type: "job_offer",
-            link: "/provider/jobs",
+            link: "/worker/jobs",
             isProd: true,
             client
           });
@@ -473,7 +473,7 @@ async function handleBookingRoutes(ctx) {
         action: "CREATE_BOOKING",
         target_entity: "bookings",
         target_id: createdBk.booking_id,
-        details: { service_id: serviceId, provider_id: finalProvId, total_amount: newBk.total_amount },
+        details: { service_id: serviceId, worker_id: finalProvId, total_amount: newBk.total_amount },
         isProd: true,
         client
       });
@@ -490,13 +490,13 @@ async function handleBookingRoutes(ctx) {
     }
     const nextId = Math.max(1040, ...db.bookings.map((b) => (typeof b.booking_id === "number" ? b.booking_id : 0))) + 1;
     const nowIso = new Date().toISOString();
-    const chosenProviderId = isBroadcast ? null : providerId;
+    const chosenWorkerId = isBroadcast ? null : workerId;
 
-    if (chosenProviderId) {
+    if (chosenWorkerId) {
       const reqDate = scheduledIso.slice(0, 10);
       const isDayOff = (db.availability_exceptions || []).some(
         (ex) =>
-          String(ex.provider_id) === String(chosenProviderId) &&
+          String(ex.worker_id) === String(chosenWorkerId) &&
           ex.exception_date === reqDate &&
           ex.is_available !== true
       );
@@ -512,7 +512,7 @@ async function handleBookingRoutes(ctx) {
 
       const reqTime = new Date(scheduledIso).getTime();
       const hasConflict = (db.bookings || []).some((b) => {
-        if (String(b.provider_id) !== String(chosenProviderId)) return false;
+        if (String(b.worker_id) !== String(chosenWorkerId)) return false;
         if (!["confirmed", "in_progress"].includes(b.status)) return false;
         const bTime = new Date(b.scheduled_time).getTime();
         return Math.abs(reqTime - bTime) < 2 * 60 * 60 * 1000;
@@ -528,17 +528,17 @@ async function handleBookingRoutes(ctx) {
       }
     }
 
-    const chosenProv = chosenProviderId
-      ? (db.provider_profiles || []).find((p) => String(p.provider_id) === String(chosenProviderId))
+    const chosenProv = chosenWorkerId
+      ? (db.worker_profiles || []).find((p) => String(p.worker_id) === String(chosenWorkerId))
       : null;
-    const resolvedCompanyId =
-      body.company_id || (svc && svc.company_id) || (chosenProv && chosenProv.company_id) || 501;
+    const resolvedBusinessId =
+      body.business_id || (svc && svc.business_id) || (chosenProv && chosenProv.business_id) || 501;
 
     const newBooking = {
       booking_id: nextId,
       customer_id: customerId,
-      provider_id: chosenProviderId,
-      company_id: resolvedCompanyId,
+      worker_id: chosenWorkerId,
+      business_id: resolvedBusinessId,
       dispatch_type: isBroadcast ? "broadcast" : "direct",
       service_id: serviceId,
       scheduled_time: scheduledIso,
@@ -580,30 +580,30 @@ async function handleBookingRoutes(ctx) {
       });
     }
 
-    for (const eligibleProviderId of getLocalEligibleProviders(db, newBooking)) {
-      const profile = (db.provider_profiles || []).find((row) => String(row.provider_id) === String(eligibleProviderId));
+    for (const eligibleWorkerId of getLocalEligibleWorkers(db, newBooking)) {
+      const profile = (db.worker_profiles || []).find((row) => String(row.worker_id) === String(eligibleWorkerId));
       if (profile?.user_id) {
         await dispatchNotification(db, {
           user_id: profile.user_id,
           title: "Có việc mới phù hợp gần bạn",
           body: `Đơn #${nextId} cần thợ phù hợp trong khu vực. Nhận trước để được giao ca.`,
           type: "job_offer",
-          link: "/provider/jobs",
+          link: "/worker/jobs",
           isProd: false,
           persist: false
         });
       }
     }
 
-    if (chosenProviderId) {
-      const pp = (db.provider_profiles || []).find((p) => String(p.provider_id) === String(chosenProviderId));
+    if (chosenWorkerId) {
+      const pp = (db.worker_profiles || []).find((p) => String(p.worker_id) === String(chosenWorkerId));
       if (pp && pp.user_id) {
         dispatchNotification(db, {
           user_id: pp.user_id,
           title: "Đơn đặt lịch trực tiếp mới",
           body: `Khách hàng vừa đặt đơn #${nextId} trực tiếp với bạn vào ${newBooking.scheduled_time.slice(0, 16)}.`,
           type: "booking_created",
-          link: "/provider/shift",
+          link: "/worker/shift",
           isProd: false
         });
       }
@@ -614,7 +614,7 @@ async function handleBookingRoutes(ctx) {
       action: "CREATE_BOOKING",
       target_entity: "bookings",
       target_id: nextId,
-      details: { service_id: serviceId, provider_id: chosenProviderId, total_amount: newBooking.total_amount },
+      details: { service_id: serviceId, worker_id: chosenWorkerId, total_amount: newBooking.total_amount },
       isProd: false
     });
 
@@ -629,7 +629,7 @@ async function handleBookingRoutes(ctx) {
     const authResult = await authenticateWriteOrScopedRequest(req, res, {
       isProd,
       client,
-      allowedRoles: ["provider", "admin"]
+      allowedRoles: ["worker", "admin"]
     });
     if (authResult.halted) return true;
     const authUser = authResult.user;
@@ -638,11 +638,11 @@ async function handleBookingRoutes(ctx) {
     const body = await parseBody(req);
     const useSupabase = Boolean(isProd || (client && isUuid(rawBookingId)));
 
-    let providerId = normalizeId(body.provider_id);
+    let workerId = normalizeId(body.worker_id);
     let actorUserId = (authUser && authUser.user_id) || body.user_id || body.changed_by || null;
-    if (authUser && authUser.role === "provider") {
+    if (authUser && authUser.role === "worker") {
       const actor = await resolveActorContext(authUser, { useSupabase, db, client });
-      if (!actor || !actor.providerId) {
+      if (!actor || !actor.workerId) {
         sendJson(res, 403, {
           ok: false,
           code: "PROFILE_NOT_FOUND",
@@ -650,7 +650,7 @@ async function handleBookingRoutes(ctx) {
         });
         return true;
       }
-      providerId = actor.providerId;
+      workerId = actor.workerId;
       actorUserId = authUser.user_id;
     }
 
@@ -690,8 +690,8 @@ async function handleBookingRoutes(ctx) {
           });
           return true;
         }
-        if (authUser?.role === "provider" &&
-          !(await isProviderEligibleForBooking({ db, client, isProd, booking: curBk, providerId }))) {
+        if (authUser?.role === "worker" &&
+          !(await isWorkerEligibleForBooking({ db, client, isProd, booking: curBk, workerId }))) {
           sendJson(res, 403, {
             ok: false,
             code: "NOT_ELIGIBLE_FOR_JOB",
@@ -699,15 +699,15 @@ async function handleBookingRoutes(ctx) {
           });
           return true;
         }
-        let resolvedProvId = providerId;
+        let resolvedProvId = workerId;
         if (!normalizeId(resolvedProvId)) {
-          resolvedProvId = await resolveSupabaseProviderId(client, resolvedProvId);
+          resolvedProvId = await resolveSupabaseWorkerId(client, resolvedProvId);
         }
         if (!normalizeId(resolvedProvId)) {
-          sendJson(res, 400, { ok: false, code: "INVALID_INPUT", error: "Thiếu mã đối tác thợ (provider_id) hợp lệ." });
+          sendJson(res, 400, { ok: false, code: "INVALID_INPUT", error: "Thiếu mã đối tác thợ (worker_id) hợp lệ." });
           return true;
         }
-        if (curBk.provider_id && String(curBk.provider_id) !== String(resolvedProvId)) {
+        if (curBk.worker_id && String(curBk.worker_id) !== String(resolvedProvId)) {
           sendJson(res, 409, {
             ok: false,
             code: "BOOKING_ALREADY_TAKEN",
@@ -721,13 +721,13 @@ async function handleBookingRoutes(ctx) {
           .from("bookings")
           .update({
             status: "confirmed",
-            provider_id: resolvedProvId,
+            worker_id: resolvedProvId,
             dispatch_type: "direct",
             updated_at: new Date().toISOString()
           })
           .eq("booking_id", rawBookingId)
           .eq("status", "pending")
-          .or(`provider_id.is.null,provider_id.eq.${resolvedProvId}`)
+          .or(`worker_id.is.null,worker_id.eq.${resolvedProvId}`)
           .select()
           .maybeSingle();
         if (updErr || !updatedBk) {
@@ -775,8 +775,8 @@ async function handleBookingRoutes(ctx) {
         });
         return true;
       }
-      if (authUser?.role === "provider" &&
-        !(await isProviderEligibleForBooking({ db, client, isProd, booking: bk, providerId }))) {
+      if (authUser?.role === "worker" &&
+        !(await isWorkerEligibleForBooking({ db, client, isProd, booking: bk, workerId }))) {
         sendJson(res, 403, {
           ok: false,
           code: "NOT_ELIGIBLE_FOR_JOB",
@@ -784,11 +784,11 @@ async function handleBookingRoutes(ctx) {
         });
         return true;
       }
-      if (providerId == null || providerId === "") {
-        sendJson(res, 400, { ok: false, code: "INVALID_INPUT", error: "Thiếu mã đối tác thợ (provider_id)." });
+      if (workerId == null || workerId === "") {
+        sendJson(res, 400, { ok: false, code: "INVALID_INPUT", error: "Thiếu mã đối tác thợ (worker_id)." });
         return true;
       }
-      if (bk.provider_id != null && String(bk.provider_id) !== String(providerId)) {
+      if (bk.worker_id != null && String(bk.worker_id) !== String(workerId)) {
         sendJson(res, 409, {
           ok: false,
           code: "BOOKING_ALREADY_TAKEN",
@@ -800,12 +800,12 @@ async function handleBookingRoutes(ctx) {
 
       const oldStatus = bk.status;
       bk.status = "confirmed";
-      bk.provider_id = providerId;
+      bk.worker_id = workerId;
       bk.dispatch_type = "direct";
       bk.updated_at = new Date().toISOString();
 
       const nextHistoryId = Math.max(5000, ...db.booking_status_history.map((h) => h.history_id || 0)) + 1;
-      const pp = (db.provider_profiles || []).find((p) => String(p.provider_id) === String(providerId));
+      const pp = (db.worker_profiles || []).find((p) => String(p.worker_id) === String(workerId));
       const resolvedActor = isUuid(String(actorUserId || ""))
         ? actorUserId
         : (pp && pp.user_id) || "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21";
@@ -837,14 +837,14 @@ async function handleBookingRoutes(ctx) {
       newStatus,
       defaultReason: "Cập nhật trạng thái qua RPC",
       bodyReason: body.reason,
-      allowedRoles: ["customer", "provider", "admin"],
+      allowedRoles: ["customer", "worker", "admin"],
       fallbackActorId: body.changed_by || null
     });
   }
 
-  // POST /api/rpc/update-incidental — Yêu cầu xác thực Provider/Admin và chỉ chấp nhận số >= 0
+  // POST /api/rpc/update-incidental — Yêu cầu xác thực Worker/Admin và chỉ chấp nhận số >= 0
   if (method === "POST" && pathname === "/api/rpc/update-incidental") {
-    const authUser = await requireAuthAsync(req, res, client, ["provider", "admin"]);
+    const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);
     if (!authUser) return true;
 
     const body = await parseBody(req);
@@ -865,16 +865,16 @@ async function handleBookingRoutes(ctx) {
       }
       const { data: curBk, error: curErr } = await client
         .from("bookings")
-        .select("booking_id, provider_id, total_amount, total_incidental, notes")
+        .select("booking_id, worker_id, total_amount, total_incidental, notes")
         .eq("booking_id", bookingId)
         .maybeSingle();
       if (curErr || !curBk) {
         sendJson(res, 404, { ok: false, error: "Không tìm thấy đơn hàng." });
         return true;
       }
-      if (authUser.role === "provider") {
+      if (authUser.role === "worker") {
         const actor = await resolveActorContext(authUser, { useSupabase: true, db, client });
-        if (!actor || !actor.providerId || String(curBk.provider_id) !== String(actor.providerId)) {
+        if (!actor || !actor.workerId || String(curBk.worker_id) !== String(actor.workerId)) {
           sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
           return true;
         }
@@ -907,9 +907,9 @@ async function handleBookingRoutes(ctx) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy đơn hàng." });
       return true;
     }
-    if (authUser.role === "provider") {
+    if (authUser.role === "worker") {
       const actor = await resolveActorContext(authUser, { useSupabase: false, db, client });
-      if (!actor || !actor.providerId || String(bk.provider_id) !== String(actor.providerId)) {
+      if (!actor || !actor.workerId || String(bk.worker_id) !== String(actor.workerId)) {
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
         return true;
       }
@@ -931,7 +931,7 @@ async function handleBookingRoutes(ctx) {
     method === "POST" &&
     (pathname === "/api/rpc/confirm-payment" || (pathname.startsWith("/api/bookings/") && pathname.endsWith("/pay")))
   ) {
-    const authUser = await requireAuthAsync(req, res, client, ["customer", "provider", "admin"]);
+    const authUser = await requireAuthAsync(req, res, client, ["customer", "worker", "admin"]);
     if (!authUser) return true;
 
     const body = await parseBody(req);
@@ -1085,7 +1085,7 @@ async function handleBookingRoutes(ctx) {
         return true;
       }
       const updates = { updated_at: new Date().toISOString() };
-      if (body.provider_id !== undefined) updates.provider_id = normalizeId(body.provider_id);
+      if (body.worker_id !== undefined) updates.worker_id = normalizeId(body.worker_id);
       if (body.status) updates.status = body.status;
       if (body.payment_status) updates.payment_status = body.payment_status;
       if (body.total_amount !== undefined) updates.total_amount = Number(body.total_amount);
@@ -1117,7 +1117,7 @@ async function handleBookingRoutes(ctx) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy đơn hàng." });
       return true;
     }
-    if (body.provider_id !== undefined) bk.provider_id = normalizeId(body.provider_id);
+    if (body.worker_id !== undefined) bk.worker_id = normalizeId(body.worker_id);
     if (body.status) bk.status = body.status;
     if (body.payment_status) bk.payment_status = body.payment_status;
     if (body.total_amount !== undefined) bk.total_amount = Number(body.total_amount);
@@ -1145,7 +1145,7 @@ async function handleBookingRoutes(ctx) {
       newStatus: "cancelled",
       defaultReason: "Khách hàng yêu cầu hủy đơn",
       bodyReason: body.reason,
-      allowedRoles: ["customer", "provider", "admin"],
+      allowedRoles: ["customer", "worker", "admin"],
       fallbackActorId: body.user_id || body.changed_by || null
     });
   }
@@ -1160,7 +1160,7 @@ async function handleBookingRoutes(ctx) {
       newStatus: "in_progress",
       defaultReason: "Thợ đã có mặt và bắt đầu công việc",
       bodyReason: body.reason,
-      allowedRoles: ["provider", "admin"],
+      allowedRoles: ["worker", "admin"],
       fallbackActorId: body.user_id || body.changed_by || null
     });
   }
@@ -1175,7 +1175,7 @@ async function handleBookingRoutes(ctx) {
       newStatus: "completed",
       defaultReason: "Thợ hoàn thành công việc",
       bodyReason: body.reason,
-      allowedRoles: ["provider", "admin"],
+      allowedRoles: ["worker", "admin"],
       fallbackActorId: body.user_id || body.changed_by || null
     });
   }
@@ -1183,7 +1183,7 @@ async function handleBookingRoutes(ctx) {
   // POST/PATCH /api/bookings/:id/incidental
   const bkIncMatch = pathname.match(/^\/api\/bookings\/([^/]+)\/incidental$/);
   if ((method === "POST" || method === "PATCH") && bkIncMatch) {
-    const authUser = await requireAuthAsync(req, res, client, ["provider", "admin"]);
+    const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);
     if (!authUser) return true;
 
     const bookingId = normalizeId(bkIncMatch[1]);
@@ -1211,9 +1211,9 @@ async function handleBookingRoutes(ctx) {
         sendJson(res, 404, { ok: false, code: "NOT_FOUND", error: "Không tìm thấy đơn hàng." });
         return true;
       }
-      if (authUser.role === "provider") {
+      if (authUser.role === "worker") {
         const actor = await resolveActorContext(authUser, { useSupabase: true, db, client });
-        if (!actor || !actor.providerId || String(curBk.provider_id) !== String(actor.providerId)) {
+        if (!actor || !actor.workerId || String(curBk.worker_id) !== String(actor.workerId)) {
           sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
           return true;
         }
@@ -1246,9 +1246,9 @@ async function handleBookingRoutes(ctx) {
       sendJson(res, 404, { ok: false, code: "NOT_FOUND", error: "Không tìm thấy đơn hàng." });
       return true;
     }
-    if (authUser.role === "provider") {
+    if (authUser.role === "worker") {
       const actor = await resolveActorContext(authUser, { useSupabase: false, db, client });
-      if (!actor || !actor.providerId || String(bk.provider_id) !== String(actor.providerId)) {
+      if (!actor || !actor.workerId || String(bk.worker_id) !== String(actor.workerId)) {
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
         return true;
       }

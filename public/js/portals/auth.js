@@ -1,6 +1,6 @@
 import { apiRequest, refreshCustomerBookings } from "../core/api.js";
 import { go, pushScreenUrl, renderUserTopbar, switchPortal } from "../core/router.js";
-import { getCurrentProviderProfile, state } from "../core/state.js";
+import { getCurrentWorkerProfile, state } from "../core/state.js";
 import { Icons, applyUserModeCleanups, initCustomerLocationPicker, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
 
 function clearPrivateSessionData() {
@@ -127,7 +127,7 @@ export function renderScreen_0_1(container, params = {}) {
             </div>
           </label>
           <label class="choice-card">
-            <input type="radio" name="role" value="company">
+            <input type="radio" name="role" value="business">
             <div>
               <div style="font-weight:600;">Công ty Đối tác (B2B2C)</div>
               <div class="field-hint">Quản lý đội ngũ Thợ và cung ứng dịch vụ</div>
@@ -199,28 +199,28 @@ export function renderScreen_0_1(container, params = {}) {
               <div class="field-hint" style="font-size:11px;">Khách hàng · Q.7</div>
             </div>
           </button>
-          <button type="button" class="auth-dev-chip" onclick="GDXApp.quickPersonaLogin('provider')">
-            <img src="/assets/provider-lan.jpg" alt="Mai Lan" style="width:28px; height:28px; border-radius:50%; object-fit:cover;">
+          <button type="button" class="auth-dev-chip" onclick="GDXApp.quickPersonaLogin('worker')">
+            <img src="/assets/worker-lan.jpg" alt="Mai Lan" style="width:28px; height:28px; border-radius:50%; object-fit:cover;">
             <div>
               <div style="font-weight:600; font-size:13px;">Đặng Thị Mai Lan</div>
               <div class="field-hint" style="font-size:11px;">Thợ đã duyệt (4.95★)</div>
             </div>
           </button>
-          <button type="button" class="auth-dev-chip" onclick="GDXApp.quickPersonaLogin('company')">
+          <button type="button" class="auth-dev-chip" onclick="GDXApp.quickPersonaLogin('business')">
             <div style="width:28px; height:28px; border-radius:50%; background:var(--pill-positive-bg); color:var(--pill-positive-ink); display:grid; place-items:center; font-weight:600; font-size:12px;">AB</div>
             <div>
               <div style="font-weight:600; font-size:13px;">Công ty An Bình</div>
               <div class="field-hint" style="font-size:11px;">Công ty Đối tác (4.1)</div>
             </div>
           </button>
-          <button type="button" class="auth-dev-chip" onclick="GDXApp.quickPersonaLogin('company_pending')">
+          <button type="button" class="auth-dev-chip" onclick="GDXApp.quickPersonaLogin('business_pending')">
             <div style="width:28px; height:28px; border-radius:50%; background:var(--pill-warning-bg); color:var(--pill-warning-ink); display:grid; place-items:center; font-weight:600; font-size:12px;">MS</div>
             <div>
               <div style="font-weight:600; font-size:13px;">Công ty Mai Sáng</div>
               <div class="field-hint" style="font-size:11px;">Công ty chờ duyệt (0.4)</div>
             </div>
           </button>
-          <button type="button" class="auth-dev-chip" onclick="GDXApp.quickPersonaLogin('provider_rejected')">
+          <button type="button" class="auth-dev-chip" onclick="GDXApp.quickPersonaLogin('worker_rejected')">
             <div style="width:28px; height:28px; border-radius:50%; background:var(--pill-negative-bg); color:var(--pill-negative-ink); display:grid; place-items:center; font-weight:600; font-size:12px;">MĐ</div>
             <div>
               <div style="font-weight:600; font-size:13px;">Ngô Minh Đức</div>
@@ -361,8 +361,8 @@ export function quickPersonaLogin(role) {
   handleLogin({ mockRole: { value: role } });
 }
 
-function closeProviderScheduleModal() {
-  const schedule = document.getElementById("providerScheduleModal");
+function closeWorkerScheduleModal() {
+  const schedule = document.getElementById("workerScheduleModal");
   if (!schedule) return;
   schedule.replaceChildren();
   if (schedule.closest("dialog")?.open) window.GDXApp.closeModal();
@@ -389,18 +389,18 @@ export async function handleLogin(form) {
     if (role === "customer") {
       showToast("Đã đăng nhập: Nguyễn Minh Thảo (Khách hàng)");
       switchPortal(1, "1.1");
-    } else if (role === "provider") {
+    } else if (role === "worker") {
       showToast("Đã đăng nhập: Đặng Thị Mai Lan (Đối tác Thợ)");
       switchPortal(2, "2.1");
-    } else if (role === "company") {
-      state.activeCompanyId = 501;
+    } else if (role === "business") {
+      state.activeBusinessId = 501;
       showToast("Đã đăng nhập: Công ty TNHH An Bình Home Care");
       switchPortal(4, "4.1");
-    } else if (role === "company_pending") {
-      state.activeCompanyId = 503;
+    } else if (role === "business_pending") {
+      state.activeBusinessId = 503;
       showToast("Hồ sơ Công ty Mai Sáng đang chờ Admin xét duyệt");
       switchPortal(0, "0.4", { status: "pending" });
-    } else if (role === "provider_rejected") {
+    } else if (role === "worker_rejected") {
       showToast("Tài khoản Ngô Minh Đức đang tạm khóa");
       switchPortal(0, "0.5");
     } else if (role === "admin") {
@@ -430,15 +430,15 @@ export async function handleLogin(form) {
   });
 
   if (res && res.ok && res.user) {
-    closeProviderScheduleModal();
+    closeWorkerScheduleModal();
     clearPrivateSessionData();
     state.currentUser = res.user;
     state.activeUserId = res.user.user_id;
     state.userRole = res.user.role;
     state.authToken = res.token ?? null;
     state.isDemoSession = false;
-    state.currentProviderProfile = getCurrentProviderProfile([res.provider_profile]);
-    state.activeProviderId = state.currentProviderProfile?.provider_id ?? null;
+    state.currentWorkerProfile = getCurrentWorkerProfile([res.worker_profile]);
+    state.activeWorkerId = state.currentWorkerProfile?.worker_id ?? null;
 
     if (window.GDX_DB && Array.isArray(window.GDX_DB.users)) {
       const uIdx = window.GDX_DB.users.findIndex(
@@ -464,26 +464,26 @@ export async function handleLogin(form) {
       }
     }
 
-    if (state.currentProviderProfile) {
-      if (window.GDX_DB && Array.isArray(window.GDX_DB.provider_profiles)) {
-        const pIdx = window.GDX_DB.provider_profiles.findIndex(
+    if (state.currentWorkerProfile) {
+      if (window.GDX_DB && Array.isArray(window.GDX_DB.worker_profiles)) {
+        const pIdx = window.GDX_DB.worker_profiles.findIndex(
           (p) => String(p.user_id) === String(res.user.user_id),
         );
         if (pIdx >= 0)
-          window.GDX_DB.provider_profiles[pIdx] = state.currentProviderProfile;
-        else window.GDX_DB.provider_profiles.push(state.currentProviderProfile);
+          window.GDX_DB.worker_profiles[pIdx] = state.currentWorkerProfile;
+        else window.GDX_DB.worker_profiles.push(state.currentWorkerProfile);
       }
     }
 
-    if (res.company_profile) {
-      state.activeCompanyId = res.company_profile.company_id;
-      if (window.GDX_DB && Array.isArray(window.GDX_DB.company_profiles)) {
-        const compIdx = window.GDX_DB.company_profiles.findIndex(
+    if (res.business_profile) {
+      state.activeBusinessId = res.business_profile.business_id;
+      if (window.GDX_DB && Array.isArray(window.GDX_DB.business_profiles)) {
+        const compIdx = window.GDX_DB.business_profiles.findIndex(
           (c) => String(c.user_id) === String(res.user.user_id),
         );
         if (compIdx >= 0)
-          window.GDX_DB.company_profiles[compIdx] = res.company_profile;
-        else window.GDX_DB.company_profiles.push(res.company_profile);
+          window.GDX_DB.business_profiles[compIdx] = res.business_profile;
+        else window.GDX_DB.business_profiles.push(res.business_profile);
       }
     }
 
@@ -497,14 +497,14 @@ export async function handleLogin(form) {
     showToast(`Đăng nhập thành công! Chào mừng ${res.user.full_name}.`);
     renderUserTopbar();
 
-    if (res.user.role === "provider") {
+    if (res.user.role === "worker") {
       switchPortal(2, "2.1");
-    } else if (res.user.role === "company") {
-      if (!res.company_profile) {
+    } else if (res.user.role === "business") {
+      if (!res.business_profile) {
         switchPortal(0, "0.3");
-      } else if (res.company_profile.verification_status !== "verified") {
+      } else if (res.business_profile.verification_status !== "verified") {
         switchPortal(0, "0.4", {
-          status: res.company_profile.verification_status,
+          status: res.business_profile.verification_status,
         });
       } else {
         switchPortal(4, "4.1");
@@ -561,15 +561,15 @@ export async function handleRegister(form) {
   });
 
   if (res && res.ok && res.user) {
-    closeProviderScheduleModal();
+    closeWorkerScheduleModal();
     clearPrivateSessionData();
     state.currentUser = res.user;
     state.activeUserId = res.user.user_id;
     state.userRole = res.user.role;
     state.authToken = res.token ?? null;
     state.isDemoSession = false;
-    state.currentProviderProfile = null;
-    state.activeProviderId = null;
+    state.currentWorkerProfile = null;
+    state.activeWorkerId = null;
 
     if (window.GDX_DB && Array.isArray(window.GDX_DB.users)) {
       const uIdx = window.GDX_DB.users.findIndex(
@@ -603,16 +603,16 @@ export async function handleRegister(form) {
 }
 
 export function handleLogout() {
-  closeProviderScheduleModal();
+  closeWorkerScheduleModal();
   clearPrivateSessionData();
   state.currentUser = null;
   state.authToken = null;
   state.isDemoSession = false;
-  state.currentProviderProfile = null;
+  state.currentWorkerProfile = null;
   state.activeUserId = null;
   state.activeCustomerId = null;
-  state.activeProviderId = null;
-  state.activeCompanyId = null;
+  state.activeWorkerId = null;
+  state.activeBusinessId = null;
   state.userRole = "anon";
   try {
     localStorage.removeItem("gdx_auth_user");
@@ -867,14 +867,14 @@ export async function handleCustomerOnboarding(form) {
   }
 }
 
-// 0.3: Company Onboarding
+// 0.3: Business Onboarding
 export function renderScreen_0_3(container) {
   const db = window.GDX_DB;
   const wards = (db.ward || db.wards || []).filter(
     (w) => !w.provinceId || String(w.provinceId) === "79",
   );
   const existingComp =
-    (db.company_profiles || []).find(
+    (db.business_profiles || []).find(
       (c) => String(c.user_id) === String(state.activeUserId),
     ) || null;
   const u =
@@ -887,26 +887,26 @@ export function renderScreen_0_3(container) {
   container.innerHTML = `
   <div class="screen-header">
     <div>
-      <h1 class="screen-title">0.3. Đăng ký Hồ sơ Công ty Đối tác (Company Onboarding)</h1>
-      <p class="screen-finding">Bổ sung bảng company_profiles: Tên doanh nghiệp, Mã số thuế (tax_code), địa chỉ trụ sở &amp; SĐT liên hệ.</p>
+      <h1 class="screen-title">0.3. Đăng ký Hồ sơ Công ty Đối tác (Business Onboarding)</h1>
+      <p class="screen-finding">Bổ sung bảng business_profiles: Tên doanh nghiệp, Mã số thuế (tax_code), địa chỉ trụ sở &amp; SĐT liên hệ.</p>
     </div>
     <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.go('0.4', {status:'pending'})">Xem trạng thái xác minh</button>
   </div>
 
-  <form class="form-stack" onsubmit="event.preventDefault(); GDXApp.handleCompanyOnboarding(this);">
+  <form class="form-stack" onsubmit="event.preventDefault(); GDXApp.handleBusinessOnboarding(this);">
     <div class="panel form-stack">
       <div class="panel-header" style="margin-bottom:0;">
         <div>
           <h2 class="panel-title">Thông tin pháp lý &amp; Liên hệ Doanh nghiệp</h2>
-          <p class="field-hint">Ánh xạ bảng company_profiles (company_name, tax_code, ward_id, address, phone_number, description)</p>
+          <p class="field-hint">Ánh xạ bảng business_profiles (business_name, tax_code, ward_id, address, phone_number, description)</p>
         </div>
         <span class="badge badge-info">Xác minh Công ty B2B2C</span>
       </div>
 
       <div class="form-row-2">
         <div class="field-group">
-          <label class="field-label" for="obCompName">Tên Công ty Đối tác (company_name)</label>
-          <input type="text" id="obCompName" name="company_name" class="input" value="${(existingComp && existingComp.company_name) || (u.full_name ? `Công ty Dịch vụ ${u.full_name}` : "Công ty Dịch vụ Gia đình Thanh Tâm")}" required minlength="3">
+          <label class="field-label" for="obCompName">Tên Công ty Đối tác (business_name)</label>
+          <input type="text" id="obCompName" name="business_name" class="input" value="${(existingComp && existingComp.business_name) || (u.full_name ? `Công ty Dịch vụ ${u.full_name}` : "Công ty Dịch vụ Gia đình Thanh Tâm")}" required minlength="3">
         </div>
         <div class="field-group">
           <label class="field-label" for="obCompTax">Mã số thuế (tax_code UNIQUE)</label>
@@ -934,12 +934,12 @@ export function renderScreen_0_3(container) {
       </div>
 
       <div class="field-group">
-        <label class="field-label" for="obCompAddr">Địa chỉ trụ sở chi tiết (company_profiles.address)</label>
+        <label class="field-label" for="obCompAddr">Địa chỉ trụ sở chi tiết (business_profiles.address)</label>
         <input type="text" id="obCompAddr" name="address" class="input" value="${(existingComp && existingComp.address) || "180 Nguyễn Thị Thập, Quận 7, TP.HCM"}" required>
       </div>
 
       <div class="field-group">
-        <label class="field-label" for="obCompDesc">Mô tả năng lực vận hành &amp; đội ngũ (company_profiles.description)</label>
+        <label class="field-label" for="obCompDesc">Mô tả năng lực vận hành &amp; đội ngũ (business_profiles.description)</label>
         <textarea id="obCompDesc" name="description" class="textarea" rows="3" required>${(existingComp && existingComp.description) || "Cung cấp đội ngũ thợ vệ sinh nhà cửa, nấu ăn gia đình chuyên nghiệp được đào tạo bài bản và quản lý chất lượng trực tiếp."}</textarea>
       </div>
 
@@ -961,7 +961,7 @@ export function selectOnboardingAvatar(url) {
   state.onboardingAvatar = url;
 }
 
-export async function handleCompanyOnboarding(form) {
+export async function handleBusinessOnboarding(form) {
   const userId = state.activeUserId;
   if (!userId) {
     showToast("Vui lòng đăng ký tài khoản Công ty trước.");
@@ -969,11 +969,11 @@ export async function handleCompanyOnboarding(form) {
     return;
   }
 
-  const res = await apiRequest("/api/onboarding/company", {
+  const res = await apiRequest("/api/onboarding/business", {
     method: "POST",
     body: JSON.stringify({
       user_id: userId,
-      company_name: form.company_name ? form.company_name.value.trim() : "",
+      business_name: form.business_name ? form.business_name.value.trim() : "",
       tax_code: form.tax_code ? form.tax_code.value.trim() : "",
       phone_number: form.phone_number ? form.phone_number.value.trim() : "",
       ward_id: form.ward_id ? form.ward_id.value : "27403",
@@ -982,22 +982,22 @@ export async function handleCompanyOnboarding(form) {
     }),
   });
 
-  if (res && res.ok && res.company_profile) {
-    state.activeCompanyId = res.company_profile.company_id;
-    if (window.GDX_DB && Array.isArray(window.GDX_DB.company_profiles)) {
-      const idx = window.GDX_DB.company_profiles.findIndex(
+  if (res && res.ok && res.business_profile) {
+    state.activeBusinessId = res.business_profile.business_id;
+    if (window.GDX_DB && Array.isArray(window.GDX_DB.business_profiles)) {
+      const idx = window.GDX_DB.business_profiles.findIndex(
         (c) =>
-          Number(c.company_id) === Number(res.company_profile.company_id),
+          Number(c.business_id) === Number(res.business_profile.business_id),
       );
       if (idx >= 0)
-        window.GDX_DB.company_profiles[idx] = res.company_profile;
-      else window.GDX_DB.company_profiles.push(res.company_profile);
+        window.GDX_DB.business_profiles[idx] = res.business_profile;
+      else window.GDX_DB.business_profiles.push(res.business_profile);
     }
     showToast(
       "Đã nộp hồ sơ Công ty! Chuyển sang trang theo dõi trạng thái xác minh.",
     );
     go("0.4", {
-      status: res.company_profile.verification_status || "pending",
+      status: res.business_profile.verification_status || "pending",
     });
   } else {
     showToast(
@@ -1007,24 +1007,24 @@ export async function handleCompanyOnboarding(form) {
   }
 }
 
-export function handleProviderOnboarding(form) {
-  return handleCompanyOnboarding(form);
+export function handleWorkerOnboarding(form) {
+  return handleBusinessOnboarding(form);
 }
 
-// 0.4: Company Verification Status
+// 0.4: Business Verification Status
 export function renderScreen_0_4(container, params = {}) {
   const db = window.GDX_DB;
   const requestedStatus = params.status;
-  let comp = (db.company_profiles || []).find(
-    (c) => String(c.company_id) === String(state.activeCompanyId),
+  let comp = (db.business_profiles || []).find(
+    (c) => String(c.business_id) === String(state.activeBusinessId),
   ) ||
-    (db.company_profiles || []).find(
+    (db.business_profiles || []).find(
       (c) => c.verification_status === (requestedStatus || "pending"),
     ) ||
-    (db.company_profiles || [])[2] ||
-    (db.company_profiles || [])[0] || {
-      company_id: 503,
-      company_name: "Công ty Vệ Sinh Mai Sáng",
+    (db.business_profiles || [])[2] ||
+    (db.business_profiles || [])[0] || {
+      business_id: 503,
+      business_name: "Công ty Vệ Sinh Mai Sáng",
       tax_code: "0318554321",
       phone_number: "0911223344",
       address: "Quận 7, TP.HCM",
@@ -1041,7 +1041,7 @@ export function renderScreen_0_4(container, params = {}) {
   <div class="screen-header">
     <div>
       <h1 class="screen-title">0.4. Trạng thái Xác minh Công ty Đối tác</h1>
-      <p class="screen-finding">Bảng company_profiles: Chỉ công ty verified mới xuất hiện nhân viên &amp; dịch vụ trên sàn đặt lịch.</p>
+      <p class="screen-finding">Bảng business_profiles: Chỉ công ty verified mới xuất hiện nhân viên &amp; dịch vụ trên sàn đặt lịch.</p>
     </div>
     <div class="screen-actions">
       <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.go('0.4', {status: '${isPending ? "rejected" : "pending"}'})">
@@ -1079,7 +1079,7 @@ export function renderScreen_0_4(container, params = {}) {
       <div class="panel form-stack">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
           <div>
-            <h2 class="panel-title">${comp.company_name}</h2>
+            <h2 class="panel-title">${comp.business_name}</h2>
             <div class="field-hint">MST: <strong class="num">${comp.tax_code}</strong> · SĐT: ${comp.phone_number || "—"}</div>
           </div>
           <span class="badge ${isVerified ? "badge-positive" : isPending ? "badge-warning" : "badge-negative"}">

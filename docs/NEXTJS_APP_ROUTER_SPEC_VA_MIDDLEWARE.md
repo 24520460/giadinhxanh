@@ -16,9 +16,9 @@ my-home-service-app/
 │   │   ├── onboarding/
 │   │   │   ├── customer/
 │   │   │   │   └── page.tsx             # [0.2] Thiết lập hồ sơ khách hàng (ward_id, phone)
-│   │   │   └── provider/
+│   │   │   └── worker/
 │   │   │       └── page.tsx             # [0.3] Đăng ký hành nghề thợ (CCCD, avatar, kỹ năng)
-│   │   ├── provider-status/
+│   │   ├── worker-status/
 │   │   │   └── page.tsx                 # [0.4] Trạng thái duyệt hồ sơ thợ (pending / rejected)
 │   │   └── suspended/
 │   │       └── page.tsx                 # [0.5] Thông báo tài khoản bị khóa (is_active = FALSE)
@@ -39,8 +39,8 @@ my-home-service-app/
 │   │   └── favorites/
 │   │       └── page.tsx                 # [1.6] Danh sách Dịch vụ yêu thích
 │   │
-│   ├── (provider)/                      # PHÂN HỆ 2: GIAO DIỆN ĐỐI TÁC / THỢ
-│   │   ├── layout.tsx                   # Provider sidebar + Header 2.5 (Online & GPS Toggle)
+│   ├── (worker)/                      # PHÂN HỆ 2: GIAO DIỆN ĐỐI TÁC / THỢ
+│   │   ├── layout.tsx                   # Worker sidebar + Header 2.5 (Online & GPS Toggle)
 │   │   ├── job-board/
 │   │   │   └── page.tsx                 # [2.1] Sàn nhận việc làm (Job Board)
 │   │   ├── live-timer/
@@ -49,7 +49,7 @@ my-home-service-app/
 │   │   ├── wallet/
 │   │   │   └── page.tsx                 # [2.3] Ví thu nhập & Lịch ca làm việc
 │   │   └── settings/
-│   │       └── page.tsx                 # [2.4] Cấu hình Kỹ năng (provider_services) & Khu vực (provider_areas)
+│   │       └── page.tsx                 # [2.4] Cấu hình Kỹ năng (worker_services) & Khu vực (worker_areas)
 │   │
 │   ├── (admin)/                         # PHÂN HỆ 3: GIAO DIỆN QUẢN TRỊ VIÊN
 │   │   ├── layout.tsx                   # Admin Framed-Sheet L-frame layout
@@ -75,12 +75,12 @@ my-home-service-app/
 │
 ├── components/
 │   ├── modals/                          # 15 HỘP THOẠI & NGĂN KÉO (MODALS / DRAWERS)
-│   │   ├── ProviderPublicProfileModal.tsx # [1.7] Hồ sơ công khai của Thợ
+│   │   ├── WorkerPublicProfileModal.tsx # [1.7] Hồ sơ công khai của Thợ
 │   │   ├── CheckoutModal.tsx              # [1.8] Cổng thanh toán hóa đơn VietQR / SePay
 │   │   ├── ReviewModal.tsx                # [1.9] Đánh giá & Chấm điểm Thợ
 │   │   ├── CancelBookingModal.tsx         # [1.10] Xác nhận hủy lịch hẹn
 │   │   ├── SupportTicketDrawer.tsx        # [1.11] Trung tâm hỗ trợ & Gửi khiếu nại
-│   │   ├── ProviderHeaderWidget.tsx       # [2.5] Header toggle Nhận việc & GPS
+│   │   ├── WorkerHeaderWidget.tsx       # [2.5] Header toggle Nhận việc & GPS
 │   │   ├── AvailabilityScheduleModal.tsx  # [2.6] Thiết lập lịch cố định & Báo nghỉ phép
 │   │   ├── IncidentalCostModal.tsx        # [2.7] Kê khai chi phí phát sinh
 │   │   ├── RejectJobModal.tsx             # [2.8] Từ chối đơn / Hủy ca
@@ -168,7 +168,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // 4. Phân luồng vai trò (Role-based Access Control)
-  const role = profile?.role; // 'customer' | 'provider' | 'admin'
+  const role = profile?.role; // 'customer' | 'worker' | 'admin'
 
   // Bảo vệ phân hệ Quản trị (Admin Portal)
   if (path.startsWith('/dashboard') || path.startsWith('/pricing') || path.startsWith('/kyc-review') || path.startsWith('/management')) {
@@ -177,21 +177,21 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Bảo vệ phân hệ Đối tác Thợ (Provider Portal)
+  // Bảo vệ phân hệ Đối tác Thợ (Worker Portal)
   if (path.startsWith('/job-board') || path.startsWith('/live-timer') || path.startsWith('/wallet')) {
-    if (role !== 'provider') {
+    if (role !== 'worker') {
       return NextResponse.redirect(new URL('/unauthorized', request.url));
     }
 
     // Kiểm tra verification_status của Thợ
     const { data: provProfile } = await supabase
-      .from('provider_profiles')
+      .from('worker_profiles')
       .select('verification_status')
       .eq('user_id', user.id)
       .single();
 
-    if (provProfile?.verification_status !== 'verified' && path !== '/provider-status') {
-      return NextResponse.redirect(new URL('/provider-status', request.url));
+    if (provProfile?.verification_status !== 'verified' && path !== '/worker-status') {
+      return NextResponse.redirect(new URL('/worker-status', request.url));
     }
   }
 

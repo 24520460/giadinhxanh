@@ -4,28 +4,28 @@ const { requireAuthAsync } = require("../middleware/auth");
 const { resolveActorContext } = require("../services/bookingService");
 const { saveLocalDb } = require("../db/localStore");
 
-async function resolveTargetProviderId(authUser, bodyProviderId, { isProd, db, client, res }) {
-  if (authUser.role === "provider") {
+async function resolveTargetWorkerId(authUser, bodyWorkerId, { isProd, db, client, res }) {
+  if (authUser.role === "worker") {
     const actor = await resolveActorContext(authUser, { useSupabase: isProd, db, client });
-    if (!actor || !actor.providerId) {
+    if (!actor || !actor.workerId) {
       sendJson(res, 403, { ok: false, code: "PROFILE_NOT_FOUND", error: "Tài khoản đối tác chưa có hồ sơ hành nghề." });
       return null;
     }
-    return actor.providerId;
+    return actor.workerId;
   }
-  return normalizeId(bodyProviderId) || 201;
+  return normalizeId(bodyWorkerId) || 201;
 }
 
-async function handleProviderRoutes(ctx) {
+async function handleWorkerRoutes(ctx) {
   const { req, res, method, pathname, isProd, db, client } = ctx;
 
-  if (method === "PATCH" && pathname === "/api/provider/online-gps") {
-    const authUser = await requireAuthAsync(req, res, client, ["provider", "admin"]);
+  if (method === "PATCH" && pathname === "/api/worker/online-gps") {
+    const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);
     if (!authUser) return true;
 
     const body = await parseBody(req);
-    const providerId = await resolveTargetProviderId(authUser, body.provider_id, { isProd, db, client, res });
-    if (!providerId) return true;
+    const workerId = await resolveTargetWorkerId(authUser, body.worker_id, { isProd, db, client, res });
+    if (!workerId) return true;
 
     if (isProd) {
       if (!client) {
@@ -37,20 +37,20 @@ async function handleProviderRoutes(ctx) {
       if (body.lattitude !== undefined) updates.lattitude = Number(body.lattitude);
       if (body.longtitude !== undefined) updates.longtitude = Number(body.longtitude);
       const { data: pp, error: err } = await client
-        .from("provider_profiles")
+        .from("worker_profiles")
         .update(updates)
-        .eq("provider_id", providerId)
+        .eq("worker_id", workerId)
         .select()
         .single();
       if (err) {
         sendJson(res, 500, { ok: false, error: err.message });
         return true;
       }
-      sendJson(res, 200, { ok: true, provider_profile: pp });
+      sendJson(res, 200, { ok: true, worker_profile: pp });
       return true;
     }
 
-    const pp = db.provider_profiles.find((p) => String(p.provider_id) === String(providerId));
+    const pp = db.worker_profiles.find((p) => String(p.worker_id) === String(workerId));
     if (!pp) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ thợ." });
       return true;
@@ -60,17 +60,17 @@ async function handleProviderRoutes(ctx) {
     if (body.longtitude !== undefined) pp.longtitude = Number(body.longtitude);
     pp.updated_at = new Date().toISOString();
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, provider_profile: pp });
+    sendJson(res, 200, { ok: true, worker_profile: pp });
     return true;
   }
 
-  if (method === "PUT" && pathname === "/api/provider/capabilities") {
-    const authUser = await requireAuthAsync(req, res, client, ["provider", "admin"]);
+  if (method === "PUT" && pathname === "/api/worker/capabilities") {
+    const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);
     if (!authUser) return true;
 
     const body = await parseBody(req);
-    const providerId = await resolveTargetProviderId(authUser, body.provider_id, { isProd, db, client, res });
-    if (!providerId) return true;
+    const workerId = await resolveTargetWorkerId(authUser, body.worker_id, { isProd, db, client, res });
+    if (!workerId) return true;
 
     if (Array.isArray(body.service_ids)) {
       sendJson(res, 403, {
@@ -89,9 +89,9 @@ async function handleProviderRoutes(ctx) {
       if (body.info !== undefined) profileUpdates.info = String(body.info).trim();
       if (body.avatar_url !== undefined) profileUpdates.avatar_url = String(body.avatar_url).trim();
       const { data: pp, error: ppErr } = await client
-        .from("provider_profiles")
+        .from("worker_profiles")
         .update(profileUpdates)
-        .eq("provider_id", providerId)
+        .eq("worker_id", workerId)
         .select()
         .maybeSingle();
       if (ppErr) {
@@ -103,15 +103,15 @@ async function handleProviderRoutes(ctx) {
         return true;
       }
       if (Array.isArray(body.ward_ids)) {
-        await client.from("provider_areas").delete().eq("provider_id", providerId);
-        const pAreas = body.ward_ids.map((wid) => ({ provider_id: providerId, ward_id: String(wid) }));
-        if (pAreas.length > 0) await client.from("provider_areas").insert(pAreas);
+        await client.from("worker_areas").delete().eq("worker_id", workerId);
+        const pAreas = body.ward_ids.map((wid) => ({ worker_id: workerId, ward_id: String(wid) }));
+        if (pAreas.length > 0) await client.from("worker_areas").insert(pAreas);
       }
-      sendJson(res, 200, { ok: true, provider_profile: pp, message: "Đã cập nhật hồ sơ thợ vào Supabase." });
+      sendJson(res, 200, { ok: true, worker_profile: pp, message: "Đã cập nhật hồ sơ thợ vào Supabase." });
       return true;
     }
 
-    const pp = db.provider_profiles.find((p) => String(p.provider_id) === String(providerId));
+    const pp = db.worker_profiles.find((p) => String(p.worker_id) === String(workerId));
     if (!pp) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ thợ." });
       return true;
@@ -121,17 +121,17 @@ async function handleProviderRoutes(ctx) {
     pp.updated_at = new Date().toISOString();
 
     if (Array.isArray(body.ward_ids)) {
-      db.provider_areas = db.provider_areas.filter((pa) => String(pa.provider_id) !== String(providerId));
+      db.worker_areas = db.worker_areas.filter((pa) => String(pa.worker_id) !== String(workerId));
       body.ward_ids.forEach((wid, idx) => {
-        db.provider_areas.push({ area_id: Date.now() + idx, provider_id: providerId, ward_id: String(wid) });
+        db.worker_areas.push({ area_id: Date.now() + idx, worker_id: workerId, ward_id: String(wid) });
       });
     }
     saveLocalDb(db);
-    sendJson(res, 200, { ok: true, provider_profile: pp });
+    sendJson(res, 200, { ok: true, worker_profile: pp });
     return true;
   }
 
   return false;
 }
 
-module.exports = handleProviderRoutes;
+module.exports = handleWorkerRoutes;

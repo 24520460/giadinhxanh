@@ -1,35 +1,35 @@
-import { apiRequest, apiRequestWithResponse, applyProviderProfile, requestBootstrap } from "../core/api.js";
+import { apiRequest, apiRequestWithResponse, applyWorkerProfile, requestBootstrap } from "../core/api.js";
 import { calcDistanceKm, escapeHtml, formatCccd, formatDateTime, formatMoney, formatTimer, getServiceImage, paymentBadge, shortCode } from "../core/formatters.js";
-import { go, renderProviderHeader } from "../core/router.js";
-import { getCurrentProviderProfile, getProviderCoordinates, isCurrentProviderSession, state } from "../core/state.js";
+import { go, renderWorkerHeader } from "../core/router.js";
+import { getCurrentWorkerProfile, getWorkerCoordinates, isCurrentWorkerSession, state } from "../core/state.js";
 import { closeModal, openModal } from "../shared/modal.js";
-import { Icons, announcePending, isActionPending, isCurrentForm, restoreRequestFocus, setAccessibleError, showRequestError, showToast, updateProviderOnlineWidget, withPendingAction } from "../shared/ui-utils.js";
+import { Icons, announcePending, isActionPending, isCurrentForm, restoreRequestFocus, setAccessibleError, showRequestError, showToast, updateWorkerOnlineWidget, withPendingAction } from "../shared/ui-utils.js";
 
-const onlineGpsAction = "provider-online-gps";
-const providerConfigAction = () => `provider-config:${state.activeProviderId}`;
+const onlineGpsAction = "worker-online-gps";
+const workerConfigAction = () => `worker-config:${state.activeWorkerId}`;
 const incidentalAction = (bookingId) => `incidental-cost:${bookingId}`;
-const incidentAction = (bookingId) => `provider-incident:${bookingId}`;
+const incidentAction = (bookingId) => `worker-incident:${bookingId}`;
 const submittedLocalForms = new WeakSet();
 
 
-const providerForms = new WeakMap();
+const workerForms = new WeakMap();
 
-function getProviderSession(profile) {
+function getWorkerSession(profile) {
   return {
     user: state.currentUser,
     token: state.authToken,
     isProduction: state.isProduction,
-    providerId: profile.provider_id,
+    workerId: profile.worker_id,
   };
 }
 
-function matchesProviderSession(session) {
-  return isCurrentProviderSession(session) &&
-    String(getCurrentProviderProfile()?.provider_id) === String(session.providerId);
+function matchesWorkerSession(session) {
+  return isCurrentWorkerSession(session) &&
+    String(getCurrentWorkerProfile()?.worker_id) === String(session.workerId);
 }
 
-function reportProviderRequestError(form, message) {
-  const error = form?.querySelector("[data-provider-error]");
+function reportWorkerRequestError(form, message) {
+  const error = form?.querySelector("[data-worker-error]");
   const dialog = form?.closest("dialog");
   if (error && form.isConnected && (!dialog || dialog.open)) {
     error.textContent = message;
@@ -39,65 +39,65 @@ function reportProviderRequestError(form, message) {
   }
 }
 
-function renderProviderRequestControls() {
-  renderProviderHeader();
-  const busy = isCurrentProviderSession(state.providerRequest);
-  for (const form of document.querySelectorAll("[data-provider-request-form]")) {
-    const disabled = busy || !matchesProviderSession(providerForms.get(form)?.session);
-    for (const control of form.querySelectorAll('fieldset, button[type="submit"], [data-provider-sync-retry]')) {
+function renderWorkerRequestControls() {
+  renderWorkerHeader();
+  const busy = isCurrentWorkerSession(state.workerRequest);
+  for (const form of document.querySelectorAll("[data-worker-request-form]")) {
+    const disabled = busy || !matchesWorkerSession(workerForms.get(form)?.session);
+    for (const control of form.querySelectorAll('fieldset, button[type="submit"], [data-worker-sync-retry]')) {
       control.disabled = disabled;
     }
     form.setAttribute("aria-busy", String(busy));
-    form.querySelector("[data-provider-pending]").hidden = !busy;
+    form.querySelector("[data-worker-pending]").hidden = !busy;
   }
 }
 
-async function runProviderRequest(form, run) {
-  if (isCurrentProviderSession(state.providerRequest)) return;
-  const profile = getCurrentProviderProfile();
-  if (!profile || (form && (!form.isConnected || !matchesProviderSession(providerForms.get(form)?.session)))) {
-    reportProviderRequestError(form, "Cần đăng nhập bằng tài khoản có hồ sơ đối tác để lưu thay đổi.");
+async function runWorkerRequest(form, run) {
+  if (isCurrentWorkerSession(state.workerRequest)) return;
+  const profile = getCurrentWorkerProfile();
+  if (!profile || (form && (!form.isConnected || !matchesWorkerSession(workerForms.get(form)?.session)))) {
+    reportWorkerRequestError(form, "Cần đăng nhập bằng tài khoản có hồ sơ đối tác để lưu thay đổi.");
     return;
   }
 
-  const session = getProviderSession(profile);
-  state.providerRequest = session;
-  const error = form?.querySelector("[data-provider-error]");
+  const session = getWorkerSession(profile);
+  state.workerRequest = session;
+  const error = form?.querySelector("[data-worker-error]");
   if (error) error.hidden = true;
-  renderProviderRequestControls();
+  renderWorkerRequestControls();
   try {
     await run(session, profile);
   } catch (error) {
-    if (matchesProviderSession(session)) reportProviderRequestError(form, error.message);
+    if (matchesWorkerSession(session)) reportWorkerRequestError(form, error.message);
   } finally {
-    if (state.providerRequest === session) {
-      state.providerRequest = null;
-      renderProviderRequestControls();
+    if (state.workerRequest === session) {
+      state.workerRequest = null;
+      renderWorkerRequestControls();
     }
   }
 }
 
-function requireProviderWriteSuccess({ response, data }, subject) {
+function requireWorkerWriteSuccess({ response, data }, subject) {
   if (!response) throw new Error(`Không thể kết nối để lưu ${subject}. Vui lòng thử lại.`);
   if (!response.ok) throw new Error(`Không thể lưu ${subject} (HTTP ${response.status}). Vui lòng thử lại.`);
   if (data?.ok !== true) throw new Error(`Máy chủ chưa xác nhận ${subject} đã lưu. Vui lòng thử lại.`);
   return data;
 }
 
-async function readProviderBootstrap(session) {
+async function readWorkerBootstrap(session) {
   const { version, data } = await requestBootstrap();
-  const profile = data?.ok === true && Array.isArray(data.db?.provider_profiles)
-    ? getCurrentProviderProfile(data.db.provider_profiles)
+  const profile = data?.ok === true && Array.isArray(data.db?.worker_profiles)
+    ? getCurrentWorkerProfile(data.db.worker_profiles)
     : null;
   return {
     version,
-    profile: String(profile?.provider_id) === String(session.providerId) ? profile : null,
-    areas: data?.db?.provider_areas,
+    profile: String(profile?.worker_id) === String(session.workerId) ? profile : null,
+    areas: data?.db?.worker_areas,
     mode: data?.mode,
   };
 }
 
-// --- COMPONENT 2.5: PROVIDER STATUS & GPS TOGGLE ---
+// --- COMPONENT 2.5: WORKER STATUS & GPS TOGGLE ---
 function devicePosition() {
   if (!navigator.geolocation) {
     throw new Error("Trình duyệt của bạn không hỗ trợ định vị GPS.");
@@ -118,54 +118,54 @@ function devicePosition() {
   });
 }
 
-function requireProviderCoordinates(lat, lng) {
-  const coordinates = getProviderCoordinates(lat, lng);
+function requireWorkerCoordinates(lat, lng) {
+  const coordinates = getWorkerCoordinates(lat, lng);
   if (!coordinates) throw new Error("Vui lòng nhập tọa độ hợp lệ (vĩ độ từ -90 đến 90, kinh độ từ -180 đến 180).");
   return coordinates;
 }
 
-function confirmsProviderChanges(profile, changes) {
+function confirmsWorkerChanges(profile, changes) {
   if (!profile) return false;
   if ("is_available_online" in changes && profile.is_available_online !== changes.is_available_online) return false;
   if (!("lattitude" in changes)) return true;
-  const coordinates = getProviderCoordinates(profile.lattitude, profile.longtitude);
+  const coordinates = getWorkerCoordinates(profile.lattitude, profile.longtitude);
   return coordinates?.lattitude === changes.lattitude && coordinates?.longtitude === changes.longtitude;
 }
 
-function saveProviderPresence(getChanges, successMessage, form = null) {
-  return runProviderRequest(form, async (session, profile) => {
+function saveWorkerPresence(getChanges, successMessage, form = null) {
+  return runWorkerRequest(form, async (session, profile) => {
     const changes = await getChanges(profile);
-    if (!matchesProviderSession(session)) return;
+    if (!matchesWorkerSession(session)) return;
 
-    const profileVersionAtWrite = state.providerProfileVersion;
-    const result = await apiRequestWithResponse("/api/provider/online-gps", {
+    const profileVersionAtWrite = state.workerProfileVersion;
+    const result = await apiRequestWithResponse("/api/worker/online-gps", {
       method: "PATCH",
-      body: JSON.stringify({ provider_id: session.providerId, ...changes }),
+      body: JSON.stringify({ worker_id: session.workerId, ...changes }),
     });
-    if (!matchesProviderSession(session)) return;
-    const data = requireProviderWriteSuccess(result, "trạng thái hoặc GPS");
-    const saved = getCurrentProviderProfile([data.provider_profile]);
-    if (String(saved?.provider_id) !== String(session.providerId) || !confirmsProviderChanges(saved, changes)) {
+    if (!matchesWorkerSession(session)) return;
+    const data = requireWorkerWriteSuccess(result, "trạng thái hoặc GPS");
+    const saved = getCurrentWorkerProfile([data.worker_profile]);
+    if (String(saved?.worker_id) !== String(session.workerId) || !confirmsWorkerChanges(saved, changes)) {
       throw new Error("Máy chủ chưa xác nhận trạng thái hoặc GPS đã lưu. Vui lòng thử lại.");
     }
 
-    const sync = await readProviderBootstrap(session);
-    if (!matchesProviderSession(session)) return;
+    const sync = await readWorkerBootstrap(session);
+    if (!matchesWorkerSession(session)) return;
     const synced = sync.profile;
     const readsFromSupabase = sync.mode === "supabase" && !session.isProduction;
-    if (readsFromSupabase || !confirmsProviderChanges(synced, changes)) {
-      if (state.providerProfileVersion === profileVersionAtWrite) {
-        applyProviderProfile(saved, sync.version);
+    if (readsFromSupabase || !confirmsWorkerChanges(synced, changes)) {
+      if (state.workerProfileVersion === profileVersionAtWrite) {
+        applyWorkerProfile(saved, sync.version);
       }
       let message = "Đã lưu, nhưng chưa thể đọc lại hồ sơ từ máy chủ.";
       if (synced) message = "Đã lưu, nhưng dữ liệu tải lại từ máy chủ chưa khớp.";
       if (readsFromSupabase) message = "Đã lưu, nhưng dữ liệu đọc lại từ Supabase chưa khớp nguồn ghi cục bộ.";
-      reportProviderRequestError(form, message);
+      reportWorkerRequestError(form, message);
       return;
     }
 
-    if (!applyProviderProfile(synced, sync.version) && !confirmsProviderChanges(getCurrentProviderProfile(), changes)) {
-      reportProviderRequestError(form, "Đã có dữ liệu hồ sơ mới hơn kết quả vừa xác nhận từ máy chủ.");
+    if (!applyWorkerProfile(synced, sync.version) && !confirmsWorkerChanges(getCurrentWorkerProfile(), changes)) {
+      reportWorkerRequestError(form, "Đã có dữ liệu hồ sơ mới hơn kết quả vừa xác nhận từ máy chủ.");
       return;
     }
     if (form?.isConnected && document.getElementById("appModal")?.open) closeModal();
@@ -173,23 +173,23 @@ function saveProviderPresence(getChanges, successMessage, form = null) {
   });
 }
 
-export function toggleProviderOnline() {
-  return saveProviderPresence(
+export function toggleWorkerOnline() {
+  return saveWorkerPresence(
     (profile) => ({ is_available_online: profile.is_available_online !== true }),
     "Đã lưu trạng thái nhận việc.",
   );
 }
 
-export function refreshProviderGPS() {
-  return saveProviderPresence(async () => {
+export function refreshWorkerGPS() {
+  return saveWorkerPresence(async () => {
     const { latitude, longitude } = await devicePosition();
-    return requireProviderCoordinates(latitude, longitude);
+    return requireWorkerCoordinates(latitude, longitude);
   }, "Đã lưu tọa độ GPS.");
 }
 
 
 // =====================================================================
-// SCREEN RENDERERS: PHÂN HỆ 2 (PROVIDER PORTAL: 2.1 – 2.4)
+// SCREEN RENDERERS: PHÂN HỆ 2 (WORKER PORTAL: 2.1 – 2.4)
 // =====================================================================
 
 // 2.1: Hòm thư nhận việc làm (Job Inbox & Dispatch Board)
@@ -201,8 +201,8 @@ const acceptingJobIds = new Set();
 
 function getJobBoardUser() {
   if (state.currentUser || !state.authToken) return state.currentUser;
-  if (!state.isProduction && state.viewMode === "dev" && state.userRole === "provider" && state.activeUserId) {
-    return { user_id: state.activeUserId, role: "provider" };
+  if (!state.isProduction && state.viewMode === "dev" && state.userRole === "worker" && state.activeUserId) {
+    return { user_id: state.activeUserId, role: "worker" };
   }
   try {
     // Bootstrap lúc khởi động có thể lỗi trước khi phiên được khôi phục.
@@ -234,19 +234,19 @@ async function loadJobBoard(authToken) {
 function isBroadcastJob(booking) {
   return booking.dispatch_type !== "direct" && (
     booking.dispatch_type === "broadcast" ||
-    booking.provider_id == null ||
+    booking.worker_id == null ||
     (typeof booking.notes === "string" && booking.notes.startsWith("[BROADCAST_POOL]"))
   );
 }
 
-function isEligibleForBroadcastJob(booking, provider, db) {
-  if (!provider || provider.is_available_online !== true || provider.verification_status !== "verified") return false;
-  const company = (db.company_profiles || []).find((row) => String(row.company_id) === String(provider.company_id));
-  if (company && company.verification_status !== "verified") return false;
-  if (!(db.provider_services || []).some((row) =>
-    String(row.provider_id) === String(provider.provider_id) && String(row.service_id) === String(booking.service_id))) return false;
-  if (!(db.provider_areas || []).some((row) =>
-    String(row.provider_id) === String(provider.provider_id) && String(row.ward_id) === String(booking.ward_id))) return false;
+function isEligibleForBroadcastJob(booking, worker, db) {
+  if (!worker || worker.is_available_online !== true || worker.verification_status !== "verified") return false;
+  const business = (db.business_profiles || []).find((row) => String(row.business_id) === String(worker.business_id));
+  if (business && business.verification_status !== "verified") return false;
+  if (!(db.worker_services || []).some((row) =>
+    String(row.worker_id) === String(worker.worker_id) && String(row.service_id) === String(booking.service_id))) return false;
+  if (!(db.worker_areas || []).some((row) =>
+    String(row.worker_id) === String(worker.worker_id) && String(row.ward_id) === String(booking.ward_id))) return false;
 
   const scheduled = new Date(booking.scheduled_time);
   if (!Number.isFinite(scheduled.getTime())) return false;
@@ -258,14 +258,14 @@ function isEligibleForBroadcastJob(booking, provider, db) {
   const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday);
   const time = `${parts.hour}:${parts.minute}`;
   const exceptions = (db.availability_exceptions || []).filter((row) =>
-    String(row.provider_id) === String(provider.provider_id) && row.exception_date === date);
+    String(row.worker_id) === String(worker.worker_id) && row.exception_date === date);
   if (exceptions.some((row) => row.is_available !== true &&
     (!row.start_time || !row.end_time || (time >= row.start_time && time < row.end_time)))) return false;
   const schedules = (db.availability_schedules || []).filter((row) =>
-    String(row.provider_id) === String(provider.provider_id));
+    String(row.worker_id) === String(worker.worker_id));
   if (schedules.length && !schedules.some((row) => Number(row.day_of_week) === day && time >= row.start_time && time < row.end_time)) return false;
   return !(db.bookings || []).some((row) => {
-    if (String(row.provider_id) !== String(provider.provider_id) || !["confirmed", "in_progress"].includes(row.status)) return false;
+    if (String(row.worker_id) !== String(worker.worker_id) || !["confirmed", "in_progress"].includes(row.status)) return false;
     const activeTime = new Date(row.scheduled_time).getTime();
     return Number.isFinite(activeTime) && Math.abs(activeTime - scheduled.getTime()) < 2 * 60 * 60 * 1000;
   });
@@ -284,9 +284,9 @@ function renderJobBoardMessage(list, title, { detail, loading, error, retry } = 
   if (retry) list.querySelector("button").addEventListener("click", () => go("2.1"));
 }
 
-function renderAvailableJob(booking, service, ward, provider) {
+function renderAvailableJob(booking, service, ward, worker) {
   const isBroadcast = isBroadcastJob(booking);
-  const coordinates = [provider.lattitude, provider.longtitude, booking.latitude, booking.longitude].map(Number);
+  const coordinates = [worker.lattitude, worker.longtitude, booking.latitude, booking.longitude].map(Number);
   const distance = isBroadcast && coordinates.every((value) => Number.isFinite(value) && value !== 0)
     ? ` &middot; Cách ${calcDistanceKm(...coordinates)} km`
     : "";
@@ -317,12 +317,12 @@ function renderAvailableJob(booking, service, ward, provider) {
     </article>`;
 }
 
-function renderJobList(list, jobs, db, wards, provider) {
+function renderJobList(list, jobs, db, wards, worker) {
   list.setAttribute("aria-busy", "false");
   list.innerHTML = jobs.map((booking) => {
     const service = db.services.find((entry) => String(entry.service_id) === String(booking.service_id));
     const ward = wards.find((entry) => String(entry.ward_id) === String(booking.ward_id));
-    return renderAvailableJob(booking, service, ward, provider);
+    return renderAvailableJob(booking, service, ward, worker);
   }).join("");
   const jobsById = new Map(jobs.map((booking) => [String(booking.booking_id), booking]));
   list.querySelectorAll("[data-job-action]").forEach((button) => {
@@ -374,7 +374,7 @@ export async function renderScreen_2_1(container) {
   const list = page.querySelector(".v3-jobs-list");
   const user = getJobBoardUser();
   const { authToken, isProduction } = state;
-  if (!authToken || user?.role !== "provider" || !user.user_id) {
+  if (!authToken || user?.role !== "worker" || !user.user_id) {
     renderJobBoardMessage(list, "Vui lòng đăng nhập bằng tài khoản Đối tác để xem việc chờ nhận.");
     return;
   }
@@ -387,7 +387,7 @@ export async function renderScreen_2_1(container) {
     state.currentScreen !== "2.1" ||
     state.authToken !== authToken ||
     state.isProduction !== isProduction ||
-    currentUser?.role !== "provider" ||
+    currentUser?.role !== "worker" ||
     String(currentUser.user_id) !== String(user.user_id)
   ) return;
 
@@ -395,7 +395,7 @@ export async function renderScreen_2_1(container) {
   if (
     !result?.ok ||
     !Array.isArray(db?.bookings) ||
-    !Array.isArray(db.provider_profiles) ||
+    !Array.isArray(db.worker_profiles) ||
     !Array.isArray(db.services)
   ) {
     renderJobBoardMessage(list, "Không thể tải danh sách việc chờ nhận.", {
@@ -406,22 +406,22 @@ export async function renderScreen_2_1(container) {
     return;
   }
 
-  const provider = db.provider_profiles.find((profile) => String(profile.user_id) === String(user.user_id));
-  if (!provider?.provider_id) {
+  const worker = db.worker_profiles.find((profile) => String(profile.user_id) === String(user.user_id));
+  if (!worker?.worker_id) {
     renderJobBoardMessage(list, "Không tìm thấy hồ sơ Đối tác cho tài khoản này.", { error: true, retry: true });
     return;
   }
 
   state.currentUser ??= user;
   state.activeUserId = user.user_id;
-  state.activeProviderId = provider.provider_id;
-  const ownedProfile = getCurrentProviderProfile([provider]);
-  if (ownedProfile) applyProviderProfile(ownedProfile, version);
-  const displayedProfile = getCurrentProviderProfile() ?? provider;
-  const jobsResult = await apiRequest("/api/provider/jobs", { cache: "no-store" });
+  state.activeWorkerId = worker.worker_id;
+  const ownedProfile = getCurrentWorkerProfile([worker]);
+  if (ownedProfile) applyWorkerProfile(ownedProfile, version);
+  const displayedProfile = getCurrentWorkerProfile() ?? worker;
+  const jobsResult = await apiRequest("/api/worker/jobs", { cache: "no-store" });
   const currentUserAfterJobsLoad = getJobBoardUser();
   if (container.firstElementChild !== page || state.currentScreen !== "2.1" ||
-    state.authToken !== authToken || currentUserAfterJobsLoad?.role !== "provider" ||
+    state.authToken !== authToken || currentUserAfterJobsLoad?.role !== "worker" ||
     String(currentUserAfterJobsLoad.user_id) !== String(user.user_id)) return;
   if (jobsResult?.ok !== true || !Array.isArray(jobsResult.jobs)) {
     renderJobBoardMessage(list, "Không thể tải danh sách việc chờ nhận.", {
@@ -431,17 +431,17 @@ export async function renderScreen_2_1(container) {
   }
 
   const isOnline = displayedProfile.is_available_online;
-  updateProviderOnlineWidget(isOnline);
+  updateWorkerOnlineWidget(isOnline);
   page.querySelector(".v3-jobs-header").insertAdjacentHTML("beforeend", `
-    <button type="button" id="providerJobStatus" class="v3-jobs-status-pill ${isOnline ? "is-online" : "is-offline"}" onclick="GDXApp.openModal('2.5')" style="border:none; cursor:pointer;" title="Cập nhật trạng thái nhận việc & GPS">
+    <button type="button" id="workerJobStatus" class="v3-jobs-status-pill ${isOnline ? "is-online" : "is-offline"}" onclick="GDXApp.openModal('2.5')" style="border:none; cursor:pointer;" title="Cập nhật trạng thái nhận việc & GPS">
       <span class="v3-jobs-status-dot" aria-hidden="true"></span>
       <span>${isOnline ? "Đang bật nhận việc" : "Đang tạm nghỉ"}</span>
     </button>`);
-  renderProviderHeader();
+  renderWorkerHeader();
 
-  const providerId = String(provider.provider_id);
+  const workerId = String(worker.worker_id);
   const activeJob = db.bookings.find(
-    (booking) => String(booking.provider_id) === providerId &&
+    (booking) => String(booking.worker_id) === workerId &&
       (booking.status === "in_progress" || booking.status === "confirmed"),
   );
   if (activeJob) {
@@ -471,7 +471,7 @@ export async function renderScreen_2_1(container) {
     const id = String(booking.booking_id);
     const broadcast = isBroadcastJob(booking);
     return booking.booking_id != null && booking.status === "pending" &&
-      (broadcast ? isEligibleForBroadcastJob(booking, displayedProfile, db) : String(booking.provider_id) === providerId) &&
+      (broadcast ? isEligibleForBroadcastJob(booking, displayedProfile, db) : String(booking.worker_id) === workerId) &&
       (wardId === "all" || String(booking.ward_id) === String(wardId)) &&
       !excludedIds.has(id) && !dismissedIds?.has(id);
   }).sort((a, b) => {
@@ -483,7 +483,7 @@ export async function renderScreen_2_1(container) {
   });
   let availableJobs = filterAndSortJobs(jobsResult.jobs);
   const jobsById = new Map(availableJobs.map((booking) => [String(booking.booking_id), booking]));
-  jobBoardPartner = { authToken, userId: user.user_id, providerId: provider.provider_id, jobsById };
+  jobBoardPartner = { authToken, userId: user.user_id, workerId: worker.worker_id, jobsById };
 
   if (!availableJobs.length) {
     renderJobBoardMessage(list, "Hiện chưa có việc mới quanh khu vực của bạn", {
@@ -493,7 +493,7 @@ export async function renderScreen_2_1(container) {
   } else {
     renderJobList(list, availableJobs, db, wards, displayedProfile);
   }
-  const refreshSession = { authToken, userId: user.user_id, providerId: provider.provider_id };
+  const refreshSession = { authToken, userId: user.user_id, workerId: worker.worker_id };
   jobBoardRefreshTimer = setInterval(async () => {
     if (state.currentScreen !== "2.1" || state.authToken !== refreshSession.authToken ||
       String(state.currentUser?.user_id) !== String(refreshSession.userId)) {
@@ -501,7 +501,7 @@ export async function renderScreen_2_1(container) {
       jobBoardRefreshTimer = null;
       return;
     }
-    const refreshed = await apiRequest("/api/provider/jobs", { cache: "no-store" });
+    const refreshed = await apiRequest("/api/worker/jobs", { cache: "no-store" });
     if (refreshed?.ok !== true || !Array.isArray(refreshed.jobs) ||
       state.currentScreen !== "2.1" || state.authToken !== refreshSession.authToken) return;
     availableJobs = filterAndSortJobs(refreshed.jobs);
@@ -525,7 +525,7 @@ export function setInboxTab(tab) {
 
 export function dismissJob(bookingId) {
   const user = state.currentUser;
-  if (user?.role !== "provider" || !user.user_id) return;
+  if (user?.role !== "worker" || !user.user_id) return;
   const userId = String(user.user_id);
   if (!dismissedJobsByPartner.has(userId)) dismissedJobsByPartner.set(userId, new Set());
   dismissedJobsByPartner.get(userId).add(String(bookingId));
@@ -541,7 +541,7 @@ export function simulateJobExpired(bookingId) {
   const bk = (db.bookings || []).find((b) => b.booking_id === bookingId);
   if (bk) {
     bk.status = "confirmed";
-    bk.provider_id = 202; // Nguyen Van Tuan took it
+    bk.worker_id = 202; // Nguyen Van Tuan took it
   }
   showToast(
     `Mô phỏng: Đơn #${bookingId} vừa được đối tác Nguyễn Văn Tuấn nhận trước! Đơn đã chuyển sang tab Expired.`,
@@ -552,9 +552,9 @@ export function simulateJobExpired(bookingId) {
 
 function isCurrentJobBoardPartner(partner) {
   return partner && state.authToken === partner.authToken &&
-    state.currentUser?.role === "provider" &&
+    state.currentUser?.role === "worker" &&
     String(state.currentUser.user_id) === String(partner.userId) &&
-    String(state.activeProviderId) === String(partner.providerId);
+    String(state.activeWorkerId) === String(partner.workerId);
 }
 
 export async function acceptJob(bookingId) {
@@ -578,7 +578,7 @@ export async function acceptJob(bookingId) {
   try {
     const result = await apiRequest(`/api/bookings/${encodeURIComponent(id)}/accept`, {
       method: "POST",
-      body: JSON.stringify({ provider_id: partner.providerId, user_id: partner.userId }),
+      body: JSON.stringify({ worker_id: partner.workerId, user_id: partner.userId }),
     });
 
     if (!isCurrentJobBoardPartner(partner)) return;
@@ -602,7 +602,7 @@ export async function acceptJob(bookingId) {
     if (
       booking?.status !== "confirmed" ||
       String(booking.booking_id) !== id ||
-      String(booking.provider_id) !== String(partner.providerId)
+      String(booking.worker_id) !== String(partner.workerId)
     ) {
       showToast("Máy chủ chưa xác nhận đơn này cho tài khoản Đối tác của bạn.", { error: true });
       return;
@@ -648,7 +648,7 @@ function isVisibleShift(view) {
 function isOwnedShift(view, status) {
   return isVisibleShift(view) && isCurrentJobBoardPartner(view.partner) &&
     view.booking?.status === status &&
-    String(view.booking.provider_id) === String(view.partner.providerId);
+    String(view.booking.worker_id) === String(view.partner.workerId);
 }
 
 function syncShiftBooking(booking) {
@@ -810,7 +810,7 @@ export async function renderScreen_2_2(container, params = {}) {
   }
   const user = getJobBoardUser();
   const { authToken, isProduction } = state;
-  if (!authToken || user?.role !== "provider" || !user.user_id) {
+  if (!authToken || user?.role !== "worker" || !user.user_id) {
     renderShiftMessage(view, "Vui lòng đăng nhập bằng tài khoản Đối tác để xem ca làm.");
     return;
   }
@@ -826,27 +826,27 @@ export async function renderScreen_2_2(container, params = {}) {
     : await loadJobBoard(authToken);
   const currentUser = getJobBoardUser();
   if (!isVisibleShift(view) || state.authToken !== authToken || state.isProduction !== isProduction ||
-    currentUser?.role !== "provider" || String(currentUser.user_id) !== String(user.user_id)) return;
+    currentUser?.role !== "worker" || String(currentUser.user_id) !== String(user.user_id)) return;
 
   const db = result?.db;
-  if (result?.ok !== true || !Array.isArray(db?.bookings) || !Array.isArray(db.provider_profiles)) {
+  if (result?.ok !== true || !Array.isArray(db?.bookings) || !Array.isArray(db.worker_profiles)) {
     renderShiftMessage(view, result?.error || "Không thể tải ca làm từ máy chủ.", { retry: true });
     return;
   }
-  const provider = db.provider_profiles.find((profile) => String(profile.user_id) === String(user.user_id));
+  const worker = db.worker_profiles.find((profile) => String(profile.user_id) === String(user.user_id));
   const booking = db.bookings.find((item) => String(item.booking_id) === id);
-  if (!provider?.provider_id || !booking || String(booking.provider_id) !== String(provider.provider_id)) {
+  if (!worker?.worker_id || !booking || String(booking.worker_id) !== String(worker.worker_id)) {
     renderShiftMessage(view, "Không tìm thấy ca làm trong các đơn của bạn.");
     return;
   }
 
   state.currentUser ??= user;
   state.activeUserId = user.user_id;
-  state.activeProviderId = provider.provider_id;
-  const ownedProfile = getCurrentProviderProfile([provider]);
-  if (ownedProfile) applyProviderProfile(ownedProfile, version);
-  renderProviderHeader();
-  view.partner = { authToken, userId: user.user_id, providerId: provider.provider_id };
+  state.activeWorkerId = worker.worker_id;
+  const ownedProfile = getCurrentWorkerProfile([worker]);
+  if (ownedProfile) applyWorkerProfile(ownedProfile, version);
+  renderWorkerHeader();
+  view.partner = { authToken, userId: user.user_id, workerId: worker.worker_id };
   view.booking = booking;
   view.service = (db.services || []).find((item) => String(item.service_id) === String(booking.service_id));
   const customer = (db.customer_profiles || []).find((item) => String(item.customer_id) === String(booking.customer_id));
@@ -902,7 +902,7 @@ async function submitShiftAction(bookingId, action, fromStatus, toStatus) {
     const booking = result?.booking;
     const valid = result?.ok === true && booking?.status === toStatus &&
       String(booking.booking_id) === id &&
-      String(booking.provider_id) === String(view.partner.providerId);
+      String(booking.worker_id) === String(view.partner.workerId);
     if (!valid) {
       const message = result?.ok === true
         ? "Phản hồi của máy chủ chưa xác nhận đúng ca làm và trạng thái yêu cầu."
@@ -944,14 +944,14 @@ export function startShiftWork(bookingId) {
 }
 
 // 2.3: Ví Thu Nhập & Lịch Ca
-const providerScheduleWriteUnavailable = "Chưa thể lưu lịch làm việc hoặc lịch nghỉ phép vì máy chủ chưa hỗ trợ.";
-const providerWeekdays = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+const workerScheduleWriteUnavailable = "Chưa thể lưu lịch làm việc hoặc lịch nghỉ phép vì máy chủ chưa hỗ trợ.";
+const workerWeekdays = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 
-function renderProviderScheduleList(providerId, kind) {
-  const records = state.providerAvailability[kind];
+function renderWorkerScheduleList(workerId, kind) {
+  const records = state.workerAvailability[kind];
   if (!records) return '<p class="field-hint" role="status">Chưa tải được lịch từ máy chủ.</p>';
 
-  const ownRecords = records.filter((record) => String(record?.provider_id) === String(providerId));
+  const ownRecords = records.filter((record) => String(record?.worker_id) === String(workerId));
   if (ownRecords.length === 0) {
     const text = kind === "weekly" ? "Chưa có lịch làm việc định kỳ." : "Chưa có lịch nghỉ phép.";
     return `<p class="field-hint">${text}</p>`;
@@ -960,7 +960,7 @@ function renderProviderScheduleList(providerId, kind) {
   if (kind === "weekly") {
     return ownRecords.map((schedule) => `
       <div class="slip-row">
-        <strong>${escapeHtml(providerWeekdays[schedule.day_of_week])}</strong>
+        <strong>${escapeHtml(workerWeekdays[schedule.day_of_week])}</strong>
         <span class="slip-dots"></span>
         <span class="badge badge-positive num">${escapeHtml(schedule.start_time)} – ${escapeHtml(schedule.end_time)}</span>
       </div>`).join("");
@@ -977,7 +977,7 @@ function renderProviderScheduleList(providerId, kind) {
 }
 
 export function renderScreen_2_3(container) {
-  const prov = getCurrentProviderProfile();
+  const prov = getCurrentWorkerProfile();
   if (!prov) {
     container.innerHTML = `
       <div class="v3-wallet-page">
@@ -988,10 +988,10 @@ export function renderScreen_2_3(container) {
   }
 
   const db = window.GDX_DB;
-  const providerId = String(prov.provider_id);
+  const workerId = String(prov.worker_id);
   const completedPaid = (db.bookings || []).filter(
     (b) =>
-      String(b.provider_id) === providerId &&
+      String(b.worker_id) === workerId &&
       b.status === "completed" &&
       b.payment_status === "paid",
   );
@@ -1000,7 +1000,7 @@ export function renderScreen_2_3(container) {
     0,
   );
   const myReviews = (db.reviews || []).filter(
-    (r) => String(r.provider_id) === providerId,
+    (r) => String(r.worker_id) === workerId,
   );
 
   const miniBarsHtml = `
@@ -1102,21 +1102,21 @@ export function renderScreen_2_3(container) {
     </div>
 
     <div class="col-5 form-stack">
-      <p class="field-hint" role="status">${providerScheduleWriteUnavailable}</p>
-      <section class="panel form-stack" aria-labelledby="provider-weekly-schedule-title">
+      <p class="field-hint" role="status">${workerScheduleWriteUnavailable}</p>
+      <section class="panel form-stack" aria-labelledby="worker-weekly-schedule-title">
         <div class="panel-header" style="margin-bottom:0;">
-          <h2 class="panel-title" id="provider-weekly-schedule-title">Lịch làm việc định kỳ</h2>
+          <h2 class="panel-title" id="worker-weekly-schedule-title">Lịch làm việc định kỳ</h2>
           <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.openModal('2.6', {tab: 'schedule'})">Xem lịch định kỳ</button>
         </div>
-        ${renderProviderScheduleList(providerId, "weekly")}
+        ${renderWorkerScheduleList(workerId, "weekly")}
       </section>
 
-      <section class="panel form-stack" aria-labelledby="provider-schedule-exceptions-title">
+      <section class="panel form-stack" aria-labelledby="worker-schedule-exceptions-title">
         <div class="panel-header" style="margin-bottom:0;">
-          <h2 class="panel-title" id="provider-schedule-exceptions-title">Lịch nghỉ phép</h2>
+          <h2 class="panel-title" id="worker-schedule-exceptions-title">Lịch nghỉ phép</h2>
           <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.openModal('2.6', {tab: 'exception'})">Xem lịch nghỉ</button>
         </div>
-        ${renderProviderScheduleList(providerId, "exceptions")}
+        ${renderWorkerScheduleList(workerId, "exceptions")}
       </section>
     </div>
   </div>
@@ -1125,11 +1125,11 @@ export function renderScreen_2_3(container) {
 }
 
 // 2.4: Cấu hình Năng lực & Khu vực
-function providerAreas(areas, providerId) {
-  return areas.filter((area) => String(area.provider_id) === String(providerId));
+function workerAreas(areas, workerId) {
+  return areas.filter((area) => String(area.worker_id) === String(workerId));
 }
 
-function providerAreaLabel(wardIds) {
+function workerAreaLabel(wardIds) {
   if (wardIds.length === 0) return "Chưa đăng ký khu vực nhận việc";
   const wards = window.GDX_DB.ward || [];
   const names = wardIds.slice(0, 2).map((id) => {
@@ -1142,8 +1142,8 @@ function providerAreaLabel(wardIds) {
 }
 
 export function renderScreen_2_4(container) {
-  const prov = getCurrentProviderProfile();
-  if (!prov || !state.providerAreasLoaded) {
+  const prov = getCurrentWorkerProfile();
+  if (!prov || !state.workerAreasLoaded) {
     const message = prov
       ? "Chưa tải được khu vực nhận việc từ máy chủ. Vui lòng tải lại trang để thử lại."
       : "Cần đăng nhập bằng tài khoản có hồ sơ đối tác để chỉnh sửa cấu hình.";
@@ -1156,12 +1156,12 @@ export function renderScreen_2_4(container) {
   }
 
   const db = window.GDX_DB;
-  const mySvcIds = (db.provider_services || [])
-    .filter((ps) => String(ps.provider_id) === String(prov.provider_id))
+  const mySvcIds = (db.worker_services || [])
+    .filter((ps) => String(ps.worker_id) === String(prov.worker_id))
     .map((ps) => String(ps.service_id));
-  const myWardIds = providerAreas(db.provider_areas, prov.provider_id).map((area) => String(area.ward_id));
-  const comp = (db.company_profiles || []).find(
-    (c) => String(c.company_id) === String(prov.company_id),
+  const myWardIds = workerAreas(db.worker_areas, prov.worker_id).map((area) => String(area.ward_id));
+  const comp = (db.business_profiles || []).find(
+    (c) => String(c.business_id) === String(prov.business_id),
   );
   const assignedServices = (db.services || []).filter((s) =>
     mySvcIds.includes(String(s.service_id)),
@@ -1180,7 +1180,7 @@ export function renderScreen_2_4(container) {
   <div class="v3-skills-page">
     <div class="v3-skills-header">
       <h1 class="v3-skills-title">Năng lực chuyên môn &amp; Khu vực hoạt động</h1>
-      <button type="button" class="v3-track-chip-btn" aria-controls="v3ProviderConfigPanel" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(document.getElementById('v3ProviderConfigPanel').classList.toggle('is-open')))">
+      <button type="button" class="v3-track-chip-btn" aria-controls="v3WorkerConfigPanel" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(document.getElementById('v3WorkerConfigPanel').classList.toggle('is-open')))">
         Chỉnh sửa hồ sơ &amp; Khu vực
       </button>
     </div>
@@ -1211,25 +1211,25 @@ export function renderScreen_2_4(container) {
         <div class="v3-tracking-map-grid" aria-hidden="true"></div>
         <div class="v3-track-map-pin">
           <span aria-hidden="true">&#128205;</span>
-          <span id="providerConfigAreaLabel">${escapeHtml(providerAreaLabel(myWardIds))}</span>
+          <span id="workerConfigAreaLabel">${escapeHtml(workerAreaLabel(myWardIds))}</span>
         </div>
       </div>
     </div>
 
-    <!-- Expandable Provider Bio & Ward Config Form -->
-    <form id="v3ProviderConfigPanel" class="v3-skills-config-panel form-stack" data-provider-request-form onsubmit="event.preventDefault(); GDXApp.saveProviderConfig(this);">
+    <!-- Expandable Worker Bio & Ward Config Form -->
+    <form id="v3WorkerConfigPanel" class="v3-skills-config-panel form-stack" data-worker-request-form onsubmit="event.preventDefault(); GDXApp.saveWorkerConfig(this);">
       <div style="display:flex; align-items:center; gap:14px;">
-        <img src="${escapeHtml(prov.avatar_url || "/assets/provider-lan.jpg")}" onerror="this.onerror=null; this.src='/assets/provider-lan.jpg';" alt="Avatar" class="provider-avatar-lg">
+        <img src="${escapeHtml(prov.avatar_url || "/assets/worker-lan.jpg")}" onerror="this.onerror=null; this.src='/assets/worker-lan.jpg';" alt="Avatar" class="worker-avatar-lg">
         <div>
           <h2 class="panel-title" style="margin:0;">Hồ sơ công khai &amp; Giới thiệu kinh nghiệm</h2>
           <div class="field-hint">
             Trạng thái: <strong style="color:var(--positive);">${escapeHtml(prov.verification_status)}</strong> &middot; CCCD: <span class="num">${formatCccd(prov.id_card_number)}</span>
-            ${comp ? ` &middot; Công ty: <strong>${escapeHtml(comp.company_name)}</strong>` : ""}
+            ${comp ? ` &middot; Công ty: <strong>${escapeHtml(comp.business_name)}</strong>` : ""}
           </div>
         </div>
       </div>
 
-      <fieldset class="form-stack provider-config-fields">
+      <fieldset class="form-stack worker-config-fields">
         <div class="field-group">
           <label class="field-label" for="cfgProvInfo">Giới thiệu kinh nghiệm hiển thị với khách hàng</label>
           <textarea id="cfgProvInfo" name="info" class="textarea" rows="2" required>${escapeHtml(prov.info)}</textarea>
@@ -1250,107 +1250,107 @@ export function renderScreen_2_4(container) {
         </div>
       </fieldset>
 
-      <p data-provider-pending role="status" hidden>Đang xử lý cấu hình…</p>
-      <p data-provider-error role="alert" class="provider-config-error" hidden></p>
-      <div class="provider-config-warning" data-provider-sync-warning hidden>
+      <p data-worker-pending role="status" hidden>Đang xử lý cấu hình…</p>
+      <p data-worker-error role="alert" class="worker-config-error" hidden></p>
+      <div class="worker-config-warning" data-worker-sync-warning hidden>
         <p role="status"></p>
-        <button type="button" class="btn btn-secondary btn-sm" data-provider-sync-retry>Kiểm tra lại trên máy chủ</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-worker-sync-retry>Kiểm tra lại trên máy chủ</button>
       </div>
 
-      <p id="providerConfigError" class="accessible-error" role="alert" data-validation-error></p>
+      <p id="workerConfigError" class="accessible-error" role="alert" data-validation-error></p>
       <div style="display:flex; justify-content:flex-end;">
-        <button type="submit" class="v3-wallet-primary-btn" data-pending-action="${escapeHtml(providerConfigAction())}">Lưu thông tin &amp; khu vực nhận việc</button>
+        <button type="submit" class="v3-wallet-primary-btn" data-pending-action="${escapeHtml(workerConfigAction())}">Lưu thông tin &amp; khu vực nhận việc</button>
       </div>
     </form>
   </div>
 `;
-  const form = container.querySelector("#v3ProviderConfigPanel");
-  const formState = { session: getProviderSession(prov), submittedConfig: null };
-  providerForms.set(form, formState);
-  form.querySelector("[data-provider-sync-retry]").addEventListener("click", () => {
+  const form = container.querySelector("#v3WorkerConfigPanel");
+  const formState = { session: getWorkerSession(prov), submittedConfig: null };
+  workerForms.set(form, formState);
+  form.querySelector("[data-worker-sync-retry]").addEventListener("click", () => {
     if (formState.submittedConfig) {
-      return runProviderRequest(form, (session) => verifyProviderConfig(form, session, formState.submittedConfig));
+      return runWorkerRequest(form, (session) => verifyWorkerConfig(form, session, formState.submittedConfig));
     }
   });
-  renderProviderRequestControls();
+  renderWorkerRequestControls();
 }
 
-function reportProviderConfigWarning(form, message) {
+function reportWorkerConfigWarning(form, message) {
   if (!form.isConnected) {
     showToast(message);
     return;
   }
-  const warning = form.querySelector("[data-provider-sync-warning]");
+  const warning = form.querySelector("[data-worker-sync-warning]");
   warning.querySelector("p").textContent = message;
   warning.hidden = false;
 }
 
-async function verifyProviderConfig(form, session, submittedConfig) {
-  const snapshot = await readProviderBootstrap(session);
-  if (!matchesProviderSession(session)) return;
+async function verifyWorkerConfig(form, session, submittedConfig) {
+  const snapshot = await readWorkerBootstrap(session);
+  if (!matchesWorkerSession(session)) return;
 
   if (!snapshot.profile || !Array.isArray(snapshot.areas)) {
-    reportProviderConfigWarning(form, "Máy chủ đã phản hồi yêu cầu lưu, nhưng chưa đọc lại được đầy đủ cấu hình.");
+    reportWorkerConfigWarning(form, "Máy chủ đã phản hồi yêu cầu lưu, nhưng chưa đọc lại được đầy đủ cấu hình.");
     return;
   }
   if (!session.isProduction && snapshot.mode === "supabase") {
-    reportProviderConfigWarning(form, "Yêu cầu ghi dùng Local Store, còn bootstrap đọc từ Supabase. Chưa thể xác nhận cấu hình đã lưu.");
+    reportWorkerConfigWarning(form, "Yêu cầu ghi dùng Local Store, còn bootstrap đọc từ Supabase. Chưa thể xác nhận cấu hình đã lưu.");
     return;
   }
 
-  const areas = providerAreas(snapshot.areas, session.providerId);
+  const areas = workerAreas(snapshot.areas, session.workerId);
   const confirmedWardIds = new Set(areas.map((area) => String(area.ward_id)));
   const matchesAreas = confirmedWardIds.size === submittedConfig.ward_ids.length &&
     submittedConfig.ward_ids.every((id) => confirmedWardIds.has(id));
   if (snapshot.profile.info !== submittedConfig.info || !matchesAreas) {
-    reportProviderConfigWarning(form, "Máy chủ đã phản hồi yêu cầu lưu, nhưng mô tả hoặc khu vực đọc lại chưa khớp.");
+    reportWorkerConfigWarning(form, "Máy chủ đã phản hồi yêu cầu lưu, nhưng mô tả hoặc khu vực đọc lại chưa khớp.");
     return;
   }
 
-  if (snapshot.version < state.providerAreasVersion ||
-    !applyProviderProfile(snapshot.profile, snapshot.version)) {
-    reportProviderConfigWarning(form, "Đã có dữ liệu cấu hình mới hơn. Hãy kiểm tra lại trên máy chủ.");
+  if (snapshot.version < state.workerAreasVersion ||
+    !applyWorkerProfile(snapshot.profile, snapshot.version)) {
+    reportWorkerConfigWarning(form, "Đã có dữ liệu cấu hình mới hơn. Hãy kiểm tra lại trên máy chủ.");
     return;
   }
   const db = window.GDX_DB;
-  db.provider_areas = db.provider_areas
-    .filter((area) => String(area.provider_id) !== String(session.providerId))
+  db.worker_areas = db.worker_areas
+    .filter((area) => String(area.worker_id) !== String(session.workerId))
     .concat(areas);
-  state.providerAreasLoaded = true;
-  state.providerAreasVersion = snapshot.version;
+  state.workerAreasLoaded = true;
+  state.workerAreasVersion = snapshot.version;
 
-  providerForms.get(form).submittedConfig = null;
+  workerForms.get(form).submittedConfig = null;
   if (form.isConnected) {
-    form.querySelector("[data-provider-sync-warning]").hidden = true;
+    form.querySelector("[data-worker-sync-warning]").hidden = true;
     if (form.elements.info.value.trim() === submittedConfig.info) {
       form.elements.info.value = snapshot.profile.info;
     }
-    document.getElementById("providerConfigAreaLabel").textContent = providerAreaLabel([...confirmedWardIds]);
+    document.getElementById("workerConfigAreaLabel").textContent = workerAreaLabel([...confirmedWardIds]);
   } else if (state.currentScreen === "2.4") {
     go("2.4", state.currentRouteParams, { skipHistory: true });
   }
   showToast("Đã xác nhận thông tin mô tả và khu vực đã lưu.");
 }
 
-export function saveProviderConfig(form) {
-  return runProviderRequest(form, async (session) => {
-    const formState = providerForms.get(form);
+export function saveWorkerConfig(form) {
+  return runWorkerRequest(form, async (session) => {
+    const formState = workerForms.get(form);
     formState.submittedConfig = null;
-    form.querySelector("[data-provider-sync-warning]").hidden = true;
+    form.querySelector("[data-worker-sync-warning]").hidden = true;
     const info = form.elements.info.value.trim();
     if (!info) throw new Error("Vui lòng nhập mô tả kinh nghiệm.");
 
     const wardIds = new Set(Array.from(form.querySelectorAll('input[name="wardIds"]:checked'), (input) => input.value));
-    const config = { provider_id: session.providerId, info, ward_ids: [...wardIds] };
-    const result = await apiRequestWithResponse("/api/provider/capabilities", {
+    const config = { worker_id: session.workerId, info, ward_ids: [...wardIds] };
+    const result = await apiRequestWithResponse("/api/worker/capabilities", {
       method: "PUT",
       body: JSON.stringify(config),
     });
-    if (!matchesProviderSession(session)) return;
-    requireProviderWriteSuccess(result, "cấu hình");
+    if (!matchesWorkerSession(session)) return;
+    requireWorkerWriteSuccess(result, "cấu hình");
 
     formState.submittedConfig = config;
-    await verifyProviderConfig(form, session, config);
+    await verifyWorkerConfig(form, session, config);
   });
 }
 
@@ -1358,20 +1358,20 @@ export function saveProviderConfig(form) {
 // 2.6: Kê khai Chi phí phát sinh
 // 2.5: Thanh trạng thái Nhận việc & GPS
 export function renderModal_2_5(el) {
-  const profile = getCurrentProviderProfile();
-  const coordinates = getProviderCoordinates(profile?.lattitude, profile?.longtitude);
+  const profile = getCurrentWorkerProfile();
+  const coordinates = getWorkerCoordinates(profile?.lattitude, profile?.longtitude);
 
   el.innerHTML = `
   <div class="modal-header">
     <div>
       <div class="modal-title">2.5. Thanh trạng thái Nhận việc &amp; GPS</div>
-      <div class="field-hint">Bảng: provider_profiles (is_available_online, lattitude, longtitude)</div>
+      <div class="field-hint">Bảng: worker_profiles (is_available_online, lattitude, longtitude)</div>
     </div>
     <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng cài đặt nhận việc và GPS">&times;</button>
   </div>
   ${profile ? `
-  <form id="providerPresenceForm" data-provider-request-form onsubmit="event.preventDefault(); GDXApp.saveProviderOnlineGps(this);">
-    <fieldset class="modal-body form-stack provider-presence-fields">
+  <form id="workerPresenceForm" data-worker-request-form onsubmit="event.preventDefault(); GDXApp.saveWorkerOnlineGps(this);">
+    <fieldset class="modal-body form-stack worker-presence-fields">
       <label class="choice-card" style="padding:14px 16px;">
         <input type="checkbox" name="is_available_online" ${profile.is_available_online === true ? "checked" : ""}>
         <div>
@@ -1389,19 +1389,19 @@ export function renderModal_2_5(el) {
           <input type="number" step="any" min="-180" max="180" id="provGpsLng" name="longtitude" class="input num" value="${coordinates?.longtitude ?? ""}" required>
         </div>
       </div>
-      <span data-provider-pending role="status" hidden>Đang lưu và kiểm tra dữ liệu trên máy chủ…</span>
-      <span data-provider-error role="alert" hidden></span>
+      <span data-worker-pending role="status" hidden>Đang lưu và kiểm tra dữ liệu trên máy chủ…</span>
+      <span data-worker-error role="alert" hidden></span>
     </fieldset>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
-      <button type="submit" class="btn btn-primary" data-pending-action="provider-online-gps">Lưu trạng thái &amp; GPS</button>
+      <button type="submit" class="btn btn-primary" data-pending-action="worker-online-gps">Lưu trạng thái &amp; GPS</button>
     </div>
   </form>` : `
   <div class="modal-body" role="status">Cần đăng nhập bằng tài khoản có hồ sơ đối tác để cập nhật trạng thái và GPS.</div>`}
 `;
   if (profile) {
-    providerForms.set(el.querySelector("form"), { session: getProviderSession(profile) });
-    renderProviderRequestControls();
+    workerForms.set(el.querySelector("form"), { session: getWorkerSession(profile) });
+    renderWorkerRequestControls();
   }
 }
 
@@ -1413,10 +1413,10 @@ function submitLocalFormOnce(form) {
   return true;
 }
 
-export function saveProviderOnlineGps(form) {
-  return saveProviderPresence(() => ({
+export function saveWorkerOnlineGps(form) {
+  return saveWorkerPresence(() => ({
     is_available_online: form.elements.is_available_online.checked,
-    ...requireProviderCoordinates(
+    ...requireWorkerCoordinates(
       form.elements.lattitude.valueAsNumber,
       form.elements.longtitude.valueAsNumber,
     ),
@@ -1425,27 +1425,27 @@ export function saveProviderOnlineGps(form) {
 
 // 2.6: Xem lịch làm việc & lịch nghỉ phép
 export function renderModal_2_6(el, params = {}) {
-  const profile = getCurrentProviderProfile();
+  const profile = getCurrentWorkerProfile();
   const showExceptions = params.tab === "exception";
   el.innerHTML = `
     <div class="modal-header">
       <h2 class="modal-title">Lịch làm việc &amp; lịch nghỉ phép</h2>
       <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng">&times;</button>
     </div>
-    <div class="modal-body form-stack" id="providerScheduleModal">
+    <div class="modal-body form-stack" id="workerScheduleModal">
       ${profile ? `
-        <p class="field-hint" role="status">${providerScheduleWriteUnavailable}</p>
+        <p class="field-hint" role="status">${workerScheduleWriteUnavailable}</p>
         <div class="v3-seg-tabs" role="group" aria-label="Loại lịch">
           <button type="button" class="v3-seg-tab ${showExceptions ? "" : "is-active"}" aria-pressed="${!showExceptions}" onclick="GDXApp.openModal('2.6', {tab: 'schedule'})">Lịch làm việc định kỳ</button>
           <button type="button" class="v3-seg-tab ${showExceptions ? "is-active" : ""}" aria-pressed="${showExceptions}" onclick="GDXApp.openModal('2.6', {tab: 'exception'})">Lịch nghỉ phép</button>
         </div>
-        ${renderProviderScheduleList(profile.provider_id, showExceptions ? "exceptions" : "weekly")}
+        ${renderWorkerScheduleList(profile.worker_id, showExceptions ? "exceptions" : "weekly")}
       ` : '<p role="status">Cần đăng nhập bằng tài khoản có hồ sơ đối tác để xem lịch.</p>'}
     </div>`;
 }
 
 export function addWeeklySchedule() {
-  showToast(providerScheduleWriteUnavailable);
+  showToast(workerScheduleWriteUnavailable);
 }
 
 export { addWeeklySchedule as addExceptionSchedule };
@@ -1483,7 +1483,7 @@ export function renderModal_2_7(el, params = {}) {
         <label class="field-label" for="incSpec">Giải trình chi tiết hạng mục (incidental_Specify)</label>
         <textarea id="incSpec" name="incidental_Specify" class="textarea" rows="3" required>${bk.incidental_Specify || "Mua thêm 01 chai dung dịch tẩy cặn kính chuyên dụng theo sự đồng ý của chủ nhà"}</textarea>
       </div>
-      <p id="providerIncidentalError" class="accessible-error" role="alert" data-validation-error></p>
+      <p id="workerIncidentalError" class="accessible-error" role="alert" data-validation-error></p>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
@@ -1584,7 +1584,7 @@ export function renderModal_2_9(el, params = {}) {
   const bk =
     (params.bookingId &&
       db.bookings.find((b) => b.booking_id === Number(params.bookingId))) ||
-    db.bookings.find((b) => b.provider_id === state.activeProviderId) ||
+    db.bookings.find((b) => b.worker_id === state.activeWorkerId) ||
     db.bookings[0];
 
   el.innerHTML = `
@@ -1595,7 +1595,7 @@ export function renderModal_2_9(el, params = {}) {
     </div>
     <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng báo cáo sự cố">&times;</button>
   </div>
-  <form onsubmit="event.preventDefault(); GDXApp.submitProviderIncident(this);">
+  <form onsubmit="event.preventDefault(); GDXApp.submitWorkerIncident(this);">
     <div class="modal-body form-stack">
       <div class="field-group">
         <label class="field-label" for="provIncBooking">Mã ca làm liên quan</label>
@@ -1614,7 +1614,7 @@ export function renderModal_2_9(el, params = {}) {
       <div class="field-group">
         <label class="field-label" for="provIncDesc">Mô tả chi tiết sự cố</label>
         <textarea id="provIncDesc" name="description" class="textarea" rows="4" placeholder="Mô tả tình huống cần điều phối viên hỗ trợ..." required></textarea>
-        <p id="providerIncidentError" class="accessible-error" role="alert" data-validation-error></p>
+        <p id="workerIncidentError" class="accessible-error" role="alert" data-validation-error></p>
       </div>
     </div>
     <div class="modal-footer">
@@ -1625,7 +1625,7 @@ export function renderModal_2_9(el, params = {}) {
 `;
 }
 
-export function submitProviderIncident(form) {
+export function submitWorkerIncident(form) {
   if (!isCurrentForm(form)) return;
   return withPendingAction(incidentAction(form.booking_id.value), "Đang gửi báo cáo sự cố…", async () => {
     const feedback = form.querySelector("[data-validation-error]");

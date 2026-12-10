@@ -8,12 +8,12 @@
 import { RPC, refreshCustomerServices, syncWithBackend } from "./core/api.js";
 import { go, goHomeByRole, handleUserRoleSwitch, pushScreenUrl, registerScreenRenderers, resolveRouteFromLocation, setViewMode, switchPortal } from "./core/router.js";
 import { SCREENS, state } from "./core/state.js";
-import { adminForceStatus, deleteAdminService, deleteReview, moderateReview, openModerateReviewDialog, refreshAdminTelemetry, renderModal_3_5, renderModal_3_6, renderModal_3_7, renderModal_3_8, renderModal_3_9, renderScreen_3_1, renderScreen_3_2, renderScreen_3_3, renderScreen_3_4, resolveMonitoringError, saveCategoryModal, saveServiceModal, setAdmin34Tab, setAdminDispatchFilter, simulateCrashEvent, toggleAdminServiceActive, toggleCompanyActive, toggleServiceActive, toggleUserActive, updateProviderKyc, updateSupportTicket, verifyCompanyKyc } from "./portals/admin.js";
-import { changeCustomerPassword, handleCompanyOnboarding, handleCustomerOnboarding, handleForgot, handleLogin, handleLogout, handleProviderOnboarding, handleRegister, quickPersonaLogin, renderModalCustomerPassword, renderScreen_0_1, renderScreen_0_2, renderScreen_0_3, renderScreen_0_4, renderScreen_0_5, selectOnboardingAvatar, setAuthTab, setAuthView, togglePasswordVisibility } from "./portals/auth.js";
-import { companyAddProvider, companySaveService, companyToggleProviderBan, companyToggleService, companyUpdateProviderServices, renderModal_4_4, renderModal_4_5, renderScreen_4_1, renderScreen_4_2, renderScreen_4_3, setCompanyStaffFilter } from "./portals/company.js";
+import { adminForceStatus, deleteAdminService, deleteReview, moderateReview, openModerateReviewDialog, refreshAdminTelemetry, renderModal_3_5, renderModal_3_6, renderModal_3_7, renderModal_3_8, renderModal_3_9, renderScreen_3_1, renderScreen_3_2, renderScreen_3_3, renderScreen_3_4, resolveMonitoringError, saveCategoryModal, saveServiceModal, setAdmin34Tab, setAdminDispatchFilter, simulateCrashEvent, toggleAdminServiceActive, toggleBusinessActive, toggleServiceActive, toggleUserActive, updateWorkerKyc, updateSupportTicket, verifyBusinessKyc } from "./portals/admin.js";
+import { changeCustomerPassword, handleBusinessOnboarding, handleCustomerOnboarding, handleForgot, handleLogin, handleLogout, handleWorkerOnboarding, handleRegister, quickPersonaLogin, renderModalCustomerPassword, renderScreen_0_1, renderScreen_0_2, renderScreen_0_3, renderScreen_0_4, renderScreen_0_5, selectOnboardingAvatar, setAuthTab, setAuthView, togglePasswordVisibility } from "./portals/auth.js";
+import { businessAddWorker, businessSaveService, businessToggleWorkerBan, businessToggleService, businessUpdateWorkerServices, renderModal_4_4, renderModal_4_5, renderScreen_4_1, renderScreen_4_2, renderScreen_4_3, setBusinessStaffFilter } from "./portals/business.js";
 import { cancelQrPayment, confirmBookingPayment, confirmCancelBooking, executeQrPaymentSuccess, handleSupportImageSelect, renderModal_1_10, renderModal_1_11, renderModal_1_7, renderModal_1_8, renderModal_1_9, renderScreen_1_8, selectScheduleSlotInModal, setCheckoutPayMethod, setReviewStars, submitBookingReview, submitInvoicePayment, submitSupportTicket } from "./portals/customer-modals.js";
-import { addCustomerAddress, closeTrackingDetailsDrawer, deleteCustomerAddress, handleOmniSearchSubmit, openAddAddressModal, pickSavedAddress, renderScreen_1_1, renderScreen_1_2, renderScreen_1_3, renderScreen_1_4, renderScreen_1_5, renderScreen_1_6, resetCatalogFilters, saveCustomerProfile, setBookingHours, setBookingListFilter, setCatalogCategory, setCatalogPricingType, setCatalogSearch, setDefaultCustomerAddress, setWizardCategory, submitNewBooking, toggleFavorite, toggleProviderFavorite, updateBookingDraftField } from "./portals/customer.js";
-import { acceptJob, addExceptionSchedule, addWeeklySchedule, completeJobShift, dismissJob, refreshProviderGPS, renderModal_2_5, renderModal_2_6, renderModal_2_7, renderModal_2_8, renderModal_2_9, renderScreen_2_1, renderScreen_2_2, renderScreen_2_3, renderScreen_2_4, saveIncidentalCost, saveProviderConfig, saveProviderOnlineGps, setInboxTab, setJobBoardWard, simulateJobExpired, startShiftWork, submitProviderIncident, toggleProviderOnline, toggleShiftTimer } from "./portals/provider.js";
+import { addCustomerAddress, closeTrackingDetailsDrawer, deleteCustomerAddress, handleOmniSearchSubmit, openAddAddressModal, pickSavedAddress, renderScreen_1_1, renderScreen_1_2, renderScreen_1_3, renderScreen_1_4, renderScreen_1_5, renderScreen_1_6, resetCatalogFilters, saveCustomerProfile, setBookingHours, setBookingListFilter, setCatalogCategory, setCatalogPricingType, setCatalogSearch, setDefaultCustomerAddress, setWizardCategory, submitNewBooking, toggleFavorite, toggleWorkerFavorite, updateBookingDraftField } from "./portals/customer.js";
+import { acceptJob, addExceptionSchedule, addWeeklySchedule, completeJobShift, dismissJob, refreshWorkerGPS, renderModal_2_5, renderModal_2_6, renderModal_2_7, renderModal_2_8, renderModal_2_9, renderScreen_2_1, renderScreen_2_2, renderScreen_2_3, renderScreen_2_4, saveIncidentalCost, saveWorkerConfig, saveWorkerOnlineGps, setInboxTab, setJobBoardWard, simulateJobExpired, startShiftWork, submitWorkerIncident, toggleWorkerOnline, toggleShiftTimer } from "./portals/worker.js";
 import { bookRecommendedService, closeAiDrawer, sendAiChatMessage, sendAiPromptChip, toggleAiDrawer } from "./shared/ai-chat.js";
 import { closeModal, initModal, openModal, registerModalRenderers, sendTicketReply } from "./shared/modal.js";
 import { closeNotificationsDrawer, fetchNotifications, handleNotificationClick, markAllNotificationsRead, markNotificationRead, toggleNotificationsDrawer } from "./shared/notifications.js";
@@ -155,8 +155,8 @@ window.GDXApp = {
   openScreenCatalogModal: () => openModal("CATALOG"),
   closeModal,
   showToast,
-  toggleProviderOnline,
-  refreshProviderGPS,
+  toggleWorkerOnline,
+  refreshWorkerGPS,
   togglePasswordVisibility,
   quickPersonaLogin,
   setAuthTab,
@@ -167,10 +167,10 @@ window.GDXApp = {
   handleLogout,
   changeCustomerPassword,
   handleCustomerOnboarding,
-  handleCompanyOnboarding,
+  handleBusinessOnboarding,
   handleProvinceChange,
   selectOnboardingAvatar,
-  handleProviderOnboarding,
+  handleWorkerOnboarding,
   handleOmniSearchSubmit,
   selectScheduleSlotInModal,
   setCatalogCategory,
@@ -192,20 +192,20 @@ window.GDXApp = {
   acceptJob,
   toggleShiftTimer,
   startShiftWork,
-  saveProviderConfig,
+  saveWorkerConfig,
   setAdminDispatchFilter,
   toggleServiceActive,
   toggleAdminServiceActive,
   deleteAdminService,
-  updateProviderKyc,
-  verifyCompanyKyc,
-  toggleCompanyActive,
-  setCompanyStaffFilter,
-  companyAddProvider,
-  companyToggleProviderBan,
-  companyUpdateProviderServices,
-  companySaveService,
-  companyToggleService,
+  updateWorkerKyc,
+  verifyBusinessKyc,
+  toggleBusinessActive,
+  setBusinessStaffFilter,
+  businessAddWorker,
+  businessToggleWorkerBan,
+  businessUpdateWorkerServices,
+  businessSaveService,
+  businessToggleService,
   toggleUserActive,
   deleteReview,
   confirmBookingPayment,
@@ -219,12 +219,12 @@ window.GDXApp = {
   confirmCancelBooking,
   handleSupportImageSelect,
   submitSupportTicket,
-  saveProviderOnlineGps,
+  saveWorkerOnlineGps,
   saveIncidentalCost,
   completeJobShift,
   addWeeklySchedule,
   addExceptionSchedule,
-  submitProviderIncident,
+  submitWorkerIncident,
   adminForceStatus,
   setAdmin34Tab,
   refreshAdminTelemetry,
@@ -252,7 +252,7 @@ window.GDXApp = {
   deleteCustomerAddress,
   setDefaultCustomerAddress,
   openAddAddressModal,
-  toggleProviderFavorite,
+  toggleWorkerFavorite,
   moderateReview,
   openModerateReviewDialog,
   sendTicketReply,

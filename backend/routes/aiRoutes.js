@@ -16,24 +16,24 @@ async function handleAiRoutes(ctx) {
     }
 
     let availableServices = (db ? db.services : []).filter((s) => s.is_active);
-    let availableProviders = (db ? db.provider_public_profiles : []).filter(
+    let availableWorkers = (db ? db.worker_public_profiles : []).filter(
       (p) => p.verification_status === "verified"
     );
     if (isProd && client) {
       try {
         const [{ data: svcRows }, { data: provRows }] = await Promise.all([
           client.from("services").select("*").eq("is_active", true).limit(30),
-          client.from("provider_profiles").select("*").eq("verification_status", "verified").limit(20)
+          client.from("worker_profiles").select("*").eq("verification_status", "verified").limit(20)
         ]);
         if (Array.isArray(svcRows)) availableServices = svcRows;
-        if (Array.isArray(provRows)) availableProviders = provRows;
+        if (Array.isArray(provRows)) availableWorkers = provRows;
       } catch (_) {}
     }
 
     const qLower = userMessage.toLowerCase();
     let reply = "";
     let recommendedServices = [];
-    let recommendedProviders = [];
+    let recommendedWorkers = [];
     let suggestions = [];
 
     if (
@@ -51,7 +51,7 @@ async function handleAiRoutes(ctx) {
           s.title.toLowerCase().includes("vệ sinh") ||
           s.title.toLowerCase().includes("tổng")
       );
-      recommendedProviders = availableProviders
+      recommendedWorkers = availableWorkers
         .filter((p) => p.info.toLowerCase().includes("dọn dẹp") || p.info.toLowerCase().includes("vệ sinh"))
         .slice(0, 2);
       reply =
@@ -67,7 +67,7 @@ async function handleAiRoutes(ctx) {
       recommendedServices = availableServices.filter(
         (s) => s.title.toLowerCase().includes("nấu") || s.title.toLowerCase().includes("bếp")
       );
-      recommendedProviders = availableProviders.filter((p) => p.info.toLowerCase().includes("nấu")).slice(0, 2);
+      recommendedWorkers = availableWorkers.filter((p) => p.info.toLowerCase().includes("nấu")).slice(0, 2);
       reply =
         "Dạ chào bạn! Nếu bạn cần chuẩn bị bữa cơm gia đình nóng hổi chuẩn vị hoặc chuẩn bị mâm cỗ đãi khách cuối tuần, dịch vụ **Nấu ăn gia đình theo giờ** (chỉ 60.000đ/giờ) và **Đầu bếp gia đình** là lựa chọn tuyệt vời. \n\n🍲 Đầu bếp đối tác của Gia Đình Xanh có chứng nhận vệ sinh an toàn thực phẩm, có thể hỗ trợ đi chợ theo thực đơn yêu cầu của gia đình.";
       suggestions = ["Nấu ăn 3 món gia đình", "Chuẩn bị tiệc nhỏ cuối tuần", "Thợ Mai Lan nấu ăn", "Bảng giá nấu ăn"];
@@ -75,7 +75,7 @@ async function handleAiRoutes(ctx) {
       recommendedServices = availableServices.filter(
         (s) => s.title.toLowerCase().includes("máy lạnh") || s.title.toLowerCase().includes("điều hòa")
       );
-      recommendedProviders = availableProviders
+      recommendedWorkers = availableWorkers
         .filter((p) => p.info.toLowerCase().includes("máy lạnh") || p.info.toLowerCase().includes("điện"))
         .slice(0, 2);
       reply =
@@ -114,7 +114,7 @@ async function handleAiRoutes(ctx) {
       suggestions = ["Mở phiếu hỗ trợ", "Đọc quy chế dịch vụ", "Cách liên hệ hotline", "Đặt lịch ngay"];
     } else {
       recommendedServices = availableServices.slice(0, 2);
-      recommendedProviders = availableProviders.slice(0, 2);
+      recommendedWorkers = availableWorkers.slice(0, 2);
       reply =
         "Xin chào! Tôi là Trợ lý AI của Gia Đình Xanh. Tôi có thể giúp bạn:\n• Tư vấn gói dịch vụ phù hợp (Dọn dẹp, Nấu ăn, Vệ sinh máy lạnh, Giặt sofa).\n• Dự toán chi phí và tra cứu bảng giá niêm yết.\n• Tìm đối tác thợ được đánh giá cao nhất gần khu vực của bạn.\n• Giải đáp chính sách bảo hành, hoàn tiền và bảo hiểm tài sản.\n\nBạn đang cần hỗ trợ dịch vụ nào hôm nay?";
       suggestions = ["Tư vấn dọn nhà theo giờ", "Tìm thợ nấu ăn gia đình", "Xem bảng giá dịch vụ", "Chính sách bảo hiểm"];
@@ -187,7 +187,7 @@ async function handleAiRoutes(ctx) {
       reply,
       suggestions,
       recommended_services: recommendedServices,
-      recommended_providers: recommendedProviders
+      recommended_workers: recommendedWorkers
     });
     return true;
   }

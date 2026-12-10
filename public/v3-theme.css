@@ -262,7 +262,7 @@ body[data-view-mode="dev"] .portal-switcher .portal-tab {
 /* 4. Cards, Surface Elevation & Soft Lift Hover */
 .card,
 .service-card,
-.provider-card,
+.worker-card,
 .job-card,
 .kpi-card,
 .stat-card,
@@ -277,7 +277,7 @@ body[data-view-mode="dev"] .portal-switcher .portal-tab {
 }
 
 .service-card:hover,
-.provider-card:hover,
+.worker-card:hover,
 .job-card:hover,
 .order-card:hover {
   transform: translateY(-3px);
@@ -501,7 +501,7 @@ textarea:focus {
 .section-services .section-subtitle,
 .services-wizard-callout,
 .section-gallery-showcase,
-.section-providers,
+.section-workers,
 .section-trust,
 .section-stories,
 .section-testimonial {
@@ -841,7 +841,7 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   margin-left: 6px;
 }
 
-.v3-track-provider-card {
+.v3-track-worker-card {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -853,12 +853,12 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.v3-track-provider-card:hover {
+.v3-track-worker-card:hover {
   border-color: #1B4332;
   box-shadow: 0 6px 18px rgba(27, 67, 50, 0.08);
 }
 
-button.v3-track-provider-card,
+button.v3-track-worker-card,
 button.v3-wiz-prov-card,
 .v3-booking-open {
   text-align: left;
@@ -868,19 +868,19 @@ button.v3-wiz-prov-card {
   width: 100%;
 }
 
-.v3-track-provider-info > span,
+.v3-track-worker-info > span,
 .v3-wiz-prov-info > span,
 .v3-booking-info > span {
   display: block;
 }
 
-.v3-track-provider-name {
+.v3-track-worker-name {
   font-size: 16px;
   font-weight: 700;
   color: #111827;
 }
 
-.v3-track-provider-meta {
+.v3-track-worker-meta {
   margin-top: 3px;
   font-size: 13.5px;
   color: #64748B;
@@ -1106,7 +1106,7 @@ button.v3-wiz-prov-card {
   }
 
   .v3-track-map-address,
-  .v3-track-provider-info {
+  .v3-track-worker-info {
     overflow-wrap: anywhere;
   }
 }
@@ -1692,7 +1692,7 @@ button.v3-wiz-prov-card {
   transform: translateY(-1px);
 }
 
-.v3-fav-providers-section {
+.v3-fav-workers-section {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1888,7 +1888,7 @@ button.v3-wiz-prov-card {
 }
 
 /* ==========================================================================
-   13. Modal 1.7 Provider Public Profile Drawer (Match Figma V3 1:1)
+   13. Modal 1.7 Worker Public Profile Drawer (Match Figma V3 1:1)
    ========================================================================== */
 .v3-prov-drawer {
   display: flex;
@@ -2048,7 +2048,7 @@ button.v3-wiz-prov-card {
 }
 
 /* ==========================================================================
-   14. Screen 2.1 Provider Job Board (Match Figma V3 1:1)
+   14. Screen 2.1 Worker Job Board (Match Figma V3 1:1)
    ========================================================================== */
 .v3-jobs-page {
   display: flex;
@@ -2562,7 +2562,7 @@ button.v3-wiz-prov-card {
 }
 
 /* ==========================================================================
-   17. Screen 2.4 Provider Skills & Area Radius (Match Figma V3 1:1)
+   17. Screen 2.4 Worker Skills & Area Radius (Match Figma V3 1:1)
    ========================================================================== */
 .v3-skills-page {
   display: flex;
@@ -2667,7 +2667,7 @@ button.v3-wiz-prov-card {
   display: flex;
 }
 
-.v3-skills-config-panel .provider-config-fields {
+.v3-skills-config-panel .worker-config-fields {
   border: 0;
   margin: 0;
   min-inline-size: 0;
@@ -2679,15 +2679,15 @@ button.v3-wiz-prov-card {
   opacity: 0.65;
 }
 
-.provider-config-error {
+.worker-config-error {
   color: var(--negative);
 }
 
-.provider-config-warning {
+.worker-config-warning {
   color: var(--warning);
 }
 
-.provider-config-warning p {
+.worker-config-warning p {
   margin-bottom: 0.5rem;
 }
 
@@ -2989,7 +2989,7 @@ button.v3-wiz-prov-card {
 }
 
 /* ==========================================================================
-   20. Screen 3.3 Company KYC Approval (Figma V3 Card Language)
+   20. Screen 3.3 Business KYC Approval (Figma V3 Card Language)
    ========================================================================== */
 .v3-kyc-page {
   display: flex;
@@ -3206,7 +3206,7 @@ button.v3-wiz-prov-card {
 }
 
 /* ==========================================================================
-   22. Screen 1.2 Booking Wizard (Match Figma V3 1:1 + Direct Provider)
+   22. Screen 1.2 Booking Wizard (Match Figma V3 1:1 + Direct Worker)
    ========================================================================== */
 .v3-wiz-page {
   display: flex;
@@ -3728,7 +3728,7 @@ button.v3-wiz-prov-pick::after {
 
 }
 
-/* Responsive controls shared by the Customer and Provider portals */
+/* Responsive controls shared by the Customer and Worker portals */
 body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) #userMainNav {
   min-inline-size: 0;
   flex-wrap: wrap !important;
@@ -3751,7 +3751,7 @@ body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) #userMainNa
     min-block-size: 44px;
   }
 
-  body:has(#mainViewport[data-screen^="2."]) .provider-header-widget {
+  body:has(#mainViewport[data-screen^="2."]) .worker-header-widget {
     max-inline-size: 100%;
     height: auto;
   }
@@ -4392,7 +4392,7 @@ body:not(:has(#mainViewport[data-screen="1.1"])) :is(
   #mainViewport .v3-skill-card,
   #mainViewport .v3-area-map-card,
   #mainViewport .v3-profile-card,
-  #mainViewport .v3-company-card,
+  #mainViewport .v3-business-card,
   #mainViewport .v3-staff-card,
   #mainViewport .v3-admin-card,
   #mainViewport .booking-summary,
@@ -4413,7 +4413,7 @@ body:not(:has(#mainViewport[data-screen="1.1"])) :is(
   #mainViewport .v3-kyc-title,
   #mainViewport .v3-svc-admin-title,
   #mainViewport .v3-admin-users-title,
-  #mainViewport .v3-company-title,
+  #mainViewport .v3-business-title,
   #mainViewport .v3-staff-title,
   #mainViewport .v3-screen-title,
   #mainViewport h1

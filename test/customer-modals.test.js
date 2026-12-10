@@ -16,7 +16,7 @@ function deferred() {
 }
 
 function harness(apiReply) {
-  const booking = { booking_id: 91, customer_id: 7, provider_id: 8, status: "completed", payment_status: "unpaid", total_amount: 1000, total_incidental: 200 };
+  const booking = { booking_id: 91, customer_id: 7, worker_id: 8, status: "completed", payment_status: "unpaid", total_amount: 1000, total_incidental: 200 };
   const db = { bookings: [booking], reviews: [], booking_status_history: [] };
   const state = { activeUserId: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", activeCustomerId: "7", currentScreen: "1.3", activeModal: "1.8", reviewRating: 5 };
   const notices = [];

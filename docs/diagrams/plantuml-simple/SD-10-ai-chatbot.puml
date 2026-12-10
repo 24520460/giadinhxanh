@@ -14,7 +14,7 @@ actor "User" as User #EBF2EE
 boundary "Web UI" as UI #FFFFFF
 control "API / Backend" as API #FFFFFF
 database "PostgreSQL" as DB #F1F3F5
-participant "External AI Provider\n(Gemini / OpenAI)" as AIModel #E0F2FE
+participant "External AI Worker\n(Gemini / OpenAI)" as AIModel #E0F2FE
 
 User -> UI: 1. Đặt câu hỏi tìm kiếm dịch vụ / tư vấn sự cố
 activate User

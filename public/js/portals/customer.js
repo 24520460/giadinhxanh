@@ -53,7 +53,7 @@ const unknownBookingStatus = { pillClass: "is-unknown", label: "Chưa rõ trạn
 
 export function canReviewBooking(booking, reviews = []) {
   return booking?.status === "completed" &&
-    booking.provider_id != null &&
+    booking.worker_id != null &&
     state.activeCustomerId != null &&
     String(booking.customer_id) === String(state.activeCustomerId) &&
     !reviews.some((review) => String(review.booking_id) === String(booking.booking_id));
@@ -234,12 +234,12 @@ export function setDefaultCustomerAddress(addressId) {
 }
 
 // =====================================================================
-// PROVIDER FAVORITES MODULE (FR-FAV-001)
+// WORKER FAVORITES MODULE (FR-FAV-001)
 // =====================================================================
 function toggleCustomerFavorite(type, id, onConfirmed) {
   const customerId = state.activeCustomerId;
   const key = favoriteAction(type, id);
-  const field = type === "provider" ? "provider_id" : "service_id";
+  const field = type === "worker" ? "worker_id" : "service_id";
   return withPendingAction(key, "Đang cập nhật yêu thích…", async () => {
     const payload = { customer_id: customerId, [field]: id };
     const res = await apiRequest("/api/favorites/toggle", {
@@ -271,9 +271,9 @@ function toggleCustomerFavorite(type, id, onConfirmed) {
   });
 }
 
-export function toggleProviderFavorite(providerId) {
-  const key = favoriteAction("provider", providerId);
-  return toggleCustomerFavorite("provider", providerId, (added) => {
+export function toggleWorkerFavorite(workerId) {
+  const key = favoriteAction("worker", workerId);
+  return toggleCustomerFavorite("worker", workerId, (added) => {
     const button = document.querySelector(
       "#appModal .v3-prov-icon-btn[data-pending-action]",
     );
@@ -285,8 +285,8 @@ export function toggleProviderFavorite(providerId) {
         ? "♥"
         : "♡";
     }
-    const pp = (window.GDX_DB.provider_public_profiles || []).find(
-      (p) => String(p.provider_id) === String(providerId),
+    const pp = (window.GDX_DB.worker_public_profiles || []).find(
+      (p) => String(p.worker_id) === String(workerId),
     );
     showToast(
       added
@@ -337,7 +337,7 @@ export function renderScreen_1_1(container) {
           );
         })
       : [];
-  const publicProviders = db.provider_public_profiles;
+  const publicWorkers = db.worker_public_profiles;
   const wards = db.ward;
   const favCount = db.favorites.filter(
     (f) => f.customer_id === state.activeCustomerId,
@@ -374,7 +374,7 @@ export function renderScreen_1_1(container) {
       )
     : null;
   const activeBookingProv = activeBooking
-    ? publicProviders.find((p) => p.provider_id === activeBooking.provider_id)
+    ? publicWorkers.find((p) => p.worker_id === activeBooking.worker_id)
     : null;
 
   const omniTimes = [
@@ -535,7 +535,7 @@ export function renderScreen_1_1(container) {
             <span class="stat-desc">Dọn dẹp và nấu ăn tại nhà</span>
           </div>
           <div class="stat-item">
-            <strong class="stat-number num">${publicProviders.length} đối tác</strong>
+            <strong class="stat-number num">${publicWorkers.length} đối tác</strong>
             <span class="stat-desc">Hồ sơ được công khai trên hệ thống</span>
           </div>
           <div class="stat-item">
@@ -737,25 +737,25 @@ export function renderScreen_1_1(container) {
     </div>
   </section>
 
-  <!-- 3. VERIFIED PROVIDERS SECTION (CONDITIONAL RENDERING: ẨN KHI CHƯA CÓ THỢ VERIFIED) -->
+  <!-- 3. VERIFIED WORKERS SECTION (CONDITIONAL RENDERING: ẨN KHI CHƯA CÓ THỢ VERIFIED) -->
   ${
-    publicProviders && publicProviders.length > 0
+    publicWorkers && publicWorkers.length > 0
       ? `
-      <section id="doi-tac" class="section-providers">
+      <section id="doi-tac" class="section-workers">
         <div class="site-container">
           <div class="section-header">
             <h2 class="section-title">Đội ngũ Đối tác tiêu biểu</h2>
             <p class="section-subtitle">
               Bạn có quyền xem trước hồ sơ công khai, các gói kỹ năng đăng ký, lịch rảnh trong tuần và nhận xét thực tế từ các gia đình trước khi đặt lịch.
             </p>
-            <p class="screen-finding">Dữ liệu trích xuất từ View provider_public_profiles (ẩn số CCCD, chỉ hiển thị thợ đã verified).</p>
+            <p class="screen-finding">Dữ liệu trích xuất từ View worker_public_profiles (ẩn số CCCD, chỉ hiển thị thợ đã verified).</p>
           </div>
 
-          <div class="providers-grid">
-            ${publicProviders
+          <div class="workers-grid">
+            ${publicWorkers
               .map((p) => {
-                const skillIds = (db.provider_services || [])
-                  .filter((ps) => ps.provider_id === p.provider_id)
+                const skillIds = (db.worker_services || [])
+                  .filter((ps) => ps.worker_id === p.worker_id)
                   .map((ps) => ps.service_id);
                 const skillNames = (db.services || [])
                   .filter((s) => skillIds.includes(s.service_id))
@@ -763,8 +763,8 @@ export function renderScreen_1_1(container) {
                 const bookingService = activeServices.find((s) =>
                   skillIds.some((id) => String(id) === String(s.service_id)),
                 );
-                const areaWards = (db.provider_areas || [])
-                  .filter((pa) => pa.provider_id === p.provider_id)
+                const areaWards = (db.worker_areas || [])
+                  .filter((pa) => pa.worker_id === p.worker_id)
                   .map((pa) => {
                     const w = (db.ward || []).find(
                       (x) => x.ward_id === pa.ward_id,
@@ -773,22 +773,22 @@ export function renderScreen_1_1(container) {
                   });
 
                 return `
-                <article class="provider-card">
-                  <div class="provider-card-top">
-                    <img src="${p.avatar_url || "/assets/provider-lan.jpg"}" alt="${p.full_name}" class="provider-avatar" loading="lazy">
-                    <div class="provider-meta">
-                      <div class="provider-name-row">
-                        <h3 class="provider-name">${p.full_name}</h3>
+                <article class="worker-card">
+                  <div class="worker-card-top">
+                    <img src="${p.avatar_url || "/assets/worker-lan.jpg"}" alt="${p.full_name}" class="worker-avatar" loading="lazy">
+                    <div class="worker-meta">
+                      <div class="worker-name-row">
+                        <h3 class="worker-name">${p.full_name}</h3>
                         <span class="badge badge-positive">Đã xác minh</span>
                       </div>
-                      <span class="provider-Exp">Khu vực: ${areaWards.join(", ") || "TP.HCM"}</span>
-                      <div class="provider-rating">
+                      <span class="worker-Exp">Khu vực: ${areaWards.join(", ") || "TP.HCM"}</span>
+                      <div class="worker-rating">
                         <span class="star-rating num">${Icons.star(true)} ${Number(p.average_rating || 5).toFixed(2)}</span>
                         <span class="rating-count">(${p.total_reviews || 0} đánh giá)</span>
                       </div>
                     </div>
                   </div>
-                  <div class="provider-specialty">
+                  <div class="worker-specialty">
                     <span class="specialty-label">Chuyên môn &amp; Kinh nghiệm:</span>
                     <p class="specialty-text">${p.info || "Đối tác thợ kỹ thuật tiêu chuẩn Gia Đình Xanh"}</p>
                     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
@@ -801,10 +801,10 @@ export function renderScreen_1_1(container) {
                         .join("")}
                     </div>
                   </div>
-                  <div class="provider-card-footer">
-                    <span class="provider-rate">${p.is_available_online ? "Đang nhận việc" : "Theo lịch hẹn"}</span>
+                  <div class="worker-card-footer">
+                    <span class="worker-rate">${p.is_available_online ? "Đang nhận việc" : "Theo lịch hẹn"}</span>
                     <div style="display:flex; gap:8px;">
-                      <button type="button" class="ghost-btn btn-sm" onclick="GDXApp.openModal('1.7', {providerId: ${inlineIdentifier(p.provider_id)}})">
+                      <button type="button" class="ghost-btn btn-sm" onclick="GDXApp.openModal('1.7', {workerId: ${inlineIdentifier(p.worker_id)}})">
                         Xem lịch rảnh
                       </button>
                       ${bookingService ? `<button type="button" class="primary-btn btn-sm" onclick="GDXApp.go('1.2', {serviceId: ${inlineIdentifier(bookingService.service_id)}})">Đặt lịch</button>` : ""}
@@ -902,8 +902,8 @@ export function renderScreen_1_1(container) {
             const svc = bk
               ? db.services.find((s) => s.service_id === bk.service_id)
               : null;
-            const prov = publicProviders.find(
-              (p) => p.provider_id === r.provider_id,
+            const prov = publicWorkers.find(
+              (p) => p.worker_id === r.worker_id,
             );
             return `
             <article class="review-quote-card">
@@ -1107,7 +1107,7 @@ export function renderScreen_1_2(container, params = {}) {
       ? String(params.serviceId)
       : Number(params.serviceId);
   }
-  // All new bookings use automatic matching; providerId deep links are ignored.
+  // All new bookings use automatic matching; workerId deep links are ignored.
   if (params.wardId) state.wizardDraft.ward_id = params.wardId;
   if (params.scheduledTime)
     state.wizardDraft.scheduled_time = params.scheduledTime;
@@ -1237,7 +1237,7 @@ export function renderScreen_1_2(container, params = {}) {
     </div>
 
     <div class="v3-wiz-layout">
-      <!-- Left Main Card (Figma 1.2 1:1 + Direct Provider Selection) -->
+      <!-- Left Main Card (Figma 1.2 1:1 + Direct Worker Selection) -->
       <div class="v3-wiz-card">
         <!-- 1. Chọn gói dịch vụ -->
         <div class="v3-wiz-section">
@@ -1531,7 +1531,7 @@ export async function submitNewBooking() {
         ? Number(cust.longitude)
         : 106.70211;
 
-  const chosenProviderId = null;
+  const chosenWorkerId = null;
 
   const wardVal = wardEl && wardEl.value ? String(wardEl.value).trim() : "";
   if (!wardVal) {
@@ -1544,7 +1544,7 @@ export async function submitNewBooking() {
 
   const newBooking = {
     customer_id: cust.customer_id,
-    provider_id: chosenProviderId,
+    worker_id: chosenWorkerId,
     service_id: svc.service_id,
     scheduled_time: new Date(schedMs).toISOString(),
     total_amount: totalAmount,
@@ -1590,7 +1590,7 @@ export async function submitNewBooking() {
             /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
               bookingId,
             )));
-      // The API derives customer identity from the token and may normalize provider or ward IDs.
+      // The API derives customer identity from the token and may normalize worker or ward IDs.
       const dispatchTypeValid = !booking || booking.dispatch_type == null || booking.dispatch_type === "broadcast";
 
       const responseMatchesRequest =
@@ -1765,11 +1765,11 @@ export function renderScreen_1_3(
 
   state.selectedBookingId = bk.booking_id;
   const svc = (db.services || []).find((s) => String(s.service_id) === String(bk.service_id));
-  const prov = (db.provider_public_profiles || []).find(
-    (p) => String(p.provider_id) === String(bk.provider_id),
+  const prov = (db.worker_public_profiles || []).find(
+    (p) => String(p.worker_id) === String(bk.worker_id),
   );
-  const fullProv = (db.provider_profiles || []).find(
-    (p) => String(p.provider_id) === String(bk.provider_id),
+  const fullProv = (db.worker_profiles || []).find(
+    (p) => String(p.worker_id) === String(bk.worker_id),
   );
   const history = (db.booking_status_history || []).filter(
     (h) => String(h.booking_id) === String(bk.booking_id),
@@ -1827,7 +1827,7 @@ export function renderScreen_1_3(
       : `Cách ${distKm} km`;
 
   const provName = prov?.full_name || (bk.status === "pending" ? "Đang điều phối thợ" : "Chưa có thông tin thợ");
-  const providerCardTag = prov ? "button" : "div";
+  const workerCardTag = prov ? "button" : "div";
   const provPhone =
     (prov && prov.phone) || (fullProv && fullProv.phone) || "0912 345 678";
   const totalPay = (bk.total_amount || 0) + (bk.total_incidental || 0);
@@ -1942,10 +1942,10 @@ export function renderScreen_1_3(
           .join("")}
       </div>
 
-      <${providerCardTag} class="v3-track-provider-card" ${prov ? `type="button" aria-label="Xem hồ sơ ${escapeHtml(provName)}" aria-describedby="trackingProviderMeta" onclick="GDXApp.openModal('1.7', {providerId: ${inlineIdentifier(prov.provider_id)}})"` : ""}>
-        <span class="v3-track-provider-info">
-          <span class="v3-track-provider-name">${provName}</span>
-          <span class="v3-track-provider-meta" id="trackingProviderMeta">
+      <${workerCardTag} class="v3-track-worker-card" ${prov ? `type="button" aria-label="Xem hồ sơ ${escapeHtml(provName)}" aria-describedby="trackingWorkerMeta" onclick="GDXApp.openModal('1.7', {workerId: ${inlineIdentifier(prov.worker_id)}})"` : ""}>
+        <span class="v3-track-worker-info">
+          <span class="v3-track-worker-name">${provName}</span>
+          <span class="v3-track-worker-meta" id="trackingWorkerMeta">
             ${
               prov
                 ? `<span class="v3-track-star">&#9733;</span> <span class="num">${prov.average_rating}</span> &middot; <span class="num">${provPhone}</span>`
@@ -1953,7 +1953,7 @@ export function renderScreen_1_3(
             }
           </span>
         </span>
-      </${providerCardTag}>
+      </${workerCardTag}>
 
       <div class="v3-track-actions">
         ${
@@ -1981,7 +1981,7 @@ export function renderScreen_1_3(
       }
     </aside>
 
-    <!-- Map Floating Provider Pin -->
+    <!-- Map Floating Worker Pin -->
     <div class="v3-track-map-pin-wrap">
       <div class="v3-track-map-pulse" aria-hidden="true"></div>
       <div class="v3-track-map-pin">
@@ -2096,8 +2096,8 @@ export function renderScreen_1_4(container) {
           : filtered
               .map((b) => {
                 const svc = (db.services || []).find((s) => String(s.service_id) === String(b.service_id));
-                const prov = (db.provider_public_profiles || []).find(
-                  (p) => String(p.provider_id) === String(b.provider_id),
+                const prov = (db.worker_public_profiles || []).find(
+                  (p) => String(p.worker_id) === String(b.worker_id),
                 );
                 const pill = bookingStatuses[b.status] || unknownBookingStatus;
                 const action = getPrimaryAction(b);
@@ -2501,7 +2501,7 @@ export function renderScreen_1_6(container) {
     (f) => String(f.customer_id) === String(state.activeCustomerId),
   );
   const serviceFavs = favs.filter((f) => f.service_id);
-  const providerFavs = favs.filter((f) => f.provider_id);
+  const workerFavs = favs.filter((f) => f.worker_id);
 
   container.innerHTML = `
   <div class="v3-fav-page">
@@ -2515,7 +2515,7 @@ export function renderScreen_1_6(container) {
     </div>
 
     ${
-      serviceFavs.length === 0 && providerFavs.length === 0
+      serviceFavs.length === 0 && workerFavs.length === 0
         ? `
       <div class="panel empty-state-card" style="text-align:center; padding:52px 24px; border-radius:20px;">
         <h3 style="margin-bottom:8px;">Bạn chưa lưu dịch vụ yêu thích nào</h3>
@@ -2572,15 +2572,15 @@ export function renderScreen_1_6(container) {
     }
 
     ${
-      providerFavs.length > 0
+      workerFavs.length > 0
         ? `
-      <div class="v3-fav-providers-section">
-        <h2 class="v3-fav-section-subtitle">Đối tác thợ yêu thích (${providerFavs.length})</h2>
+      <div class="v3-fav-workers-section">
+        <h2 class="v3-fav-section-subtitle">Đối tác thợ yêu thích (${workerFavs.length})</h2>
         <div class="v3-fav-grid">
-          ${providerFavs
+          ${workerFavs
             .map((f) => {
-              const p = (db.provider_public_profiles || []).find(
-                (x) => String(x.provider_id) === String(f.provider_id),
+              const p = (db.worker_public_profiles || []).find(
+                (x) => String(x.worker_id) === String(f.worker_id),
               );
               if (!p) return "";
               return `
@@ -2593,7 +2593,7 @@ export function renderScreen_1_6(container) {
                     </div>
                   </div>
                   <div class="v3-fav-card-footer" style="padding:10px 4px 4px;">
-                    <button type="button" class="v3-addr-mini-btn is-del" data-pending-action="${escapeHtml(favoriteAction("provider", p.provider_id))}" data-pending-label="Đang cập nhật…" aria-label="Bỏ lưu thợ ${escapeHtml(p.full_name)}" onclick="GDXApp.toggleProviderFavorite(${inlineIdentifier(p.provider_id)})">Bỏ lưu</button>
+                    <button type="button" class="v3-addr-mini-btn is-del" data-pending-action="${escapeHtml(favoriteAction("worker", p.worker_id))}" data-pending-label="Đang cập nhật…" aria-label="Bỏ lưu thợ ${escapeHtml(p.full_name)}" onclick="GDXApp.toggleWorkerFavorite(${inlineIdentifier(p.worker_id)})">Bỏ lưu</button>
                     <button type="button" class="v3-fav-rebook-btn" onclick="GDXApp.go('1.2')">Đặt lịch &rarr;</button>
                   </div>
                 </article>
