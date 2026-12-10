@@ -4,61 +4,83 @@ const { normalizeId } = require("../utils/validators");
 const { requireAuthAsync, resolveAuthUserAsync } = require("../middleware/auth");
 const { saveLocalDb, recomputeProviderRating } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
+const { resolveActorContext } = require("../services/bookingService");
+
+async function requireReviewableBooking(ctx, actor, bookingId) {
+  const { res, isProd, db, client } = ctx;
+  const { customerId } = await resolveActorContext(actor, { useSupabase: isProd, db, client });
+  const booking = isProd
+    ? (await client.from("bookings").select("customer_id, provider_id, status")
+        .eq("booking_id", bookingId).eq("customer_id", customerId).maybeSingle()).data
+    : db.bookings.find((b) => String(b.booking_id) === String(bookingId) && String(b.customer_id) === String(customerId));
+
+  if (!booking) {
+    sendJson(res, 404, { ok: false, error: "Không tìm thấy lịch hẹn của bạn." });
+    return null;
+  }
+  if (booking.status !== "completed" || booking.provider_id == null) {
+    sendJson(res, 409, { ok: false, error: "Chỉ có thể đánh giá thợ sau khi lịch hẹn hoàn thành." });
+    return null;
+  }
+  return booking;
+}
 
 async function handleCustomerRoutes(ctx) {
   const { req, res, method, pathname, searchParams, isProd, db, client } = ctx;
 
   // POST /api/reviews
   if (method === "POST" && pathname === "/api/reviews") {
+    const actor = await requireAuthAsync(req, res, client, ["customer"]);
+    if (!actor) return true;
+    if (isProd && !client) {
+      sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
+      return true;
+    }
     const body = await parseBody(req);
     const bookingId = normalizeId(body.booking_id);
     const rating = Math.min(5, Math.max(1, Number(body.rating) || 5));
     const comment = String(body.comment || "").trim();
+    const bk = await requireReviewableBooking(ctx, actor, bookingId);
+    if (!bk) return true;
+    const reviewData = {
+      booking_id: bookingId,
+      customer_id: bk.customer_id,
+      provider_id: bk.provider_id,
+      rating,
+      comment: comment || "Khách hàng hài lòng với dịch vụ.",
+    };
 
     if (isProd) {
-      if (!client) {
-        sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
-        return true;
-      }
-      const { data: bk } = await client
-        .from("bookings")
-        .select("customer_id, provider_id")
-        .eq("booking_id", bookingId)
-        .single();
       const { data: rev, error: revErr } = await client
         .from("reviews")
-        .insert([
-          {
-            booking_id: bookingId,
-            customer_id: bk ? bk.customer_id : body.customer_id,
-            provider_id: bk ? bk.provider_id : body.provider_id,
-            rating,
-            comment: comment || "Khách hàng hài lòng với dịch vụ."
-          }
-        ])
+        .insert(reviewData)
         .select()
         .single();
       if (revErr) {
-        sendJson(res, 500, { ok: false, error: revErr.message });
+        if (revErr.code === "23505") {
+          sendJson(res, 409, { ok: false, error: "Lịch hẹn này đã được đánh giá." });
+        } else {
+          sendJson(res, 500, { ok: false, error: revErr.message });
+        }
         return true;
       }
       sendJson(res, 201, { ok: true, review: rev });
       return true;
     }
 
-    const bk = db.bookings.find((b) => String(b.booking_id) === String(bookingId));
+    if (db.reviews.some((review) => String(review.booking_id) === String(bookingId))) {
+      sendJson(res, 409, { ok: false, error: "Lịch hẹn này đã được đánh giá." });
+      return true;
+    }
     const nextRevId = Math.max(800, ...db.reviews.map((r) => r.review_id || 0)) + 1;
     const rev = {
       review_id: nextRevId,
-      booking_id: bookingId,
-      customer_id: bk ? bk.customer_id : 101,
-      provider_id: bk ? bk.provider_id : 201,
-      rating,
-      comment: comment || "Khách hàng hài lòng với chất lượng dịch vụ.",
+      ...reviewData,
+      status: "published",
       created_at: new Date().toISOString()
     };
     db.reviews.unshift(rev);
-    if (bk && bk.provider_id) recomputeProviderRating(db, bk.provider_id);
+    recomputeProviderRating(db, bk.provider_id);
     saveLocalDb(db);
     sendJson(res, 201, { ok: true, review: rev });
     return true;
@@ -67,16 +89,32 @@ async function handleCustomerRoutes(ctx) {
   // PUT /api/reviews/:id
   const revPutMatch = pathname.match(/^\/api\/reviews\/([^/]+)$/);
   if (method === "PUT" && revPutMatch) {
+    const actor = await requireAuthAsync(req, res, client, ["customer"]);
+    if (!actor) return true;
+    if (isProd && !client) {
+      sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
+      return true;
+    }
     const reviewId = Number(revPutMatch[1]);
     const body = await parseBody(req);
     const rating = Math.min(5, Math.max(1, Number(body.rating) || 5));
     const comment = String(body.comment || "").trim();
+    const existing = isProd
+      ? (await client.from("reviews").select("booking_id").eq("review_id", reviewId).maybeSingle()).data
+      : db.reviews.find((review) => Number(review.review_id) === reviewId);
+    if (!existing) {
+      sendJson(res, 404, { ok: false, error: "Không tìm thấy đánh giá." });
+      return true;
+    }
+    const bk = await requireReviewableBooking(ctx, actor, existing.booking_id);
+    if (!bk) return true;
 
     if (isProd && client) {
       const { data: rev, error } = await client
         .from("reviews")
         .update({ rating, comment })
         .eq("review_id", reviewId)
+        .eq("booking_id", existing.booking_id)
         .select()
         .single();
       if (error) {
@@ -87,11 +125,7 @@ async function handleCustomerRoutes(ctx) {
       return true;
     }
 
-    const rev = (db.reviews || []).find((r) => Number(r.review_id) === reviewId);
-    if (!rev) {
-      sendJson(res, 404, { ok: false, error: "Không tìm thấy đánh giá." });
-      return true;
-    }
+    const rev = existing;
     rev.rating = rating;
     rev.comment = comment;
     if (rev.provider_id) recomputeProviderRating(db, rev.provider_id);

@@ -5,7 +5,6 @@ import {
   escapeQuotes,
   formatDateTime,
   formatMoney,
-  formatTimer,
   getDefaultUpcomingTimeLocal,
   getLocalDateTimeOffset,
   getMinDateTimeLocal,
@@ -40,6 +39,25 @@ const addressAction = () => `customer-address:${state.activeUserId}`;
 export const favoriteAction = (type, id) =>
   `favorite:${state.activeCustomerId}:${type}:${id}`;
 const updateProfileLocationButtons = new WeakMap();
+
+const bookingStatuses = {
+  pending: { pillClass: "is-pending", label: "Chờ xác nhận", headline: "Đang tìm thợ phù hợp gần bạn" },
+  confirmed: { pillClass: "is-confirmed", label: "Đã nhận lịch", headline: "Thợ đã xác nhận lịch hẹn" },
+  in_progress: { pillClass: "is-progress", label: "Đang thực hiện", headline: "Thợ đang thực hiện ca dịch vụ" },
+  completed: { pillClass: "is-completed", label: "Hoàn thành", headline: "Ca dịch vụ đã hoàn tất" },
+  cancelled: { pillClass: "is-cancelled", label: "Đã hủy", headline: "Lịch hẹn đã được hủy" },
+  auto_cancelled: { pillClass: "is-expired", label: "Hết hạn", headline: "Lịch hẹn hết hạn xác nhận" },
+  rejected: { pillClass: "is-rejected", label: "Bị từ chối", headline: "Yêu cầu đặt lịch đã bị từ chối" },
+};
+const unknownBookingStatus = { pillClass: "is-unknown", label: "Chưa rõ trạng thái", headline: "Chưa rõ trạng thái lịch hẹn" };
+
+export function canReviewBooking(booking, reviews = []) {
+  return booking?.status === "completed" &&
+    booking.provider_id != null &&
+    state.activeCustomerId != null &&
+    String(booking.customer_id) === String(state.activeCustomerId) &&
+    !reviews.some((review) => String(review.booking_id) === String(booking.booking_id));
+}
 const addressDrafts = new Map();
 
 // =====================================================================
@@ -485,10 +503,10 @@ export function renderScreen_1_1(container) {
             Tất cả (${activeServices.length})
           </button>
           <button type="button" id="quickCategoryCleaning" aria-pressed="${state.catalogFilter.categoryId === "1"}" class="quick-chip ${state.catalogFilter.categoryId === "1" ? "is-active" : ""}" onclick="GDXApp.setCatalogCategory('1'); document.getElementById('dich-vu')?.scrollIntoView({behavior:'smooth'});">
-            Dọn dẹp nhà cửa (Home Cleaning)
+            Dọn dẹp nhà cửa
           </button>
           <button type="button" id="quickCategoryCooking" aria-pressed="${state.catalogFilter.categoryId === "2"}" class="quick-chip ${state.catalogFilter.categoryId === "2" ? "is-active" : ""}" onclick="GDXApp.setCatalogCategory('2'); document.getElementById('dich-vu')?.scrollIntoView({behavior:'smooth'});">
-            Nấu ăn tại nhà (Home Cooking)
+            Nấu ăn tại nhà
           </button>
           <button type="button" class="quick-chip" onclick="GDXApp.go('1.6')">
             Đã lưu (${favCount})
@@ -536,7 +554,7 @@ export function renderScreen_1_1(container) {
     </div>
   </section>
 
-  <!-- 2. CORE SERVICES SECTION (Bento Cards) -->
+  <!-- Service catalog -->
   <section id="dich-vu" class="section-services">
     <div class="site-container">
       <div class="section-header">
@@ -549,18 +567,18 @@ export function renderScreen_1_1(container) {
             Tất cả (${activeServices.length})
           </button>
           <button type="button" id="catalogCategoryCleaning" class="filter-chip" aria-pressed="${state.catalogFilter.categoryId === "1"}" onclick="GDXApp.setCatalogCategory('1')">
-            Dọn dẹp nhà cửa (Home Cleaning)
+            Dọn dẹp nhà cửa
           </button>
           <button type="button" id="catalogCategoryCooking" class="filter-chip" aria-pressed="${state.catalogFilter.categoryId === "2"}" onclick="GDXApp.setCatalogCategory('2')">
-            Nấu ăn tại nhà (Home Cooking)
+            Nấu ăn tại nhà
           </button>
         </div>
 
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
           <select id="catalogPricingType" class="select" style="min-height:42px; width:auto; border-radius:var(--radius-pill); padding:0 18px;" onchange="GDXApp.setCatalogPricingType(this.value)" aria-label="Cách tính phí">
             <option value="all" ${state.catalogFilter.pricingType === "all" ? "selected" : ""}>Mọi hình thức tính phí</option>
-            <option value="hourly" ${state.catalogFilter.pricingType === "hourly" ? "selected" : ""}>Tính theo giờ (Hourly)</option>
-            <option value="fixed" ${state.catalogFilter.pricingType === "fixed" ? "selected" : ""}>Trọn gói cố định (Fixed)</option>
+            <option value="hourly" ${state.catalogFilter.pricingType === "hourly" ? "selected" : ""}>Tính theo giờ</option>
+            <option value="fixed" ${state.catalogFilter.pricingType === "fixed" ? "selected" : ""}>Trọn gói</option>
           </select>
           <div class="search-input-wrap">
             <input type="search" class="input" style="min-height:42px; border-radius:var(--radius-pill);" placeholder="Tìm dịch vụ (dọn dẹp, tổng vệ sinh, nấu ăn, đầu bếp)..." value="${state.catalogFilter.searchQuery}" oninput="GDXApp.setCatalogSearch(this.value)" aria-label="Tìm kiếm dịch vụ">
@@ -592,43 +610,21 @@ export function renderScreen_1_1(container) {
                             String(state.activeCustomerId) &&
                           String(f.service_id) === String(s.service_id),
                       );
-                      const providerCount = db.provider_services.filter(
-                        (ps) => {
-                          const p = publicProviders.find(
-                            (pub) =>
-                              String(pub.provider_id) ===
-                              String(ps.provider_id),
-                          );
-                          return (
-                            String(ps.service_id) === String(s.service_id) &&
-                            Boolean(p)
-                          );
-                        },
-                      ).length;
-                      const desc =
-                        s.description ||
-                        "Dịch vụ chăm sóc gia đình với đội ngũ đối tác đã xác minh.";
+                      const desc = String(s.description || "").trim();
 
                       return `
                   <article class="service-card">
                     <div class="service-card-media">
-                      <img src="${getServiceImage(s)}" alt="${s.title}" loading="lazy">
-                      <span class="service-badge-pill">${isCookingService(s) ? "Nấu ăn tại nhà (Home Cooking)" : "Dọn dẹp nhà cửa (Home Cleaning)"}</span>
+                      <img src="${getServiceImage(s)}" alt="" loading="lazy">
                       <button type="button" id="catalogFavorite-${escapeHtml(String(s.service_id))}" class="fav-icon-btn ${isFav ? "is-favorited" : ""}" data-pending-action="${escapeHtml(favoriteAction("service", s.service_id))}" data-pending-label="…" onclick="GDXApp.toggleFavorite(${inlineIdentifier(s.service_id)})" aria-label="Yêu thích dịch vụ ${escapeHtml(s.title)}" aria-pressed="${isFav}" title="${isFav ? "Đã lưu yêu thích" : "Lưu vào yêu thích"}">
                         ${Icons.heart(isFav)}
                       </button>
                     </div>
                     <div class="service-card-body">
-                      <h3 class="service-title">${s.title}</h3>
-                      <p class="service-desc">${desc}</p>
-                      <ul class="service-features">
-                        <li>Thời lượng tiêu chuẩn: ~${s.estimated_duration} phút / ca</li>
-                        <li>Hình thức tính phí: ${s.pricing_type === "hourly" ? "Tính theo giờ thực tế" : "Trọn gói cố định theo lần"}</li>
-                        <li>Đội ngũ sẵn sàng: ${providerCount} đối tác thợ đã xác minh CCCD</li>
-                      </ul>
+                      <h3 class="service-title">${escapeHtml(s.title)}</h3>
+                      ${desc ? `<p class="service-desc">${escapeHtml(desc)}</p>` : ""}
                       <div class="service-card-footer">
                         <div class="service-price-box">
-                          <span class="price-label">Giá niêm yết</span>
                           <strong class="price-value num">${formatMoney(s.price)}<span class="price-unit">${s.pricing_type === "hourly" ? "/giờ" : "/lần"}</span></strong>
                         </div>
                         <button type="button" class="primary-btn btn-sm" onclick="GDXApp.go('1.2', {serviceId: ${inlineIdentifier(s.service_id)}})">
@@ -1236,7 +1232,7 @@ export function renderScreen_1_2(container, params = {}) {
   container.innerHTML = `
   <div class="v3-wiz-page">
     <div class="v3-wiz-header">
-      <h1 class="v3-wiz-title">Đặt lịch trong 4 chạm</h1>
+      <h1 class="v3-wiz-title">Đặt lịch dịch vụ</h1>
       <button type="button" class="v3-track-chip-btn" onclick="GDXApp.go('1.1')">&larr; Trang chủ</button>
     </div>
 
@@ -1264,12 +1260,12 @@ export function renderScreen_1_2(container, params = {}) {
                     .map((s) => {
                       const isSel =
                         String(s.service_id) === String(svc.service_id);
-                      const unit = s.pricing_type === "hourly" ? "/h" : "";
+                      const unit = s.pricing_type === "hourly" ? "/giờ" : "/lần";
                       return `
                 <button type="button" id="wizardService-${escapeHtml(String(s.service_id))}" aria-pressed="${isSel}" class="v3-wiz-svc-item ${isSel ? "is-selected" : ""}" onclick="GDXApp.go('1.2', {serviceId: ${inlineIdentifier(s.service_id)}}); document.getElementById(this.id)?.focus({preventScroll:true});">
                   <img src="${getServiceImage(s)}" alt="" class="v3-wiz-svc-img">
-                  <div class="v3-wiz-svc-name">${s.title}</div>
-                  <div class="v3-wiz-svc-price num">${formatMoney(s.price).replace(" đ", "đ")}${unit}</div>
+                  <div class="v3-wiz-svc-name">${escapeHtml(s.title)}</div>
+                  <div class="v3-wiz-svc-price num">${formatMoney(s.price)}${unit}</div>
                 </button>`;
                     })
                     .join("")
@@ -1306,7 +1302,6 @@ export function renderScreen_1_2(container, params = {}) {
             <div class="booking-address-panel">
               <div class="booking-address-heading">
                 <div>
-                  <span class="booking-address-eyebrow">ĐỊA CHỈ ĐÃ LƯU TRONG HỒ SƠ</span>
                   <strong>Địa chỉ thực hiện</strong>
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.go('1.5')">Sửa hồ sơ</button>
@@ -1671,6 +1666,7 @@ async function pollTrackingBooking(container, bookingId) {
       !result.ok ||
       !result.booking ||
       state.currentScreen !== "1.3" ||
+      String(state.selectedBookingId) !== String(bookingId) ||
       !container.isConnected
     )
       return;
@@ -1740,21 +1736,18 @@ export function renderScreen_1_3(
   if (params.bookingId) state.selectedBookingId = params.bookingId;
 
   const custBookings = (db.bookings || []).filter(
-    (b) => b.customer_id === state.activeCustomerId,
+    (b) => String(b.customer_id) === String(state.activeCustomerId),
   );
   const bk =
-    (db.bookings || []).find(
+    custBookings.find(
       (b) => String(b.booking_id) === String(state.selectedBookingId),
-    ) ||
-    custBookings[0] ||
-    (db.bookings || [])[0];
+    ) || custBookings[0];
 
   if (!bk) {
     container.innerHTML = `
     <div class="screen-header">
       <div>
-        <h1 class="screen-title">1.3. Theo dõi tiến độ ca làm việc</h1>
-        <p class="screen-finding">Bảng: bookings, booking_status_history, provider_public_profiles.</p>
+        <h1 class="screen-title">Theo dõi lịch hẹn</h1>
       </div>
     </div>
     <div class="empty-state-card" style="padding: 48px 24px;">
@@ -1770,12 +1763,13 @@ export function renderScreen_1_3(
     return;
   }
 
-  const svc = (db.services || []).find((s) => s.service_id === bk.service_id);
+  state.selectedBookingId = bk.booking_id;
+  const svc = (db.services || []).find((s) => String(s.service_id) === String(bk.service_id));
   const prov = (db.provider_public_profiles || []).find(
-    (p) => p.provider_id === bk.provider_id,
+    (p) => String(p.provider_id) === String(bk.provider_id),
   );
   const fullProv = (db.provider_profiles || []).find(
-    (p) => p.provider_id === bk.provider_id,
+    (p) => String(p.provider_id) === String(bk.provider_id),
   );
   const history = (db.booking_status_history || []).filter(
     (h) => String(h.booking_id) === String(bk.booking_id),
@@ -1793,91 +1787,31 @@ export function renderScreen_1_3(
   const statusOrder = ["pending", "confirmed", "in_progress", "completed"];
   const currentStepIdx = statusOrder.indexOf(bk.status);
 
-  const statusMetaMap = {
-    pending: {
-      pillClass: "is-pending",
-      label: "Chờ xác nhận",
-      headline: "Đang tìm thợ phù hợp gần bạn",
-    },
-    confirmed: {
-      pillClass: "is-confirmed",
-      label: "Đã nhận lịch",
-      headline: "Thợ đã nhận lịch & đang di chuyển",
-    },
-    in_progress: {
-      pillClass: "is-progress",
-      label: "Đang thực hiện",
-      headline: "Thợ đang làm việc tại nhà bạn",
-    },
-    completed: {
-      pillClass: "is-completed",
-      label: "Hoàn thành",
-      headline: "Ca dịch vụ đã hoàn tất",
-    },
-    cancelled: {
-      pillClass: "is-cancelled",
-      label: "Đã hủy",
-      headline: "Lịch hẹn đã được hủy",
-    },
-  };
-  const statusMeta = statusMetaMap[bk.status] || statusMetaMap.pending;
+  const statusMeta = bookingStatuses[bk.status] || unknownBookingStatus;
 
-  const getStepTime = (targetStatus) => {
+  const getStepFullTime = (targetStatus) => {
     const match = history.find((h) => h.new_status === targetStatus);
     const raw = match && (match.changed_at || match.created_at);
     if (!raw) return "";
     const date = new Date(raw);
     if (Number.isNaN(date.getTime())) return "";
-    return date.toLocaleTimeString("vi-VN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
+    return formatDateTime(raw);
   };
 
-  const timelineSteps = [
-    {
-      title: "Đã nhận việc",
-      time: getStepTime("confirmed"),
-      state:
-        currentStepIdx >= 1
-          ? "is-done"
-          : currentStepIdx === 0
-            ? "is-current"
-            : "is-upcoming",
-    },
-    {
-      title: "Đã đến địa điểm",
-      time: getStepTime("confirmed"),
-      state:
-        currentStepIdx >= 2
-          ? "is-done"
-          : currentStepIdx === 1
-            ? "is-current"
-            : "is-upcoming",
-    },
-    {
-      title:
-        bk.status === "in_progress"
-          ? `Đang thực hiện (${formatTimer(state.liveTimerSeconds || state.timerSeconds || 4365)})`
-          : "Đang thực hiện",
-      time: getStepTime("in_progress"),
-      state:
-        currentStepIdx > 2
-          ? "is-done"
-          : currentStepIdx === 2
-            ? "is-current"
-            : "is-upcoming",
-    },
-    {
-      title: "Nghiệm thu & Đánh giá",
-      time: getStepTime("completed"),
-      state: currentStepIdx === 3 ? "is-done" : "is-upcoming",
-    },
-  ];
-
-  // Arrival has no separate event in the booking history yet.
-  timelineSteps.splice(1, 1);
+  let timelineSteps = statusOrder.map((status, index) => {
+    const time = getStepFullTime(status);
+    const done = currentStepIdx > index || (currentStepIdx < 0 && Boolean(time)) ||
+      (bk.status === "completed" && status === "completed");
+    return {
+      title: status === "pending" ? "Đã đặt lịch" : bookingStatuses[status].label,
+      time,
+      state: done ? "is-done" : currentStepIdx === index ? "is-current" : "is-upcoming",
+    };
+  });
+  if (currentStepIdx < 0) {
+    timelineSteps = timelineSteps.filter((step) => step.state === "is-done");
+    timelineSteps.push({ title: statusMeta.label, time: getStepFullTime(bk.status), state: "is-current" });
+  }
 
   const stepIcon = (st) => {
     if (st === "is-done") return "&#10003;";
@@ -1887,20 +1821,20 @@ export function renderScreen_1_3(
 
   const distNum = parseFloat(distKm);
   const distLabel = !prov
-    ? "Đang định vị thợ gần bạn"
+    ? bk.status === "pending" ? "Đang định vị thợ gần bạn" : "Chưa có thợ được phân công"
     : Number.isFinite(distNum) && distNum <= 0.05
       ? "Cách 0m (Tại nhà)"
       : `Cách ${distKm} km`;
 
-  const provName = prov ? prov.full_name : "Đang điều phối thợ";
+  const provName = prov?.full_name || (bk.status === "pending" ? "Đang điều phối thợ" : "Chưa có thông tin thợ");
   const providerCardTag = prov ? "button" : "div";
   const provPhone =
     (prov && prov.phone) || (fullProv && fullProv.phone) || "0912 345 678";
   const totalPay = (bk.total_amount || 0) + (bk.total_incidental || 0);
   const showPayPrimary =
     bk.payment_status === "unpaid" &&
-    bk.status !== "cancelled" &&
-    bk.status !== "completed";
+    currentStepIdx >= 0 && bk.status !== "completed";
+  const showReview = canReviewBooking(bk, db.reviews);
 
   const previousDrawer = preserveDrawer
     ? container.querySelector("#v3TrackDetailsDrawer")
@@ -1999,7 +1933,10 @@ export function renderScreen_1_3(
             (step) => `
           <div class="v3-track-step ${step.state}" role="listitem">
             <span class="v3-track-step-icon" aria-hidden="true">${stepIcon(step.state)}</span>
-            <span class="v3-track-step-text">${step.time ? `${step.time} &middot; ` : ""}${step.title}</span>
+            <span class="v3-track-step-text">
+              ${step.title}
+              ${step.time ? `<span class="v3-track-step-time">${escapeHtml(step.time)}</span>` : ""}
+            </span>
           </div>`,
           )
           .join("")}
@@ -2012,7 +1949,7 @@ export function renderScreen_1_3(
             ${
               prov
                 ? `<span class="v3-track-star">&#9733;</span> <span class="num">${prov.average_rating}</span> &middot; <span class="num">${provPhone}</span>`
-                : "Hệ thống đang gửi thông báo tới thợ trong khu vực"
+                : bk.status === "pending" ? "Hệ thống đang gửi thông báo tới thợ trong khu vực" : ""
             }
           </span>
         </span>
@@ -2024,9 +1961,11 @@ export function renderScreen_1_3(
             ? `<button type="button" class="v3-track-btn-primary" onclick="GDXApp.openModal('1.8', {bookingId: ${inlineIdentifier(bk.booking_id)}})">
                 Thanh toán (${formatMoney(totalPay)})
               </button>`
-            : `<button type="button" class="v3-track-btn-primary" onclick="GDXApp.openModal('1.9', {bookingId: ${inlineIdentifier(bk.booking_id)}})">
-                Đánh giá sau ca
-              </button>`
+            : showReview
+              ? `<button type="button" class="v3-track-btn-primary" onclick="GDXApp.openModal('1.9', {bookingId: ${inlineIdentifier(bk.booking_id)}})">
+                  Đánh giá thợ
+                </button>`
+              : ""
         }
         <button type="button" class="v3-track-btn-danger" onclick="GDXApp.openModal('1.11', {bookingId: ${inlineIdentifier(bk.booking_id)}})">
           Hỗ trợ / Sự cố
@@ -2073,72 +2012,48 @@ export function renderScreen_1_3(
 export function renderScreen_1_4(container) {
   const db = window.GDX_DB;
   const allBookings = (db.bookings || []).filter(
-    (b) => b.customer_id === state.activeCustomerId,
+    (b) => String(b.customer_id) === String(state.activeCustomerId),
   );
-  const activeCount = allBookings.filter(
-    (b) => b.status === "in_progress" || b.status === "confirmed",
-  ).length;
-  const pendingCount = allBookings.filter((b) => b.status === "pending").length;
-  const completedCount = allBookings.filter(
-    (b) => b.status === "completed",
-  ).length;
-  const cancelledCount = allBookings.filter(
-    (b) => b.status === "cancelled",
-  ).length;
+  const statusCounts = new Map();
+  for (const booking of allBookings) {
+    statusCounts.set(booking.status, (statusCounts.get(booking.status) || 0) + 1);
+  }
+  const filters = [
+    ["all", "Tất cả", allBookings.length],
+    ...Object.entries(bookingStatuses).map(([status, { label }]) => [status, label, statusCounts.get(status) || 0]),
+  ];
+  const filtered = state.bookingListFilter === "all"
+    ? allBookings
+    : allBookings.filter((booking) => booking.status === state.bookingListFilter);
 
-  const filtered = allBookings.filter((b) => {
-    if (state.bookingListFilter === "all") return true;
-    if (state.bookingListFilter === "in_progress") {
-      return b.status === "in_progress" || b.status === "confirmed";
-    }
-    return b.status === state.bookingListFilter;
-  });
-
-  const getPillMeta = (status) => {
-    switch (status) {
-      case "in_progress":
-        return { cls: "is-progress", dot: "●", text: "Đang thực hiện" };
-      case "confirmed":
-        return { cls: "is-progress", dot: "●", text: "Đã nhận lịch" };
-      case "pending":
-        return { cls: "is-pending", dot: "●", text: "Chờ xác nhận" };
-      case "completed":
-        return { cls: "is-completed", dot: "✓", text: "Hoàn thành" };
-      case "cancelled":
-        return { cls: "is-cancelled", dot: "✕", text: "Đã hủy" };
-      default:
-        return { cls: "is-pending", dot: "●", text: status };
-    }
-  };
-
-  const getPrimaryAction = (b, existingReview) => {
+  const getPrimaryAction = (b) => {
     if (b.status === "in_progress" || b.status === "confirmed") {
       return {
         label: "Theo dõi ca &rarr;",
-        onclick: `GDXApp.go('1.3', {bookingId: ${b.booking_id}})`,
+        onclick: `GDXApp.go('1.3', {bookingId: ${inlineIdentifier(b.booking_id)}})`,
       };
     }
     if (b.status === "pending") {
       if (b.payment_status === "unpaid") {
         return {
           label: "Thanh toán &rarr;",
-          onclick: `GDXApp.openModal('1.8', {bookingId: ${b.booking_id}})`,
+          onclick: `GDXApp.openModal('1.8', {bookingId: ${inlineIdentifier(b.booking_id)}})`,
         };
       }
       return {
         label: "Hủy lịch",
-        onclick: `GDXApp.openModal('1.10', {bookingId: ${b.booking_id}})`,
+        onclick: `GDXApp.openModal('1.10', {bookingId: ${inlineIdentifier(b.booking_id)}})`,
       };
     }
-    if (b.status === "completed" && !existingReview) {
+    if (canReviewBooking(b, db.reviews)) {
       return {
         label: "Đánh giá &#9733;",
-        onclick: `GDXApp.openModal('1.9', {bookingId: ${b.booking_id}})`,
+        onclick: `GDXApp.openModal('1.9', {bookingId: ${inlineIdentifier(b.booking_id)}})`,
       };
     }
     return {
       label: "Đặt lại",
-      onclick: `GDXApp.go('1.2', {serviceId: ${b.service_id}})`,
+      onclick: `GDXApp.go('1.2', {serviceId: ${inlineIdentifier(b.service_id)}})`,
     };
   };
 
@@ -2146,35 +2061,18 @@ export function renderScreen_1_4(container) {
   <div class="v3-appointments-page">
     <div class="v3-appointments-header">
       <h1 class="v3-appointments-title">Lịch hẹn dịch vụ của bạn</h1>
-      <button type="button" class="v3-appointments-new-btn" onclick="GDXApp.go('1.2', {serviceId: 301})">
+      <button type="button" class="v3-appointments-new-btn" onclick="GDXApp.go('1.2')">
         + Đặt lịch mới
       </button>
     </div>
 
     <div class="v3-appointments-filters" role="group" aria-label="Lọc lịch hẹn">
-      <button type="button" id="appointmentFilterAll" aria-pressed="${state.bookingListFilter === "all"}" class="v3-appt-filter-pill ${state.bookingListFilter === "all" ? "is-active" : ""}" onclick="GDXApp.setBookingListFilter('all')">
-        Tất cả (${allBookings.length})
-      </button>
-      <button type="button" id="appointmentFilterInProgress" aria-pressed="${state.bookingListFilter === "in_progress"}" class="v3-appt-filter-pill ${state.bookingListFilter === "in_progress" ? "is-active" : ""}" onclick="GDXApp.setBookingListFilter('in_progress')">
-        Đang làm (${activeCount})
-      </button>
-      ${
-        pendingCount > 0
-          ? `<button type="button" id="appointmentFilterPending" aria-pressed="${state.bookingListFilter === "pending"}" class="v3-appt-filter-pill ${state.bookingListFilter === "pending" ? "is-active" : ""}" onclick="GDXApp.setBookingListFilter('pending')">
-              Chờ xác nhận (${pendingCount})
-            </button>`
-          : ""
-      }
-      <button type="button" id="appointmentFilterCompleted" aria-pressed="${state.bookingListFilter === "completed"}" class="v3-appt-filter-pill ${state.bookingListFilter === "completed" ? "is-active" : ""}" onclick="GDXApp.setBookingListFilter('completed')">
-        Hoàn thành (${completedCount})
-      </button>
-      ${
-        cancelledCount > 0
-          ? `<button type="button" id="appointmentFilterCancelled" aria-pressed="${state.bookingListFilter === "cancelled"}" class="v3-appt-filter-pill ${state.bookingListFilter === "cancelled" ? "is-active" : ""}" onclick="GDXApp.setBookingListFilter('cancelled')">
-              Đã hủy (${cancelledCount})
-            </button>`
-          : ""
-      }
+      ${filters.map(([status, label, count]) => {
+        const active = state.bookingListFilter === status;
+        return `<button type="button" id="appointmentFilter-${status}" aria-pressed="${active}" class="v3-appt-filter-pill ${active ? "is-active" : ""}" onclick="GDXApp.setBookingListFilter('${status}')">
+          ${label} <span class="num">${count}</span>
+        </button>`;
+      }).join("")}
     </div>
 
     <div class="v3-appointments-list">
@@ -2197,37 +2095,32 @@ export function renderScreen_1_4(container) {
           `
           : filtered
               .map((b) => {
-                const svc = (db.services || []).find(
-                  (s) => s.service_id === b.service_id,
-                );
+                const svc = (db.services || []).find((s) => String(s.service_id) === String(b.service_id));
                 const prov = (db.provider_public_profiles || []).find(
-                  (p) => p.provider_id === b.provider_id,
+                  (p) => String(p.provider_id) === String(b.provider_id),
                 );
-                const existingReview = (db.reviews || []).find(
-                  (r) => r.booking_id === b.booking_id,
-                );
-                const pill = getPillMeta(b.status);
-                const action = getPrimaryAction(b, existingReview);
+                const pill = bookingStatuses[b.status] || unknownBookingStatus;
+                const action = getPrimaryAction(b);
 
                 return `
           <article class="v3-booking-row">
             <button type="button" class="v3-booking-open" onclick="GDXApp.go('1.3', {bookingId: ${inlineIdentifier(b.booking_id)}})">
-              <img src="${svc ? svc.image_url : "/assets/service-cleaning.jpg"}" alt="" class="v3-booking-thumb">
+              <img src="${getServiceImage(svc)}" alt="" class="v3-booking-thumb">
               <span class="v3-booking-info">
                 <span class="v3-booking-title">
                   <span class="sr-only">Xem lịch hẹn </span><span class="num">#${shortCode(b.booking_id)}</span> &middot; ${svc ? svc.title : "Dịch vụ"}
                 </span>
                 <span class="v3-booking-meta">
                   <span class="num">${formatDateTime(b.scheduled_time)}</span> &middot;
-                  Thợ: ${prov ? `${prov.full_name} (&#9733; ${prov.average_rating})` : "Đang tìm thợ"}
+                  Thợ: ${prov ? escapeHtml(prov.full_name) : b.status === "pending" ? "Đang tìm thợ" : "Chưa có thông tin"}
                 </span>
               </span>
             </button>
 
             <div class="v3-booking-status-col">
-              <span class="v3-booking-pill ${pill.cls}">
-                <span class="v3-booking-pill-icon" aria-hidden="true">${pill.dot}</span>
-                <span>${pill.text}</span>
+              <span class="v3-booking-pill ${pill.pillClass}">
+                <span class="v3-booking-pill-icon" aria-hidden="true">${b.status === "completed" ? "✓" : "●"}</span>
+                <span>${pill.label}</span>
               </span>
             </div>
 
@@ -2253,25 +2146,12 @@ export function setBookingListFilter(filter) {
 // 1.5: Hồ sơ cá nhân & Sổ địa chỉ
 export function renderScreen_1_5(container) {
   const db = window.GDX_DB;
-  const u = (db.users || []).find(
-    (x) => String(x.user_id) === String(state.activeUserId),
-  ) ||
-    (db.users && db.users[1]) || {
-      full_name: "Khách hàng mới",
-      phone_number: "",
-      email: "",
-      user_id: state.activeUserId || "guest",
-    };
-  const cust = (db.customer_profiles || []).find(
-    (c) => String(c.customer_id) === String(state.activeCustomerId),
-  ) ||
-    (db.customer_profiles && db.customer_profiles[0]) || {
-      customer_id: state.activeCustomerId || 0,
-      default_address: "",
-      ward_id: (db.ward && db.ward[0] && db.ward[0].ward_id) || "70101063",
-      latitude: 10.7769,
-      longitude: 106.7009,
-    };
+  const u = (db.users || []).find((user) => String(user.user_id) === String(state.activeUserId)) || state.currentUser || {};
+  const cust = getActiveCustomerProfile() || {};
+  const latitude = cust.latitude ?? 10.7769;
+  const longitude = cust.longitude ?? 106.7009;
+  const fullName = u.full_name?.trim() || "Khách hàng";
+  const initials = fullName.split(/\s+/).slice(-2).map((part) => part[0]).join("").toLocaleUpperCase("vi");
   const provinces = db.province || db.provinces || [];
   const allWards = db.ward || db.wards || [];
   const currentWard = allWards.find(
@@ -2289,43 +2169,38 @@ export function renderScreen_1_5(container) {
   const savedAddrs = (db.customer_addresses || []).filter(
     (a) => String(a.customer_id) === String(cust.customer_id),
   );
-  const totalPinned = (cust.default_address ? 1 : 0) + savedAddrs.length;
-  const pinnedLabel = cust.default_address || "Chưa có địa chỉ mặc định";
+  const hasSavedDefault = savedAddrs.some((a) => a.is_default && a.street_address === cust.default_address &&
+    String(a.ward_id) === String(cust.ward_id));
 
   container.innerHTML = `
   <div class="v3-profile-page">
-    <h1 class="v3-profile-page-title">Hồ sơ cá nhân &amp; Sổ địa chỉ</h1>
+    <header class="customer-profile-header">
+      <h1 class="v3-profile-page-title">Hồ sơ khách hàng</h1>
+      <p>Quản lý thông tin liên hệ và địa chỉ dùng khi đặt lịch.</p>
+    </header>
 
-    <form id="customerProfileForm" class="v3-profile-grid" onsubmit="event.preventDefault(); GDXApp.saveCustomerProfile(this);">
-      <!-- Left Card: Profile Info (Figma 1.5 1:1) -->
-      <section class="v3-profile-card">
+    <form id="customerProfileForm" class="v3-profile-grid" onsubmit="event.preventDefault(); GDXApp.saveCustomerProfile(this, event.submitter);">
+      <section class="v3-profile-card" aria-labelledby="customerContactTitle">
+        <h2 class="v3-address-card-title" id="customerContactTitle">Thông tin liên hệ</h2>
         <div class="v3-profile-identity">
-          <img src="${u.avatar_url || "/assets/provider-lan.jpg"}" alt="${escapeHtml(u.full_name || "Khách hàng")}" class="v3-profile-avatar">
-          <div>
-            <div class="v3-profile-name">${escapeHtml(u.full_name || "Khách hàng")}</div>
-            <span class="v3-profile-tier-pill">Khách hàng thân thiết</span>
-          </div>
+          ${u.avatar_url
+            ? `<img src="${escapeHtml(u.avatar_url)}" alt="" class="v3-profile-avatar">`
+            : `<span class="v3-profile-avatar customer-profile-initials" aria-hidden="true">${escapeHtml(initials)}</span>`}
+          <div class="v3-profile-name">${escapeHtml(fullName)}</div>
         </div>
 
         <div class="v3-profile-fields">
           <div class="v3-profile-field">
             <label for="profFullName">Họ và tên</label>
-            <input type="text" id="profFullName" name="full_name" class="v3-profile-input" value="${escapeHtml(u.full_name || "")}" required>
+            <input type="text" id="profFullName" name="full_name" class="v3-profile-input" value="${escapeHtml(u.full_name || "")}" autocomplete="name" required>
           </div>
           <div class="v3-profile-field">
             <label for="profPhone">Số điện thoại</label>
-            <input type="tel" id="profPhone" name="phone_number" class="v3-profile-input num" value="${escapeHtml(u.phone_number || "")}" required pattern="0[0-9]{9,10}" data-validation-message="Số điện thoại cần có 10 hoặc 11 chữ số và bắt đầu bằng 0.">
+            <input type="tel" id="profPhone" name="phone_number" class="v3-profile-input num" value="${escapeHtml(u.phone_number || "")}" autocomplete="tel" required pattern="0[0-9]{9,10}" data-validation-message="Số điện thoại cần có 10 hoặc 11 chữ số và bắt đầu bằng 0.">
           </div>
           <div class="v3-profile-field">
             <label for="profEmail">Email</label>
             <input type="email" id="profEmail" name="email" class="v3-profile-input" value="${escapeHtml(u.email || "")}" readonly>
-          </div>
-          <div class="v3-profile-field">
-            <label for="profPassword">M&#7853;t kh&#7849;u</label>
-            <div class="profile-password-row">
-              <input type="password" id="profPassword" class="v3-profile-input" value="********" readonly autocomplete="off" aria-label="M&#7853;t kh&#7849;u &#273;&#227; &#273;&#432;&#7907;c &#7849;n">
-              <button type="button" class="v3-profile-secondary-btn" onclick="GDXApp.openModal('CUSTOMER_PASSWORD')">Thay &#273;&#7893;i m&#7853;t kh&#7849;u</button>
-            </div>
           </div>
         </div>
 
@@ -2333,26 +2208,37 @@ export function renderScreen_1_5(container) {
         <button type="submit" class="v3-profile-save-btn" data-pending-action="${escapeHtml(profileAction())}">
           Lưu thông tin cá nhân
         </button>
+        <div class="customer-profile-security">
+          <h3>Mật khẩu</h3>
+          <button type="button" class="v3-profile-secondary-btn" onclick="GDXApp.openModal('CUSTOMER_PASSWORD')">Đổi mật khẩu</button>
+        </div>
       </section>
 
-      <!-- Right Card: Pinned Address Book & Map (Figma 1.5 1:1) -->
-      <section class="v3-address-card">
+      <section class="v3-address-card" aria-labelledby="customerAddressTitle">
         <div class="v3-address-card-head">
-          <h2 class="v3-address-card-title">Sổ địa chỉ đã ghim (${totalPinned})</h2>
+          <h2 class="v3-address-card-title" id="customerAddressTitle">Sổ địa chỉ</h2>
           <button type="button" class="v3-address-add-btn" data-pending-action="${escapeHtml(addressAction())}" onclick="GDXApp.openAddAddressModal()">
             + Thêm địa chỉ
           </button>
         </div>
 
         <div class="v3-address-pill-list">
-          <div class="v3-address-pill is-default">
-              <button type="button" class="v3-address-pill-text" data-map-address="${escapeHtml(pinnedLabel)}" onclick="document.getElementById('v3PinnedMapLabel').textContent = this.dataset.mapAddress"><span aria-hidden="true">&#127968;</span> Nhà riêng (Mặc định) &mdash; ${escapeHtml(pinnedLabel)}</button>
-          </div>
+          ${hasSavedDefault ? "" : `<div class="v3-address-pill is-default">
+            <span class="customer-address-icon" aria-hidden="true">${Icons.pin()}</span>
+            <div class="customer-address-copy">
+              <strong>Địa chỉ mặc định</strong>
+              <span>${escapeHtml(cust.default_address || "Chưa lưu địa chỉ")}</span>
+            </div>
+          </div>`}
           ${savedAddrs
             .map(
               (a) => `
             <div class="v3-address-pill ${a.is_default ? "is-default" : ""}">
-               <button type="button" class="v3-address-pill-text" data-map-address="${escapeHtml(a.street_address || "")}" onclick="document.getElementById('v3PinnedMapLabel').textContent = this.dataset.mapAddress"><span aria-hidden="true">&#128205;</span> ${escapeHtml(a.tag || "Địa chỉ")} &mdash; ${escapeHtml(a.street_address || "")}</button>
+               <span class="customer-address-icon" aria-hidden="true">${Icons.pin()}</span>
+               <div class="customer-address-copy">
+                 <strong>${escapeHtml(a.tag || a.label || "Địa chỉ")}${a.is_default ? ' <span class="customer-address-default">Mặc định</span>' : ""}</strong>
+                 <span>${escapeHtml(a.street_address || "")}</span>
+               </div>
                <span class="v3-address-pill-actions">
                  <button type="button" class="v3-addr-mini-btn" data-pending-action="${escapeHtml(addressAction())}" data-pending-label="…" aria-label="Sửa địa chỉ ${escapeHtml(a.street_address || a.tag || "đã lưu")}" onclick="GDXApp.openAddAddressModal(${inlineIdentifier(a.address_id)})">S&#7917;a</button>
                  ${!a.is_default ? `<button type="button" class="v3-addr-mini-btn" data-pending-action="${escapeHtml(addressAction())}" data-pending-label="…" aria-label="Đặt mặc định địa chỉ ${escapeHtml(a.street_address || a.tag || "đã lưu")}" onclick="GDXApp.setDefaultCustomerAddress(${inlineIdentifier(a.address_id)})">Mặc định</button>` : ""}
@@ -2363,63 +2249,53 @@ export function renderScreen_1_5(container) {
             .join("")}
         </div>
 
-        <!-- Sage-Green Map Preview (matching Figma 1.5) -->
-        <div class="v3-address-map-box">
-          <div class="v3-tracking-map-grid" aria-hidden="true"></div>
-          <button type="button" class="v3-address-gps-toggle" aria-controls="v3ProfileGpsPanel" aria-expanded="true" onclick="const open = document.getElementById('v3ProfileGpsPanel').classList.toggle('is-open'); this.setAttribute('aria-expanded', String(open)); if (open) window.dispatchEvent(new Event('resize'));">
-            Chỉnh sửa GPS &amp; Phường/Xã
-          </button>
-          <div class="v3-track-map-pin">
-            <span aria-hidden="true">&#128205;</span>
-            <span id="v3PinnedMapLabel" aria-live="polite">${escapeHtml(pinnedLabel)}</span>
-          </div>
-        </div>
-
-        <!-- Expandable GPS & Ward Editor (preserves all backend fields & Leaflet picker) -->
-        <div id="v3ProfileGpsPanel" class="v3-address-gps-panel is-open">
+        <div class="customer-address-editor">
+          <h3>Vị trí mặc định cho lịch hẹn</h3>
           <div class="form-row-2">
             <div class="field-group">
               <label class="field-label" for="profProv">Tỉnh / Thành phố</label>
               <select id="profProv" class="select" onchange="GDXApp.handleProvinceChange('profProv', 'profWard')">
-                ${provinces.map((p) => `<option value="${p.provinceId}" ${String(p.provinceId) === String(currentProvId) ? "selected" : ""}>${p.name}</option>`).join("")}
+                ${provinces.map((p) => `<option value="${escapeHtml(p.provinceId)}" ${String(p.provinceId) === String(currentProvId) ? "selected" : ""}>${escapeHtml(p.name)}</option>`).join("")}
               </select>
             </div>
             <div class="field-group">
               <label class="field-label" for="profWard">Phường / Xã mặc định</label>
               <select id="profWard" name="ward_id" class="select" required>
-                ${wardsToRender.map((w) => `<option value="${w.ward_id}" ${String(w.ward_id) === String(cust.ward_id) ? "selected" : ""}>${w.name}</option>`).join("")}
+                ${cust.ward_id ? "" : '<option value="" selected disabled>Chọn phường / xã</option>'}
+                ${wardsToRender.map((w) => `<option value="${escapeHtml(w.ward_id)}" ${String(w.ward_id) === String(cust.ward_id) ? "selected" : ""}>${escapeHtml(w.name)}</option>`).join("")}
               </select>
             </div>
           </div>
           <div class="field-group">
             <label class="field-label" for="profAddress">Địa chỉ mặc định</label>
-            <input type="text" id="profAddress" name="default_address" class="input" value="${escapeHtml(cust.default_address || "")}" required>
+            <input type="text" id="profAddress" name="default_address" class="input" value="${escapeHtml(cust.default_address || "")}" autocomplete="street-address" required>
           </div>
           <div class="geo-map-card">
-            <div id="customerProfileMap" class="geo-map-container" style="height:220px;" tabindex="0" role="region" aria-label="Bản đồ vị trí khách hàng"></div>
+            <div id="customerProfileMap" class="geo-map-container" tabindex="0" role="region" aria-label="Bản đồ vị trí khách hàng"></div>
             <div class="geo-map-footer">
               <div>
                 <span>Tọa độ:</span>
-                <span id="profCoordText" class="geo-coords-tag">${cust.latitude || 10.7769}, ${cust.longitude || 106.7009}</span>
+                <span id="profCoordText" class="geo-coords-tag">${escapeHtml(String(latitude))}, ${escapeHtml(String(longitude))}</span>
               </div>
               <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.locateUserGPS('profLat', 'profLng', 'profCoordText', 'profAddress', 'profProv', 'profWard')">
                 ${Icons.pin()} Định vị GPS
-              </button>
-              <button type="button" id="updateProfileLocationBtn" class="v3-profile-save-btn" data-pending-action="${escapeHtml(profileAction())}" disabled onclick="GDXApp.saveCustomerProfile(document.getElementById('customerProfileForm'))">
-                Cập nhật vị trí
               </button>
             </div>
           </div>
           <div class="form-row-2">
             <div class="field-group">
-              <label class="field-label" for="profLat">Vĩ độ (latitude)</label>
-              <input type="number" step="0.000001" id="profLat" name="latitude" class="input num" value="${cust.latitude || 10.7769}" required>
+              <label class="field-label" for="profLat">Vĩ độ</label>
+              <input type="number" step="any" min="-90" max="90" id="profLat" name="latitude" class="input num" value="${escapeHtml(String(latitude))}" required>
             </div>
             <div class="field-group">
-              <label class="field-label" for="profLng">Kinh độ (longitude)</label>
-              <input type="number" step="0.000001" id="profLng" name="longitude" class="input num" value="${cust.longitude || 106.7009}" required>
+              <label class="field-label" for="profLng">Kinh độ</label>
+              <input type="number" step="any" min="-180" max="180" id="profLng" name="longitude" class="input num" value="${escapeHtml(String(longitude))}" required>
             </div>
           </div>
+          <p id="customerLocationError" class="accessible-error" role="alert" data-validation-error></p>
+          <button type="submit" id="updateProfileLocationBtn" class="v3-profile-save-btn" data-pending-action="${escapeHtml(profileAction())}" disabled>
+            Lưu vị trí mặc định
+          </button>
         </div>
       </section>
     </form>
@@ -2429,8 +2305,8 @@ export function renderScreen_1_5(container) {
   // Khởi tạo bản đồ tương tác cho màn hình hồ sơ
   initCustomerLocationPicker({
     containerId: "customerProfileMap",
-    lat: Number(cust.latitude || 10.7769),
-    lng: Number(cust.longitude || 106.7009),
+    lat: Number(latitude),
+    lng: Number(longitude),
     zoom: 15,
     latInputId: "profLat",
     lngInputId: "profLng",
@@ -2449,8 +2325,8 @@ export function renderScreen_1_5(container) {
     document.getElementById("profWard"),
   ];
   const originalLocation = [
-    String(cust.latitude || 10.7769),
-    String(cust.longitude || 106.7009),
+    String(latitude),
+    String(longitude),
     String(cust.default_address || ""),
     String(currentProvId),
     String(cust.ward_id || ""),
@@ -2473,13 +2349,13 @@ export function renderScreen_1_5(container) {
   });
 }
 
-export async function saveCustomerProfile(form) {
+export async function saveCustomerProfile(form, submitter) {
   const userId = state.activeUserId;
   const key = profileAction();
   if (isActionPending(key)) return;
   if (!isCurrentForm(form) || !form.reportValidity()) return;
-  const feedback = form.querySelector("[data-validation-error]");
-  setAccessibleError(feedback, "");
+  const feedback = form.querySelector(submitter?.id === "updateProfileLocationBtn" ? "#customerLocationError" : "#customerProfileError");
+  form.querySelectorAll("[data-validation-error]").forEach((region) => setAccessibleError(region, ""));
   const db = window.GDX_DB || {};
   const fullName = form.full_name.value.trim();
   const phoneNumber = form.phone_number.value.trim();

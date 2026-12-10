@@ -2,7 +2,7 @@ import { apiRequest } from "../core/api.js";
 import { escapeHtml, formatDateTime, formatMoney, inlineIdentifier, shortCode } from "../core/formatters.js";
 import { go } from "../core/router.js";
 import { state } from "../core/state.js";
-import { favoriteAction } from "./customer.js";
+import { canReviewBooking, favoriteAction } from "./customer.js";
 import { closeModal, openModal } from "../shared/modal.js";
 import { Icons, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
 
@@ -582,15 +582,17 @@ export function cancelQrPayment(bookingId) {
 // 1.9: Đánh giá & Chấm điểm Thợ
 export function renderModal_1_9(el, params = {}) {
   const db = window.GDX_DB;
-  const bk =
-    db.bookings.find(
-      (b) => String(b.booking_id) === String(params.bookingId || 1040),
-    ) ||
-    db.bookings[1] ||
-    db.bookings[0];
-  const prov = db.provider_public_profiles.find(
-    (p) => p.provider_id === bk.provider_id,
+  const bk = (db.bookings || []).find(
+    (b) => String(b.booking_id) === String(params.bookingId),
   );
+  if (!canReviewBooking(bk, db.reviews)) {
+    el.innerHTML = `
+      <div class="modal-header"><h2 class="modal-title">Không thể đánh giá lịch hẹn</h2></div>
+      <div class="modal-body">Bạn có thể đánh giá thợ một lần sau khi lịch hẹn hoàn thành.</div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Đóng</button></div>`;
+    return;
+  }
+  const prov = (db.provider_public_profiles || []).find((p) => String(p.provider_id) === String(bk.provider_id));
   const quickTags = [
     "✓ Đúng giờ",
     "✓ Sạch sẽ tỉ mỉ",
@@ -605,12 +607,12 @@ export function renderModal_1_9(el, params = {}) {
     </div>
     <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng đánh giá">✕</button>
   </div>
-  <form onsubmit="event.preventDefault(); GDXApp.submitBookingReview('${bk.booking_id}', this);">
+  <form onsubmit="event.preventDefault(); GDXApp.submitBookingReview(${inlineIdentifier(bk.booking_id)}, this);">
     <div class="modal-body form-stack">
       <div style="display:flex; align-items:center; gap:12px;">
-        <img src="${prov ? prov.avatar_url : "/assets/provider-tuan.jpg"}" alt="Thợ" style="width:48px; height:48px; border-radius:50%; object-fit:cover;">
+        ${prov?.avatar_url ? `<img src="${escapeHtml(prov.avatar_url)}" alt="" style="width:48px; height:48px; border-radius:50%; object-fit:cover;">` : ""}
         <div>
-          <strong>${prov ? prov.full_name : "Phạm Quốc Tuấn"}</strong>
+          <strong>${escapeHtml(prov?.full_name || "Thợ thực hiện dịch vụ")}</strong>
           <div class="field-hint">Mỗi đánh giá giúp cộng đồng chọn được thợ tận tâm</div>
         </div>
       </div>
@@ -680,10 +682,13 @@ export function submitBookingReview(bookingId, form) {
   const bk = db.bookings.find(
     (b) => String(b.booking_id) === String(bookingId),
   );
-  if (!bk) return;
+  const feedback = form.querySelector("[data-validation-error]");
+  if (!canReviewBooking(bk, db.reviews)) {
+    showRequestError(feedback, "Bạn có thể đánh giá thợ một lần sau khi lịch hẹn hoàn thành.");
+    return;
+  }
 
   return withPendingAction(reviewAction(bookingId), "Đang gửi đánh giá…", async () => {
-    const feedback = form.querySelector("[data-validation-error]");
     setAccessibleError(feedback, "");
     let result;
     try {
@@ -691,8 +696,6 @@ export function submitBookingReview(bookingId, form) {
         method: "POST",
         body: JSON.stringify({
           booking_id: bookingId,
-          customer_id: bk.customer_id,
-          provider_id: bk.provider_id,
           rating: state.reviewRating,
           comment: form.comment.value,
         }),
