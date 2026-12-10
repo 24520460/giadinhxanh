@@ -88,7 +88,7 @@ export function renderScreen_4_1(container) {
         <h1 class="v3-admin-title">${comp.business_name}</h1>
         <div class="field-hint num" style="margin-top:4px;">
           MST: <strong>${comp.tax_code}</strong> &middot; ${comp.address || "TP.HCM"} &middot;
-          <span style="color:#1B4332; font-weight:700;">${comp.verification_status === "verified" ? "&#10003; Đã xác minh" : comp.verification_status}</span>
+          <span style="color:var(--color-primary); font-weight:700;">${comp.verification_status === "verified" ? "&#10003; Đã xác minh" : comp.verification_status}</span>
         </div>
       </div>
       <div class="v3-svc-admin-actions">
@@ -215,7 +215,7 @@ export function renderScreen_4_2(container) {
           type="text"
           id="businessStaffSearchInput"
           class="v3-profile-input"
-          style="height:42px; width:280px; background:#FFFFFF;"
+          style="height:42px; width:280px; background:var(--color-surface);"
           value="${escapeQuotes(state.businessStaffFilter || "")}"
           placeholder="Tìm theo tên, SĐT, CCCD..."
           oninput="GDXApp.setBusinessStaffFilter(this.value)"
@@ -247,7 +247,7 @@ export function renderScreen_4_2(container) {
             <div class="v3-kyc-info">
               <div class="v3-kyc-name">
                 ${u ? u.full_name : `Nhân viên #${shortCode(p.worker_id)}`} &middot;
-                <span class="num" style="font-weight:600; color:#64748B;">&#9733; ${Number(p.average_rating || 5).toFixed(2)}</span>
+                <span class="num" style="font-weight:600; color:var(--app-faint);">&#9733; ${Number(p.average_rating || 5).toFixed(2)}</span>
               </div>
               <div class="v3-kyc-meta">
                 SĐT: <span class="num">${u ? u.phone_number : "—"}</span> &middot;

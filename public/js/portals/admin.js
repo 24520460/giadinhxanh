@@ -1004,12 +1004,12 @@ export function renderModal_3_5(el, params = {}) {
     <form class="v3-prov-drawer-body" style="gap:20px;" onsubmit="event.preventDefault(); GDXApp.adminForceStatus(${bk.booking_id}, this);">
       <div class="v3-profile-field">
         <label for="admReason">Ghi chú / Thông tin</label>
-        <input type="text" id="admReason" name="reason" class="v3-profile-input" style="background:#FFFFFF;" placeholder="Nhập nội dung cập nhật..." required>
+        <input type="text" id="admReason" name="reason" class="v3-profile-input" style="background:var(--color-surface);" placeholder="Nhập nội dung cập nhật..." required>
       </div>
 
       <div class="v3-profile-field">
         <label for="admStatusSelect">Trạng thái đơn hàng</label>
-        <select id="admStatusSelect" name="status" class="v3-profile-input" style="background:#FFFFFF;">
+        <select id="admStatusSelect" name="status" class="v3-profile-input" style="background:var(--color-surface);">
           <option value="pending" ${bk.status === "pending" ? "selected" : ""}>Chờ nhận (pending)</option>
           <option value="confirmed" ${bk.status === "confirmed" ? "selected" : ""}>Đã xác nhận (confirmed)</option>
           <option value="in_progress" ${bk.status === "in_progress" ? "selected" : ""}>Đang thực hiện (in_progress)</option>

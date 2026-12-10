@@ -464,7 +464,7 @@ body[data-view-mode="dev"] .topbar-inner.site-container {
 }
 
 .mode-switch-btn[aria-pressed="true"] {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
 }
 
@@ -714,7 +714,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
 
 .btn-primary,
 .primary-btn {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
 }
 
@@ -750,7 +750,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
 }
 
 .btn-danger:hover {
-  background-color: #FECACA;
+  background-color: var(--dark-negative-surface, #FECACA);
 }
 
 .btn-warning {
@@ -1017,7 +1017,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
   gap: 8px;
   padding: 14px 24px;
   border-radius: var(--radius-pill);
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF !important;
   font-family: var(--font-heading);
   font-weight: 600;
@@ -1077,7 +1077,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
   position: relative;
   border-radius: 24px;
   overflow: hidden;
-  background-color: #E2E8F0;
+  background-color: var(--dark-raised, #E2E8F0);
   height: 540px;
 }
 
@@ -1186,7 +1186,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
 }
 
 .filter-chip[aria-pressed="true"] {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
 }
 
@@ -1221,7 +1221,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
 .service-card-media {
   position: relative;
   height: 204px;
-  background-color: #E2E8F0;
+  background-color: var(--dark-raised, #E2E8F0);
   overflow: hidden;
 }
 
@@ -1241,7 +1241,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
   position: absolute;
   top: 14px;
   left: 14px;
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
   padding: 5px 14px;
   border-radius: var(--radius-pill);
@@ -1270,8 +1270,8 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
 
 .fav-icon-btn.is-favorited,
 .fav-icon-btn.is-fav {
-  background-color: #FEE2E2;
-  color: #DC2626;
+  background-color: var(--dark-negative-surface, #FEE2E2);
+  color: var(--dark-negative, #DC2626);
 }
 
 .service-card-body {
@@ -1416,7 +1416,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
-  background-color: #E2E8F0;
+  background-color: var(--dark-raised, #E2E8F0);
 }
 
 .worker-meta {
@@ -1772,7 +1772,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
 }
 
 .step-indicator.is-active .step-badge {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
 }
 
@@ -1840,7 +1840,7 @@ body[data-view-mode="dev"] .shell-sheet[data-surface-mode="stationery"] > * {
 }
 
 .service-select-item.is-selected .select-checkbox {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
 }
 
 .select-item-title {
@@ -1956,11 +1956,11 @@ table.schedule-table thead th {
 }
 
 .slot-btn.is-available:hover {
-  background-color: #D6E7DC;
+  background-color: var(--dark-active, #D6E7DC);
 }
 
 .slot-btn.is-selected {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
 }
 
@@ -2315,7 +2315,7 @@ table.schedule-table thead th {
   display: grid;
   grid-template-columns: 1fr 1.35fr;
   background-color: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #e5e9f0);
+  border: 1px solid var(--color-border, var(--dark-border, #e5e9f0));
   border-radius: var(--radius-lg, 16px);
   box-shadow: 0 20px 45px -15px rgba(20, 51, 38, 0.08), 0 2px 6px rgba(0, 0, 0, 0.03);
   overflow: hidden;
@@ -2499,7 +2499,7 @@ table.schedule-table thead th {
 .auth-switch-footer {
   margin-top: 22px;
   padding-top: 18px;
-  border-top: 1px solid var(--color-border, #E5E9F0);
+  border-top: 1px solid var(--color-border, var(--dark-border, #E5E9F0));
   text-align: center;
   font-size: 0.885rem;
   color: var(--color-muted, #4A5568);
@@ -2547,7 +2547,7 @@ table.schedule-table thead th {
 /* Dev Persona Switcher Banner */
 .auth-dev-banner {
   background: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #e5e9f0);
+  border: 1px solid var(--color-border, var(--dark-border, #e5e9f0));
   border-radius: var(--radius-control, 8px);
   padding: 14px 18px;
   margin-bottom: 16px;
@@ -2573,7 +2573,7 @@ table.schedule-table thead th {
   gap: 8px;
   padding: 8px 12px;
   background: var(--color-bg, #f8f9fa);
-  border: 1px solid var(--color-border, #e5e9f0);
+  border: 1px solid var(--color-border, var(--dark-border, #e5e9f0));
   border-radius: 6px;
   text-align: left;
   cursor: pointer;
@@ -2606,7 +2606,7 @@ table.schedule-table thead th {
 .section-gallery-showcase {
   padding: 56px 0;
   background-color: var(--color-bg, #f8f9fa);
-  border-top: 1px solid var(--color-border, #e5e9f0);
+  border-top: 1px solid var(--color-border, var(--dark-border, #e5e9f0));
 }
 
 .gallery-grid-2col {
@@ -2617,7 +2617,7 @@ table.schedule-table thead th {
 
 .gallery-service-card {
   background: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #e5e9f0);
+  border: 1px solid var(--color-border, var(--dark-border, #e5e9f0));
   border-radius: var(--radius-lg, 16px);
   overflow: hidden;
   box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.05);
@@ -2920,7 +2920,7 @@ table.schedule-table thead th {
 
 .stepper-node.is-done .stepper-icon,
 .stepper-node.is-current .stepper-icon {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
 }
 
@@ -3197,7 +3197,7 @@ table.schedule-table thead th {
   top: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
   padding: 12px 24px;
   border-radius: var(--radius-pill);
@@ -3408,7 +3408,7 @@ table.schedule-table thead th {
  * PRODUCTION MODE & COLD START STYLES
  * ===================================================================== */
 .badge-prod {
-  background-color: #1B4332;
+  background-color: var(--dark-fill, #1B4332);
   color: #D8F3DC;
   font-weight: 600;
   border: 1px solid #2D6A4F;
@@ -3441,7 +3441,7 @@ table.schedule-table thead th {
   align-items: center;
   gap: 8px;
   background-color: var(--color-surface, #fff);
-  border: 1px solid var(--color-border, #e5e7eb);
+  border: 1px solid var(--color-border, var(--dark-border, #e5e7eb));
   padding: 4px 12px;
   border-radius: 20px;
   font-size: 0.875rem;
@@ -3455,7 +3455,7 @@ table.schedule-table thead th {
 .btn-logout-link {
   background: none;
   border: none;
-  color: #DC2626;
+  color: var(--dark-negative, #DC2626);
   cursor: pointer;
   font-size: 0.75rem;
   font-weight: 600;
@@ -3465,12 +3465,12 @@ table.schedule-table thead th {
 }
 
 .btn-logout-link:hover {
-  background-color: #FEE2E2;
+  background-color: var(--dark-negative-surface, #FEE2E2);
 }
 
 .empty-state-card {
   background-color: var(--color-surface, #fff);
-  border: 1px dashed var(--color-border, #d1d5db);
+  border: 1px dashed var(--color-border, var(--dark-border, #d1d5db));
   border-radius: var(--radius-card, 12px);
   padding: 32px 24px;
   text-align: center;
@@ -3526,7 +3526,7 @@ table.schedule-table thead th {
 }
 
 .category-select-card.is-active .category-icon-box {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
 }
 
@@ -3624,7 +3624,7 @@ table.schedule-table thead th {
 }
 
 .inbox-nav-tab.is-active .inbox-tab-badge {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-fill, var(--color-primary));
   color: #FFFFFF;
 }
 
@@ -3646,7 +3646,7 @@ table.schedule-table thead th {
 
 .job-inbox-card.is-expired {
   opacity: 0.78;
-  background-color: #FFFDFD;
+  background-color: var(--dark-surface, #FFFDFD);
   border-color: #FECACA;
 }
 
@@ -3684,8 +3684,8 @@ table.schedule-table thead th {
   font-family: var(--font-heading);
   font-weight: 800;
   font-size: 0.9375rem;
-  color: #005baa;
-  background: #f0f7ff;
+  color: var(--dark-info, #005baa);
+  background: var(--dark-info-surface, #f0f7ff);
   border: 1px solid #bae0ff;
   padding: 4px 10px;
   border-radius: 6px;
@@ -3721,7 +3721,7 @@ table.schedule-table thead th {
   width: 240px;
   height: 240px;
   padding: 12px;
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
   border-radius: 14px;
   box-shadow: 0 4px 16px rgba(0, 91, 170, 0.08);
   border: 1.5px solid #d0e2ff;
@@ -3800,7 +3800,7 @@ table.schedule-table thead th {
 }
 
 .vietqr-copy-btn {
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
   border: 1px solid var(--color-border);
   padding: 3px 8px;
   border-radius: 6px;
@@ -3816,7 +3816,7 @@ table.schedule-table thead th {
 }
 
 .vietqr-countdown-box {
-  background: #f0fdf4;
+  background: var(--dark-active, #f0fdf4);
   border: 1px solid #bbf7d0;
   border-radius: 12px;
   padding: 16px 20px;
@@ -3833,7 +3833,7 @@ table.schedule-table thead th {
 .vietqr-progress-track {
   width: 100%;
   height: 6px;
-  background: #dcfce7;
+  background: var(--dark-active, #dcfce7);
   border-radius: 999px;
   overflow: hidden;
   margin-top: 10px;
@@ -3859,8 +3859,8 @@ table.schedule-table thead th {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: #dcfce7;
-  color: #16a34a;
+  background: var(--dark-active, #dcfce7);
+  color: var(--dark-accent, #16a34a);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3973,7 +3973,7 @@ table.schedule-table thead th {
   background: var(--color-bg);
 }
 .notif-item.is-unread {
-  background: #f0fdf4;
+  background: var(--dark-active, #f0fdf4);
 }
 .notif-icon-wrap {
   width: 32px;
@@ -4094,7 +4094,7 @@ table.schedule-table thead th {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: #fafaf9;
+  background: var(--dark-raised, #fafaf9);
 }
 .ai-msg {
   display: flex;
@@ -4108,13 +4108,13 @@ table.schedule-table thead th {
 }
 .ai-msg.user {
   align-self: flex-end;
-  background: #1B4332;
+  background: var(--dark-fill, #1B4332);
   color: #ffffff;
   border-bottom-right-radius: 4px;
 }
 .ai-msg.bot {
   align-self: flex-start;
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
   color: var(--color-text);
   border: 1px solid var(--color-border);
   border-bottom-left-radius: 4px;
@@ -4127,7 +4127,7 @@ table.schedule-table thead th {
   align-self: flex-end;
 }
 .ai-service-card {
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
   border: 1px solid var(--color-border);
   border-radius: 10px;
   padding: 10px;
@@ -4144,7 +4144,7 @@ table.schedule-table thead th {
 }
 .ai-service-price {
   font-size: 0.75rem;
-  color: #b45309;
+  color: var(--dark-warning, #b45309);
   font-weight: 700;
 }
 .ai-quick-prompts {
@@ -4152,14 +4152,14 @@ table.schedule-table thead th {
   gap: 8px;
   padding: 8px 14px;
   overflow-x: auto;
-  background: #f5f5f4;
+  background: var(--dark-raised, #f5f5f4);
   border-top: 1px solid var(--color-border);
   white-space: nowrap;
 }
 .ai-prompt-chip {
   padding: 5px 12px;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
   border: 1px solid var(--color-border);
   font-size: 0.75rem;
   font-weight: 500;
@@ -4177,7 +4177,7 @@ table.schedule-table thead th {
   gap: 8px;
   padding: 10px 14px;
   border-top: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
 }
 .ai-input {
   flex: 1;
@@ -4212,11 +4212,11 @@ table.schedule-table thead th {
 .ticket-thread-msg {
   padding: 10px 14px;
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
   border: 1px solid var(--color-border);
 }
 .ticket-thread-msg.is-internal {
-  background: #fefce8;
+  background: var(--dark-warning-surface, #fefce8);
   border: 1px solid #fde047;
 }
 .ticket-msg-meta {
@@ -4248,7 +4248,7 @@ table.schedule-table thead th {
   padding: 14px;
   border-radius: 12px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -4257,7 +4257,7 @@ table.schedule-table thead th {
 }
 .address-card.is-default {
   border-color: var(--color-primary);
-  background: #f0fdf4;
+  background: var(--dark-active, #f0fdf4);
 }
 .address-card-header {
   display: flex;
@@ -4282,7 +4282,7 @@ table.schedule-table thead th {
   padding: 16px;
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: #f8fbf9;
+  background: var(--dark-raised, #f8fbf9);
 }
 .booking-address-heading {
   display: flex;
@@ -4330,7 +4330,7 @@ table.schedule-table thead th {
   cursor: pointer;
 }
 .booking-address-missing {
-  color: #9a3412;
+  color: var(--dark-warm, #9a3412);
   font-size: 0.875rem;
 }
 .booking-address-missing button {
@@ -4359,7 +4359,7 @@ table.schedule-table thead th {
   padding: 6px 12px;
   border-radius: 8px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--dark-surface, #ffffff);
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
@@ -4465,7 +4465,7 @@ button:disabled[aria-busy="true"] {
 }
 .v3-funnel-track {
   height: 12px;
-  background: #e9ecef;
+  background: var(--dark-raised, #e9ecef);
   border-radius: 999px;
   overflow: hidden;
 }
