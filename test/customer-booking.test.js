@@ -19,6 +19,7 @@ function createHarness({ mode = "broadcast", missing = null, response } = {}) {
     wizNotes: { value: "Gọi trước khi đến" },
     wizLat: { value: "10.77" },
     wizLng: { value: "106.70" },
+    wizWorkerSelect: { value: mode === "direct" ? "201" : "", disabled: false, focus() {} },
   };
   if (missing) fields[missing].value = "";
   const db = {
@@ -45,6 +46,7 @@ function createHarness({ mode = "broadcast", missing = null, response } = {}) {
     window: { GDX_DB: db }, state, document,
     getActiveCustomerProfile: () => ({ customer_id: 101, latitude: 10.77, longitude: 106.70 }),
     updateBookingSubmitStatus: (message, type) => { status.textContent = message; status.dataset.status = type; },
+    refreshBookingWorkerOptions: () => events.push({ type: "refresh-workers" }),
     setAccessibleError: () => {}, showToast: (message, options) => events.push({ type: options?.error ? "error" : "toast", message }),
     switchPortal: (...args) => events.push({ type: "portal", args }),
     go: (...args) => events.push({ type: "go", args }),
@@ -89,22 +91,22 @@ test("Customer booking direct mode sends selected worker and matching server res
   const h = createHarness({ mode: "direct" });
   await h.submit();
   const request = h.events.find((event) => event.type === "request");
-  assert.equal(request.payload.worker_id, 201);
+  assert.equal(request.payload.worker_id, "201");
   assert.equal(h.db.bookings[0].dispatch_type, "direct");
   assert.ok(h.events.some((event) => event.type === "go" && event.args[0] === "1.3"));
 });
 
-test("Customer booking accepts server-authoritative customer and ward IDs", async () => {
+test("Customer booking accepts the server-authoritative customer ID for the requested ward", async () => {
   const h = createHarness({
     response: (payload) => ({
       ok: true,
-      booking: { booking_id: 92, ...payload, customer_id: 202, ward_id: "27404" },
+      booking: { booking_id: 92, ...payload, customer_id: 202, ward_id: Number(payload.ward_id), dispatch_type: "broadcast" },
       history: { booking_id: 92, new_status: "pending" },
     }),
   });
   await h.submit();
   assert.equal(h.db.bookings[0].customer_id, 202);
-  assert.equal(h.db.bookings[0].ward_id, "27404");
+  assert.equal(h.db.bookings[0].ward_id, 27403);
   assert.ok(h.events.some((event) => event.type === "go" && event.args[0] === "1.3"));
 });
 
@@ -124,7 +126,15 @@ test("Customer booking direct mode rejects a worker that is not in the eligible 
   await h.submit();
   assert.equal(h.events.some((event) => event.type === "request"), false);
   assert.equal(h.db.bookings.length, 0);
-  assert.ok(h.events.some((event) => event.type === "error"));
+  assert.equal(h.status.dataset.status, "error");
+});
+
+test("Customer booking reloads the worker list when the selected worker becomes unavailable", async () => {
+  const h = createHarness({ mode: "direct", response: { ok: false, code: "WORKER_UNAVAILABLE", error: "Worker unavailable" } });
+  await h.submit();
+  assert.equal(h.state.selectedWorkerId, null);
+  assert.ok(h.events.some((event) => event.type === "refresh-workers"));
+  assert.equal(h.db.bookings.length, 0);
 });
 
 test("Customer booking API error, timeout, invalid ID, or mismatched server data stays in wizard without fake booking", async () => {
@@ -133,6 +143,7 @@ test("Customer booking API error, timeout, invalid ID, or mismatched server data
     { response: () => { throw new Error("request timeout"); } },
     { response: { ok: true, booking: { booking_id: "", status: "pending" } } },
     { response: (payload) => ({ ok: true, booking: { booking_id: 92, ...payload, dispatch_type: "direct" } }) },
+    { response: (payload) => ({ ok: true, booking: { booking_id: 92, ...payload, dispatch_type: "broadcast", ward_id: "27404" } }) },
   ];
   for (const scenario of cases) {
     const h = createHarness(scenario);

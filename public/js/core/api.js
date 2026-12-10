@@ -345,6 +345,7 @@ export async function syncWithBackend() {
         } else if (t === "bookings") {
           db[t] = remote[t].map((b) => {
             if (
+              !b.dispatch_type &&
               b.notes &&
               b.notes.includes("[BROADCAST_POOL]") &&
               b.status === "pending"

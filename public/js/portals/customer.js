@@ -39,6 +39,7 @@ const addressAction = () => `customer-address:${state.activeUserId}`;
 export const favoriteAction = (type, id) =>
   `favorite:${state.activeCustomerId}:${type}:${id}`;
 const updateProfileLocationButtons = new WeakMap();
+const bookingWorkerRequests = new WeakMap();
 
 const bookingStatuses = {
   pending: { pillClass: "is-pending", label: "Chờ xác nhận", headline: "Đang tìm thợ phù hợp gần bạn" },
@@ -149,6 +150,7 @@ export function updateBookingAddressSummary() {
       longitude: Number(document.getElementById("wizLng")?.value) || null,
     };
   }
+  refreshBookingWorkerOptions();
 }
 
 export function addCustomerAddress(
@@ -1107,7 +1109,10 @@ export function renderScreen_1_2(container, params = {}) {
       ? String(params.serviceId)
       : Number(params.serviceId);
   }
-  // All new bookings use automatic matching; workerId deep links are ignored.
+  if (params.workerId != null) {
+    state.wizardWorkerMode = "direct";
+    state.selectedWorkerId = String(params.workerId);
+  }
   if (params.wardId) state.wizardDraft.ward_id = params.wardId;
   if (params.scheduledTime)
     state.wizardDraft.scheduled_time = params.scheduledTime;
@@ -1171,6 +1176,9 @@ export function renderScreen_1_2(container, params = {}) {
       String(state.activeCustomerId)
       ? state.bookingAddressSelection
       : null;
+  const customerAddresses = (db.customer_addresses || []).filter(
+    (a) => String(a.customer_id) === String(state.activeCustomerId),
+  );
   const provinces = db.province || db.provinces || [];
   const allWards = db.ward || db.wards || [];
 
@@ -1194,15 +1202,21 @@ export function renderScreen_1_2(container, params = {}) {
   const wardsToRender =
     bookingWards.length > 0 ? bookingWards : allWards.slice(0, 100);
 
-  // An explicit route address takes precedence over the selected/profile address.
-  const defaultAddressValue =
-    params.address !== undefined
-      ? params.address
-      : savedBookingAddress
-        ? savedBookingAddress.street
-        : cust && cust.default_address
-          ? cust.default_address
-          : "";
+  // Keep the street, ward and coordinates together when the search opens a specific ward.
+  const storedAddress = savedBookingAddress && String(savedBookingAddress.wardId) === String(selectedWardId)
+    ? savedBookingAddress
+    : String(cust?.ward_id) === String(selectedWardId) && cust?.default_address
+      ? { street: cust.default_address, latitude: cust.latitude, longitude: cust.longitude }
+      : customerAddresses.find((a) => String(a.ward_id) === String(selectedWardId));
+  const defaultAddressValue = params.address ?? storedAddress?.street ?? storedAddress?.street_address ?? "";
+  const bookingLatitude = storedAddress?.latitude ?? "";
+  const bookingLongitude = storedAddress?.longitude ?? "";
+  if (params.wardId) {
+    state.bookingAddressSelection = {
+      customerId: String(state.activeCustomerId), street: defaultAddressValue, wardId: String(selectedWardId),
+      latitude: bookingLatitude, longitude: bookingLongitude,
+    };
+  }
 
   const upcomingDefault = getDefaultUpcomingTimeLocal();
   const draftTimeMs = state.wizardDraft.scheduled_time
@@ -1218,15 +1232,8 @@ export function renderScreen_1_2(container, params = {}) {
   const totalAmount =
     svc.pricing_type === "hourly" ? svc.price * state.bookingHours : svc.price;
 
-  const savedAddrs = (db.customer_addresses || []).filter(
-    (a) =>
-      String(a.customer_id) === String(state.activeCustomerId) &&
-      !(
-        cust &&
-        cust.default_address &&
-        String(a.ward_id) === String(cust.ward_id) &&
-        a.street_address === cust.default_address
-      ),
+  const savedAddrs = customerAddresses.filter((a) =>
+    String(a.ward_id) !== String(selectedWardId) || a.street_address !== defaultAddressValue,
   );
 
   container.innerHTML = `
@@ -1313,7 +1320,7 @@ export function renderScreen_1_2(container, params = {}) {
               ${
                 defaultAddressValue
                   ? `<button type="button" class="booking-address-gps" onclick="GDXApp.locateUserGPS('wizLat', 'wizLng', null, 'wizAddress', 'wizProvSelect', 'wizWardSelect')">&#128205; Chọn vị trí GPS cho đơn này</button>`
-                  : `<div class="booking-address-missing" role="alert">Bạn chưa lưu địa chỉ mặc định. <button type="button" onclick="GDXApp.go('1.5')">Cập nhật hồ sơ</button> để tiếp tục đặt lịch.</div>`
+                  : `<div class="booking-address-missing" role="alert">Chưa có địa chỉ cho khu vực này. Chọn địa chỉ đã lưu hoặc <button type="button" onclick="GDXApp.go('1.5')">cập nhật hồ sơ</button>.</div>`
               }
               <input type="hidden" id="wizAddress" value="${escapeHtml(defaultAddressValue)}">
               <select id="wizProvSelect" class="booking-address-hidden" aria-hidden="true" tabindex="-1" onchange="GDXApp.handleProvinceChange('wizProvSelect', 'wizWardSelect')">
@@ -1343,8 +1350,8 @@ export function renderScreen_1_2(container, params = {}) {
               : ""
           }
 
-          <input type="hidden" id="wizLat" value="${savedBookingAddress ? savedBookingAddress.latitude : cust && cust.latitude ? cust.latitude : 10.741205}">
-          <input type="hidden" id="wizLng" value="${savedBookingAddress ? savedBookingAddress.longitude : cust && cust.longitude ? cust.longitude : 106.70211}">
+          <input type="hidden" id="wizLat" value="${escapeHtml(String(bookingLatitude))}">
+          <input type="hidden" id="wizLng" value="${escapeHtml(String(bookingLongitude))}">
 
           <div class="v3-profile-field">
             <label for="wizNotes">Ghi chú cho nhân viên (tùy chọn)</label>
@@ -1352,17 +1359,22 @@ export function renderScreen_1_2(container, params = {}) {
           </div>
         </div>
 
-        <div class="v3-wiz-section">
+        <div class="v3-wiz-section" id="wizWorkerSection">
           <div class="v3-wiz-sec-head">
             <h2 class="v3-wiz-sec-title">3. Tìm thợ phù hợp</h2>
+            <div class="v3-seg-tabs" role="group" aria-label="Cách tìm thợ">
+              <button type="button" class="v3-seg-tab" data-worker-mode="broadcast">Tự động tìm thợ</button>
+              <button type="button" class="v3-seg-tab" data-worker-mode="direct">Chọn thợ</button>
+            </div>
           </div>
-          <div class="v3-wiz-prov-card is-selected" role="status">
-            <span class="v3-kyc-avatar" style="width:52px; height:52px; font-size:20px;" aria-hidden="true">&#9889;</span>
-            <span class="v3-wiz-prov-info">
-              <span class="v3-wiz-prov-name">Hệ thống tự động tìm thợ gần bạn</span>
-              <span class="v3-wiz-prov-meta">Yêu cầu sẽ được gửi tới thợ đang bật nhận việc, có kỹ năng phù hợp và đang hoạt động tại khu vực này. Thợ nhận trước sẽ được giao ca.</span>
-            </span>
-            <span class="v3-wiz-prov-pick is-selected" aria-hidden="true">&#10003; Tự động</span>
+          <p id="wizWorkerAutoHint" class="field-hint">Đơn được gửi đến các thợ phù hợp tại phường/xã của địa chỉ hẹn. Thợ nhận trước sẽ được giao ca.</p>
+          <div id="wizWorkerDirectFields" class="field-group" hidden>
+            <label class="field-label" for="wizWorkerSelect">Thợ phục vụ tại phường/xã đã chọn</label>
+            <select id="wizWorkerSelect" class="select" aria-describedby="wizWorkerStatus" disabled>
+              <option value="">Chọn thợ</option>
+            </select>
+            <p id="wizWorkerStatus" class="field-hint" role="status"></p>
+            <button type="button" id="wizWorkerRetry" class="btn btn-secondary btn-sm" hidden>Thử tải lại</button>
           </div>
         </div>
       </div>
@@ -1378,9 +1390,7 @@ export function renderScreen_1_2(container, params = {}) {
           <div id="bookingSummaryLocation" class="v3-wiz-sum-line num">
             ${formatDateTime(selectedTime)} &middot; ${currentBookingWard ? currentBookingWard.name : ""}
           </div>
-          <div class="v3-wiz-sum-line">
-            Thợ: Điều phối tự động
-          </div>
+          <div id="wizWorkerSummary" class="v3-wiz-sum-line"></div>
         </div>
 
         <div class="v3-wiz-sum-total num">${formatMoney(totalAmount)}</div>
@@ -1394,6 +1404,98 @@ export function renderScreen_1_2(container, params = {}) {
     </div>
   </div>
 `;
+  const workerSection = container.querySelector("#wizWorkerSection");
+  workerSection.querySelectorAll("[data-worker-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.wizardWorkerMode = button.dataset.workerMode;
+      refreshBookingWorkerOptions();
+    });
+  });
+  workerSection.querySelector("#wizWorkerSelect").addEventListener("change", (event) => {
+    state.selectedWorkerId = event.target.value || null;
+    workerSection.querySelector("#wizWorkerStatus").textContent = state.selectedWorkerId
+      ? "Đơn sẽ được gửi riêng cho thợ bạn chọn để xác nhận."
+      : "Chọn một thợ trong danh sách để tiếp tục.";
+    updateBookingWorkerSummary();
+  });
+  workerSection.querySelector("#wizWorkerRetry").addEventListener("click", () => {
+    refreshBookingWorkerOptions({ force: true });
+  });
+  refreshBookingWorkerOptions();
+}
+
+function updateBookingWorkerSummary() {
+  const summary = document.getElementById("wizWorkerSummary");
+  if (!summary) return;
+  const selection = document.getElementById("wizWorkerSelect");
+  summary.textContent = state.wizardWorkerMode === "broadcast"
+    ? "Thợ: Điều phối tự động"
+    : selection?.value ? `Thợ: ${selection.selectedOptions[0].textContent}` : "Thợ: Chưa chọn";
+}
+
+async function refreshBookingWorkerOptions({ force = false } = {}) {
+  const section = document.getElementById("wizWorkerSection");
+  if (!section) return;
+  const direct = state.wizardWorkerMode === "direct";
+  section.querySelectorAll("[data-worker-mode]").forEach((button) => {
+    const active = button.dataset.workerMode === state.wizardWorkerMode;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  section.querySelector("#wizWorkerAutoHint").hidden = direct;
+  section.querySelector("#wizWorkerDirectFields").hidden = !direct;
+  updateBookingWorkerSummary();
+  if (!direct) return;
+
+  const select = section.querySelector("#wizWorkerSelect");
+  const status = section.querySelector("#wizWorkerStatus");
+  const retry = section.querySelector("#wizWorkerRetry");
+  const ward = document.getElementById("wizWardSelect")?.value;
+  const schedule = Date.parse(document.getElementById("wizScheduledTime")?.value);
+  const service = state.selectedServiceId;
+  const token = state.authToken;
+  const hasAddress = Boolean(document.getElementById("wizAddress")?.value.trim());
+  const pending = bookingWorkerRequests.get(section);
+  const key = JSON.stringify([ward, schedule, service, token, hasAddress]);
+  if (!force && pending?.key === key) return;
+
+  const request = { key };
+  bookingWorkerRequests.set(section, request);
+  select.replaceChildren(new Option("Chọn thợ", ""));
+  select.disabled = true;
+  retry.hidden = true;
+  updateBookingWorkerSummary();
+  if (!token || !ward || !service || !hasAddress ||
+      !Number.isFinite(schedule) || schedule < Date.now() - 5 * 60 * 1000) {
+    status.textContent = !token ? "Đăng nhập để xem thợ phù hợp." : "Chọn địa chỉ và thời gian phục vụ để xem danh sách thợ.";
+    return;
+  }
+
+  status.textContent = "Đang tìm thợ phù hợp…";
+  const params = new URLSearchParams({ ward_id: ward, service_id: service, scheduled_time: new Date(schedule).toISOString() });
+  const result = await apiRequest(`/api/bookings/eligible-workers?${params}`).catch(() => null);
+  if (!section.isConnected || state.authToken !== token || bookingWorkerRequests.get(section) !== request) return;
+  if (!result?.ok || !Array.isArray(result.workers)) {
+    status.textContent = result?.error || "Không tải được danh sách thợ phù hợp.";
+    retry.hidden = false;
+    return;
+  }
+
+  const selectedId = state.selectedWorkerId;
+  for (const worker of result.workers) {
+    const name = worker.full_name || "Thợ Gia Đình Xanh";
+    select.add(new Option(name, String(worker.worker_id)));
+  }
+  select.value = selectedId || "";
+  if (!select.value) {
+    select.value = "";
+    state.selectedWorkerId = null;
+  }
+  select.disabled = result.workers.length === 0;
+  status.textContent = select.disabled ? "Chưa có thợ phù hợp. Bạn có thể đổi giờ hẹn hoặc chọn tự động tìm thợ."
+    : selectedId && !select.value ? "Thợ đã chọn trước đó không phù hợp với lịch hẹn này. Vui lòng chọn lại."
+    : "Đơn sẽ được gửi riêng cho thợ bạn chọn để xác nhận.";
+  updateBookingWorkerSummary();
 }
 
 export function setWizardCategory(catId) {
@@ -1424,6 +1526,7 @@ export function updateBookingDraftField(field, value) {
   if (field === "scheduled_time" || field === "notes") {
     state.wizardDraft[field] = value;
   }
+  if (field === "scheduled_time") updateBookingAddressSummary();
 }
 
 export function updateBookingSubmitStatus(message, status) {
@@ -1531,14 +1634,21 @@ export async function submitNewBooking() {
         ? Number(cust.longitude)
         : 106.70211;
 
-  const chosenWorkerId = null;
-
   const wardVal = wardEl && wardEl.value ? String(wardEl.value).trim() : "";
   if (!wardVal) {
     showToast("Vui lòng chọn phường/xã trong hồ sơ trước khi đặt lịch.", {
       error: true,
     });
     go("1.5");
+    return;
+  }
+
+  const direct = state.wizardWorkerMode === "direct";
+  const workerSelect = document.getElementById("wizWorkerSelect");
+  const chosenWorkerId = direct && !workerSelect?.disabled ? workerSelect?.value || null : null;
+  if (direct && (!chosenWorkerId || String(chosenWorkerId) !== String(state.selectedWorkerId))) {
+    updateBookingSubmitStatus("Vui lòng chọn một thợ phù hợp hoặc chuyển sang tự động tìm thợ.", "error");
+    workerSelect?.focus();
     return;
   }
 
@@ -1590,8 +1700,10 @@ export async function submitNewBooking() {
             /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
               bookingId,
             )));
-      // The API derives customer identity from the token and may normalize worker or ward IDs.
-      const dispatchTypeValid = !booking || booking.dispatch_type == null || booking.dispatch_type === "broadcast";
+      const dispatchTypeValid = booking?.dispatch_type === (direct ? "direct" : "broadcast");
+      const assignmentValid = direct
+        ? String(booking?.worker_id) === String(chosenWorkerId)
+        : booking?.worker_id == null;
 
       const responseMatchesRequest =
         booking &&
@@ -1600,15 +1712,22 @@ export async function submitNewBooking() {
         (booking.address == null || booking.address === newBooking.address) &&
         (booking.scheduled_time == null ||
           Date.parse(booking.scheduled_time) === schedMs) &&
+        (booking.ward_id == null || String(booking.ward_id) === String(wardVal)) &&
         (booking.total_amount == null ||
           Number(booking.total_amount) === totalAmount) &&
         (booking.status == null || booking.status === "pending") &&
-        dispatchTypeValid;
+        dispatchTypeValid && assignmentValid;
       if (res?.ok !== true || !validBookingId || !responseMatchesRequest) {
         const message =
           (res && res.error) ||
           "Phản hồi máy chủ không khớp với thông tin đặt lịch. Vui lòng kiểm tra và thử lại.";
-        if (isCurrentWizard()) updateBookingSubmitStatus(message, "error");
+        if (isCurrentWizard()) {
+          updateBookingSubmitStatus(message, "error");
+          if (res?.code === "WORKER_UNAVAILABLE") {
+            state.selectedWorkerId = null;
+            refreshBookingWorkerOptions({ force: true });
+          }
+        }
         else showToast(message, { error: true });
         return;
       }
@@ -1625,10 +1744,13 @@ export async function submitNewBooking() {
         db.booking_status_history.unshift(res.history);
       }
 
-      showToast(
-        `Đã gửi đơn #${realBooking.booking_id} tới các thợ phù hợp gần bạn. Thợ nhận trước sẽ được giao ca.`,
-      );
+      const confirmation = direct ? "Đang chờ thợ bạn chọn xác nhận."
+        : res.eligible_worker_count === 0 ? "Hiện chưa có thợ phù hợp trong khu vực. Đơn đang chờ nhận."
+        : "Thợ phù hợp nhận trước sẽ được giao ca.";
+      showToast(`Đã tạo đơn #${realBooking.booking_id}. ${confirmation}`);
       if (isCurrentWizard()) {
+        state.wizardWorkerMode = "broadcast";
+        state.selectedWorkerId = null;
         state.selectedBookingId = realBooking.booking_id;
         go("1.3", { bookingId: realBooking.booking_id });
       }
@@ -1787,7 +1909,10 @@ export function renderScreen_1_3(
   const statusOrder = ["pending", "confirmed", "in_progress", "completed"];
   const currentStepIdx = statusOrder.indexOf(bk.status);
 
-  const statusMeta = bookingStatuses[bk.status] || unknownBookingStatus;
+  const awaitingSelectedWorker = bk.status === "pending" && bk.dispatch_type === "direct" && bk.worker_id != null;
+  const statusMeta = awaitingSelectedWorker
+    ? { ...bookingStatuses.pending, headline: "Đang chờ thợ bạn chọn xác nhận" }
+    : bookingStatuses[bk.status] || unknownBookingStatus;
 
   const getStepFullTime = (targetStatus) => {
     const match = history.find((h) => h.new_status === targetStatus);
@@ -1949,7 +2074,7 @@ export function renderScreen_1_3(
             ${
               prov
                 ? `<span class="v3-track-star">&#9733;</span> <span class="num">${prov.average_rating}</span> &middot; <span class="num">${provPhone}</span>`
-                : bk.status === "pending" ? "Hệ thống đang gửi thông báo tới thợ trong khu vực" : ""
+                : bk.status === "pending" && !awaitingSelectedWorker ? "Hệ thống đang gửi thông báo tới thợ trong khu vực" : ""
             }
           </span>
         </span>

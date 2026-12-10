@@ -3344,6 +3344,14 @@ button.v3-wiz-prov-card {
   gap: 14px;
 }
 
+#wizWorkerSection [hidden] {
+  display: none;
+}
+
+#wizWorkerRetry {
+  align-self: flex-start;
+}
+
 .v3-wiz-prov-list {
   display: flex;
   flex-direction: column;

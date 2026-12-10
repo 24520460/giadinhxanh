@@ -239,38 +239,6 @@ function isBroadcastJob(booking) {
   );
 }
 
-function isEligibleForBroadcastJob(booking, worker, db) {
-  if (!worker || worker.is_available_online !== true || worker.verification_status !== "verified") return false;
-  const business = (db.business_profiles || []).find((row) => String(row.business_id) === String(worker.business_id));
-  if (business && business.verification_status !== "verified") return false;
-  if (!(db.worker_services || []).some((row) =>
-    String(row.worker_id) === String(worker.worker_id) && String(row.service_id) === String(booking.service_id))) return false;
-  if (!(db.worker_areas || []).some((row) =>
-    String(row.worker_id) === String(worker.worker_id) && String(row.ward_id) === String(booking.ward_id))) return false;
-
-  const scheduled = new Date(booking.scheduled_time);
-  if (!Number.isFinite(scheduled.getTime())) return false;
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Ho_Chi_Minh", weekday: "short", year: "numeric", month: "2-digit",
-    day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(scheduled).map((part) => [part.type, part.value]));
-  const date = `${parts.year}-${parts.month}-${parts.day}`;
-  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday);
-  const time = `${parts.hour}:${parts.minute}`;
-  const exceptions = (db.availability_exceptions || []).filter((row) =>
-    String(row.worker_id) === String(worker.worker_id) && row.exception_date === date);
-  if (exceptions.some((row) => row.is_available !== true &&
-    (!row.start_time || !row.end_time || (time >= row.start_time && time < row.end_time)))) return false;
-  const schedules = (db.availability_schedules || []).filter((row) =>
-    String(row.worker_id) === String(worker.worker_id));
-  if (schedules.length && !schedules.some((row) => Number(row.day_of_week) === day && time >= row.start_time && time < row.end_time)) return false;
-  return !(db.bookings || []).some((row) => {
-    if (String(row.worker_id) !== String(worker.worker_id) || !["confirmed", "in_progress"].includes(row.status)) return false;
-    const activeTime = new Date(row.scheduled_time).getTime();
-    return Number.isFinite(activeTime) && Math.abs(activeTime - scheduled.getTime()) < 2 * 60 * 60 * 1000;
-  });
-}
-
 function renderJobBoardMessage(list, title, { detail, loading, error, retry } = {}) {
   list.setAttribute("aria-busy", String(Boolean(loading)));
   list.innerHTML = `
@@ -469,9 +437,7 @@ export async function renderScreen_2_1(container) {
   const wards = Array.isArray(db.wards) && db.wards.length ? db.wards : db.ward ?? [];
   const filterAndSortJobs = (jobs) => jobs.filter((booking) => {
     const id = String(booking.booking_id);
-    const broadcast = isBroadcastJob(booking);
     return booking.booking_id != null && booking.status === "pending" &&
-      (broadcast ? isEligibleForBroadcastJob(booking, displayedProfile, db) : String(booking.worker_id) === workerId) &&
       (wardId === "all" || String(booking.ward_id) === String(wardId)) &&
       !excludedIds.has(id) && !dismissedIds?.has(id);
   }).sort((a, b) => {

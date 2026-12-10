@@ -26,8 +26,8 @@ New API requests use `/api/worker/...` and `/api/business/...` where those route
 
 ## Model decisions
 
-- A booking is created as `dispatch_type = 'broadcast'`, with `worker_id = NULL`, status `pending`. Worker matching and acceptance happen after creation.
-- On acceptance, the backend sets `worker_id`, changes the status to `confirmed`, and changes `dispatch_type` to `direct`. Here, “direct” means assigned to a specific worker after acceptance; the current customer booking flow does not create targeted direct bookings.
+- Automatic matching creates a `pending` booking with `dispatch_type = 'broadcast'` and `worker_id = NULL`. Eligible workers serve the booking's `ward_id` and can perform the selected service at the requested time.
+- A booking directed to a selected worker starts as `pending` with `dispatch_type = 'direct'` and that `worker_id`. On acceptance, the backend sets the booking to `confirmed` and records the accepting worker. Automatic matching assigns the booking to the first eligible worker to accept.
 - A new booking can exist before a worker is assigned. Worker account details live in `worker_profiles`.
 - Booking lifecycle states are `pending`, `confirmed`, `in_progress`, `completed`, `cancelled`, `rejected`, and `auto_cancelled`. Payment is tracked on the booking as `unpaid`, `paid`, `refunded`, or `failed`; there is no separate payments table in the app contract.
 - Categories and services are hidden with boolean `status` and `is_active`. Existing bookings retain their service reference; service deletion is blocked when bookings exist.
