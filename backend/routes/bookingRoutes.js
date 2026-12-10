@@ -34,8 +34,57 @@ async function resolveSupabaseWorkerId(client, rawWorkerId) {
   return data?.worker_id ?? null;
 }
 
+async function canWorkerViewBooking({ db, client, isProd, booking, workerId }) {
+  if (workerId == null) return false;
+  if (String(booking.worker_id) === String(workerId)) return true;
+  return booking.status === "pending" && isBroadcastBooking(booking) &&
+    await isWorkerEligibleForBooking({ db, client, isProd, booking, workerId });
+}
+
 async function handleBookingRoutes(ctx) {
   const { req, res, method, pathname, searchParams, isProd, db, client } = ctx;
+
+  if (method === "GET" && pathname === "/api/bookings/eligible-workers") {
+    const user = await requireAuthAsync(req, res, client, ["customer", "admin"]);
+    if (!user) return true;
+    if (isProd && !client) {
+      sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase." });
+      return true;
+    }
+    const serviceId = normalizeId(searchParams.get("service_id"));
+    const wardId = String(searchParams.get("ward_id") || "").trim();
+    const scheduledTime = searchParams.get("scheduled_time");
+    const slot = validateScheduledTime(scheduledTime);
+    if (!serviceId || !wardId || !scheduledTime || !slot.ok) {
+      sendJson(res, 400, { ok: false, error: "Cần chọn dịch vụ, phường/xã và thời gian phục vụ." });
+      return true;
+    }
+    const booking = { service_id: serviceId, ward_id: wardId, scheduled_time: slot.iso };
+    let workers;
+    if (isProd) {
+      const ids = await getSupabaseEligibleWorkers(client, booking);
+      if (!ids.length) {
+        sendJson(res, 200, { ok: true, workers: [] });
+        return true;
+      }
+      const { data, error } = await client.from("worker_profiles")
+        .select("worker_id, users(full_name)").in("worker_id", ids);
+      if (error) {
+        sendJson(res, 500, { ok: false, error: "Không thể tải danh sách thợ phù hợp." });
+        return true;
+      }
+      workers = (data || []).map((profile) => ({ worker_id: profile.worker_id, full_name: profile.users?.full_name }));
+    } else {
+      const ids = new Set(getLocalEligibleWorkers(db, booking).map(String));
+      workers = db.worker_profiles.filter((profile) => ids.has(String(profile.worker_id)))
+        .map((profile) => ({
+          worker_id: profile.worker_id,
+          full_name: db.users.find((account) => String(account.user_id) === String(profile.user_id))?.full_name,
+        }));
+    }
+    sendJson(res, 200, { ok: true, workers });
+    return true;
+  }
 
   if (method === "GET" && pathname === "/api/worker/jobs") {
     const authUser = await requireAuthAsync(req, res, client, ["worker"]);
@@ -52,7 +101,17 @@ async function handleBookingRoutes(ctx) {
         sendJson(res, 503, { ok: false, code: "SERVICE_UNAVAILABLE", error: "Không có kết nối Supabase." });
         return true;
       }
-      const { data, error } = await client.from("bookings").select("*").eq("status", "pending").order("created_at", { ascending: false }).limit(150);
+      const { data: areas, error: areaError } = await client.from("worker_areas").select("ward_id").eq("worker_id", actor.workerId);
+      if (areaError) {
+        sendJson(res, 500, { ok: false, code: "DB_ERROR", error: "Không thể tải khu vực làm việc." });
+        return true;
+      }
+      if (!areas?.length) {
+        sendJson(res, 200, { ok: true, jobs: [] });
+        return true;
+      }
+      const { data, error } = await client.from("bookings").select("*").eq("status", "pending")
+        .in("ward_id", areas.map((area) => area.ward_id)).order("created_at", { ascending: false }).limit(150);
       if (error) {
         sendJson(res, 500, { ok: false, code: "DB_ERROR", error: error.message });
         return true;
@@ -101,11 +160,11 @@ async function handleBookingRoutes(ctx) {
         }
         query = query.eq("customer_id", actor.customerId);
       } else if (authUser.role === "worker") {
-        if (actor && actor.workerId) {
-          query = query.or(`worker_id.eq.${actor.workerId},and(status.eq.pending,worker_id.is.null)`);
-        } else {
-          query = query.eq("status", "pending").is("worker_id", null);
+        if (!actor?.workerId) {
+          sendJson(res, 200, { ok: true, bookings: [] });
+          return true;
         }
+        query = query.or(`worker_id.eq.${actor.workerId},and(status.eq.pending,worker_id.is.null)`);
       } else if (authUser.role === "business") {
         if (!actor || !actor.businessId) {
           sendJson(res, 200, { ok: true, bookings: [] });
@@ -119,7 +178,13 @@ async function handleBookingRoutes(ctx) {
         sendJson(res, 500, { ok: false, code: "DB_ERROR", error: listErr.message });
         return true;
       }
-      sendJson(res, 200, { ok: true, bookings: (list || []).map(normalizeBookingRecord) });
+      const bookings = [];
+      for (const booking of list || []) {
+        if (authUser.role !== "worker" || await canWorkerViewBooking({ db, client, isProd, booking, workerId: actor.workerId })) {
+          bookings.push(normalizeBookingRecord(booking));
+        }
+      }
+      sendJson(res, 200, { ok: true, bookings });
       return true;
     }
 
@@ -132,11 +197,11 @@ async function handleBookingRoutes(ctx) {
         ? bookings.filter((b) => String(b.customer_id) === String(actor.customerId))
         : [];
     } else if (authUser.role === "worker") {
-      bookings = bookings.filter(
-        (b) =>
-          (actor && actor.workerId && String(b.worker_id) === String(actor.workerId)) ||
-          (b.status === "pending" && (b.worker_id === null || b.worker_id === undefined))
-      );
+      const visible = [];
+      for (const booking of bookings) {
+        if (await canWorkerViewBooking({ db, client, isProd, booking, workerId: actor?.workerId })) visible.push(booking);
+      }
+      bookings = visible;
     } else if (authUser.role === "business") {
       const compProvIds = new Set(
         (db.worker_profiles || [])
@@ -182,8 +247,7 @@ async function handleBookingRoutes(ctx) {
           return true;
         }
       } else if (authUser.role === "worker") {
-        const isOpenPool = bk.status === "pending" && (bk.worker_id === null || bk.worker_id === undefined);
-        if (!isOpenPool && (!actor || !actor.workerId || String(bk.worker_id) !== String(actor.workerId))) {
+        if (!(await canWorkerViewBooking({ db, client, isProd: true, booking: bk, workerId: actor?.workerId }))) {
           sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
           return true;
         }
@@ -214,8 +278,7 @@ async function handleBookingRoutes(ctx) {
         return true;
       }
     } else if (authUser.role === "worker") {
-      const isOpenPool = bk.status === "pending" && (bk.worker_id === null || bk.worker_id === undefined);
-      if (!isOpenPool && (!actor || !actor.workerId || String(bk.worker_id) !== String(actor.workerId))) {
+      if (!(await canWorkerViewBooking({ db, client, isProd: false, booking: bk, workerId: actor?.workerId }))) {
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Đơn hàng này không thuộc phân công của bạn." });
         return true;
       }
@@ -244,16 +307,15 @@ async function handleBookingRoutes(ctx) {
 
     const body = await parseBody(req);
     const address = String(body.address || "").trim();
-    const wardId = String(body.ward_id || "27403").trim();
+    const wardId = String(body.ward_id || "").trim();
     const serviceId = normalizeId(body.service_id);
-    // Booking creation currently always starts in the broadcast pool; a worker
-    // becomes the direct assignee only after accepting the job.
-    const isBroadcast = true;
-    const workerId = null;
+    const workerId = normalizeId(body.worker_id);
+    const isBroadcast = workerId == null;
+    const dispatchType = isBroadcast ? "broadcast" : "direct";
 
     const schedCheck = validateScheduledTime(body.scheduled_time);
-    if (!schedCheck.ok) {
-      sendJson(res, 400, { ok: false, code: "INVALID_INPUT", error: schedCheck.error });
+    if (!body.scheduled_time || !schedCheck.ok) {
+      sendJson(res, 400, { ok: false, code: "INVALID_INPUT", error: schedCheck.error || "Vui lòng chọn thời gian phục vụ." });
       return true;
     }
     const scheduledIso = schedCheck.iso;
@@ -272,6 +334,10 @@ async function handleBookingRoutes(ctx) {
       return true;
     }
 
+    if (isProd && !client) {
+      sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase." });
+      return true;
+    }
     const useSupabase = Boolean(client) && (isProd || isUuid(String(serviceId)) || isUuid(String(body.customer_id || "")));
     let customerId = normalizeId(body.customer_id);
     if (authUser && authUser.role === "customer") {
@@ -296,6 +362,15 @@ async function handleBookingRoutes(ctx) {
       return true;
     }
 
+    const match = { service_id: serviceId, ward_id: wardId, scheduled_time: scheduledIso };
+    if (!isBroadcast && !(await isWorkerEligibleForBooking({ db, client, isProd: useSupabase, booking: match, workerId }))) {
+      sendJson(res, 409, {
+        ok: false, code: "WORKER_UNAVAILABLE",
+        error: "Thợ đã chọn hiện không nhận dịch vụ này tại phường/xã hoặc khung giờ đã chọn. Vui lòng chọn lại thợ.",
+      });
+      return true;
+    }
+
     if (useSupabase) {
       let resolvedCustomerId = normalizeId(customerId);
       if (!resolvedCustomerId) {
@@ -303,55 +378,6 @@ async function handleBookingRoutes(ctx) {
         if (!resolvedCustomerId) {
           sendJson(res, 400, { ok: false, error: "Không tìm thấy hồ sơ khách hàng tương ứng trên Supabase." });
           return true;
-        }
-      }
-
-      let targetProvId = null;
-      if (!isBroadcast) {
-        targetProvId = await resolveSupabaseWorkerId(client, workerId);
-        if (!targetProvId) {
-          sendJson(res, 400, { ok: false, error: "Không tìm thấy đối tác thợ được chọn." });
-          return true;
-        }
-      }
-
-      if (targetProvId) {
-        const reqDate = scheduledIso.slice(0, 10);
-        const { data: exceptions } = await client
-          .from("availability_exceptions")
-          .select("*")
-          .eq("worker_id", targetProvId)
-          .eq("exception_date", reqDate);
-        if (exceptions && exceptions.some((ex) => ex.is_available !== true)) {
-          sendJson(res, 409, {
-            ok: false,
-            conflict: true,
-            error:
-              "Thợ đã đăng ký nghỉ làm hoặc bận vào ngày này. Vui lòng chọn ngày khác hoặc để hệ thống tìm thợ tự động."
-          });
-          return true;
-        }
-
-        const reqTime = new Date(scheduledIso).getTime();
-        const { data: existingBks } = await client
-          .from("bookings")
-          .select("booking_id, scheduled_time, status")
-          .eq("worker_id", targetProvId)
-          .in("status", ["confirmed", "in_progress"]);
-        if (existingBks && existingBks.length > 0) {
-          const conflict = existingBks.some((b) => {
-            const bTime = new Date(b.scheduled_time).getTime();
-            return Math.abs(reqTime - bTime) < 2 * 60 * 60 * 1000;
-          });
-          if (conflict) {
-            sendJson(res, 409, {
-              ok: false,
-              conflict: true,
-              error:
-                "Thợ đã có lịch hẹn trùng hoặc quá sát khung giờ này (cần cách tối thiểu 2 giờ). Vui lòng chọn giờ khác hoặc tìm thợ tự động."
-            });
-            return true;
-          }
         }
       }
 
@@ -369,32 +395,22 @@ async function handleBookingRoutes(ctx) {
         return true;
       }
 
-      const finalProvId = targetProvId || null;
-
-      let validWardId = wardId;
-      let wardTarget = "wards";
-      let { data: wardList, error: wErr } = await client.from("wards").select("ward_id").eq("ward_id", validWardId).limit(1);
-      if (wErr) {
-        wardTarget = "ward";
-        const wRes = await client.from("ward").select("ward_id").eq("ward_id", validWardId).limit(1);
-        wardList = wRes.data;
-      }
-      if (!wardList || wardList.length === 0) {
-        const { data: fallbackWards } = await client.from(wardTarget).select("ward_id").limit(1);
-        if (fallbackWards && fallbackWards.length > 0) {
-          validWardId = fallbackWards[0].ward_id;
-        }
+      const { data: ward, error: wardError } = await client.from("wards")
+        .select("ward_id").eq("ward_id", wardId).maybeSingle();
+      if (wardError || !ward) {
+        sendJson(res, wardError ? 500 : 400, { ok: false, error: wardError ? "Không thể kiểm tra phường/xã." : "Phường/xã của địa chỉ hẹn không hợp lệ." });
+        return true;
       }
 
       const newBk = {
         customer_id: resolvedCustomerId,
-        worker_id: finalProvId,
+        worker_id: workerId,
         service_id: serviceId,
-        dispatch_type: "broadcast",
+        dispatch_type: dispatchType,
         scheduled_time: scheduledIso,
         status: "pending",
         address,
-        ward_id: validWardId,
+        ward_id: wardId,
         latitude: coordCheck.latitude,
         longitude: coordCheck.longitude,
         total_amount: Number(body.total_amount) || Number(svcRow.price) || 180000,
@@ -443,7 +459,9 @@ async function handleBookingRoutes(ctx) {
         await dispatchNotification(null, {
           user_id: cp.user_id,
           title: "Đặt lịch thành công!",
-          body: `Đơn #${createdBk.booking_id} đã được tạo thành công. Hệ thống đang tiến hành điều phối thợ.`,
+          body: isBroadcast
+            ? `Đơn #${createdBk.booking_id} đã được tạo. Hệ thống đang tìm thợ phù hợp.`
+            : `Đơn #${createdBk.booking_id} đã được tạo và đang chờ thợ bạn chọn xác nhận.`,
           type: "booking_created",
           link: `/bookings/${createdBk.booking_id}/tracking`,
           isProd: true,
@@ -451,7 +469,7 @@ async function handleBookingRoutes(ctx) {
         });
       }
 
-      const eligibleWorkerIds = await getSupabaseEligibleWorkers(client, newBk);
+      const eligibleWorkerIds = isBroadcast ? await getSupabaseEligibleWorkers(client, newBk) : [workerId];
       if (eligibleWorkerIds.length) {
         const { data: eligibleProfiles } = await client.from("worker_profiles")
           .select("user_id").in("worker_id", eligibleWorkerIds);
@@ -459,7 +477,9 @@ async function handleBookingRoutes(ctx) {
           await dispatchNotification(null, {
             user_id: profile.user_id,
             title: "Có việc mới phù hợp gần bạn",
-            body: `Đơn #${createdBk.booking_id} cần thợ phù hợp trong khu vực. Nhận trước để được giao ca.`,
+            body: isBroadcast
+              ? `Đơn #${createdBk.booking_id} cần thợ phù hợp trong khu vực. Nhận trước để được giao ca.`
+              : `Khách hàng đã chọn bạn cho đơn #${createdBk.booking_id}. Mở danh sách việc để xác nhận.`,
             type: "job_offer",
             link: "/worker/jobs",
             isProd: true,
@@ -473,12 +493,12 @@ async function handleBookingRoutes(ctx) {
         action: "CREATE_BOOKING",
         target_entity: "bookings",
         target_id: createdBk.booking_id,
-        details: { service_id: serviceId, worker_id: finalProvId, total_amount: newBk.total_amount },
+        details: { service_id: serviceId, worker_id: workerId, total_amount: newBk.total_amount },
         isProd: true,
         client
       });
 
-      sendJson(res, 201, { ok: true, booking: normalizeBookingRecord(createdBk), history: historyRow });
+      sendJson(res, 201, { ok: true, booking: normalizeBookingRecord(createdBk), history: historyRow, eligible_worker_count: eligibleWorkerIds.length });
       return true;
     }
 
@@ -490,56 +510,15 @@ async function handleBookingRoutes(ctx) {
     }
     const nextId = Math.max(1040, ...db.bookings.map((b) => (typeof b.booking_id === "number" ? b.booking_id : 0))) + 1;
     const nowIso = new Date().toISOString();
-    const chosenWorkerId = isBroadcast ? null : workerId;
-
-    if (chosenWorkerId) {
-      const reqDate = scheduledIso.slice(0, 10);
-      const isDayOff = (db.availability_exceptions || []).some(
-        (ex) =>
-          String(ex.worker_id) === String(chosenWorkerId) &&
-          ex.exception_date === reqDate &&
-          ex.is_available !== true
-      );
-      if (isDayOff) {
-        sendJson(res, 409, {
-          ok: false,
-          conflict: true,
-          error:
-            "Thợ đã đăng ký nghỉ làm hoặc bận vào ngày này. Vui lòng chọn ngày khác hoặc để hệ thống tìm thợ tự động."
-        });
-        return true;
-      }
-
-      const reqTime = new Date(scheduledIso).getTime();
-      const hasConflict = (db.bookings || []).some((b) => {
-        if (String(b.worker_id) !== String(chosenWorkerId)) return false;
-        if (!["confirmed", "in_progress"].includes(b.status)) return false;
-        const bTime = new Date(b.scheduled_time).getTime();
-        return Math.abs(reqTime - bTime) < 2 * 60 * 60 * 1000;
-      });
-      if (hasConflict) {
-        sendJson(res, 409, {
-          ok: false,
-          conflict: true,
-          error:
-            "Thợ đã có lịch hẹn trùng hoặc quá sát khung giờ này (cần cách tối thiểu 2 giờ). Vui lòng chọn giờ khác hoặc tìm thợ tự động."
-        });
-        return true;
-      }
-    }
-
-    const chosenProv = chosenWorkerId
-      ? (db.worker_profiles || []).find((p) => String(p.worker_id) === String(chosenWorkerId))
-      : null;
-    const resolvedBusinessId =
-      body.business_id || (svc && svc.business_id) || (chosenProv && chosenProv.business_id) || 501;
+    const chosenWorker = db.worker_profiles.find((profile) => String(profile.worker_id) === String(workerId));
+    const businessId = body.business_id || svc.business_id || chosenWorker?.business_id || 501;
 
     const newBooking = {
       booking_id: nextId,
       customer_id: customerId,
-      worker_id: chosenWorkerId,
-      business_id: resolvedBusinessId,
-      dispatch_type: isBroadcast ? "broadcast" : "direct",
+      worker_id: workerId,
+      business_id: businessId,
+      dispatch_type: dispatchType,
       service_id: serviceId,
       scheduled_time: scheduledIso,
       status: "pending",
@@ -573,38 +552,29 @@ async function handleBookingRoutes(ctx) {
       dispatchNotification(db, {
         user_id: cp.user_id,
         title: "Đặt lịch thành công!",
-        body: `Đơn #${nextId} đã được tạo thành công. Hệ thống đang tiến hành điều phối thợ.`,
+        body: isBroadcast
+          ? `Đơn #${nextId} đã được tạo. Hệ thống đang tìm thợ phù hợp.`
+          : `Đơn #${nextId} đã được tạo và đang chờ thợ bạn chọn xác nhận.`,
         type: "booking_created",
         link: `/bookings/${nextId}/tracking`,
         isProd: false
       });
     }
 
-    for (const eligibleWorkerId of getLocalEligibleWorkers(db, newBooking)) {
+    const eligibleWorkerIds = isBroadcast ? getLocalEligibleWorkers(db, newBooking) : [workerId];
+    for (const eligibleWorkerId of eligibleWorkerIds) {
       const profile = (db.worker_profiles || []).find((row) => String(row.worker_id) === String(eligibleWorkerId));
       if (profile?.user_id) {
         await dispatchNotification(db, {
           user_id: profile.user_id,
           title: "Có việc mới phù hợp gần bạn",
-          body: `Đơn #${nextId} cần thợ phù hợp trong khu vực. Nhận trước để được giao ca.`,
+          body: isBroadcast
+            ? `Đơn #${nextId} cần thợ phù hợp trong khu vực. Nhận trước để được giao ca.`
+            : `Khách hàng đã chọn bạn cho đơn #${nextId}. Mở danh sách việc để xác nhận.`,
           type: "job_offer",
           link: "/worker/jobs",
           isProd: false,
           persist: false
-        });
-      }
-    }
-
-    if (chosenWorkerId) {
-      const pp = (db.worker_profiles || []).find((p) => String(p.worker_id) === String(chosenWorkerId));
-      if (pp && pp.user_id) {
-        dispatchNotification(db, {
-          user_id: pp.user_id,
-          title: "Đơn đặt lịch trực tiếp mới",
-          body: `Khách hàng vừa đặt đơn #${nextId} trực tiếp với bạn vào ${newBooking.scheduled_time.slice(0, 16)}.`,
-          type: "booking_created",
-          link: "/worker/shift",
-          isProd: false
         });
       }
     }
@@ -614,12 +584,12 @@ async function handleBookingRoutes(ctx) {
       action: "CREATE_BOOKING",
       target_entity: "bookings",
       target_id: nextId,
-      details: { service_id: serviceId, worker_id: chosenWorkerId, total_amount: newBooking.total_amount },
+      details: { service_id: serviceId, worker_id: workerId, total_amount: newBooking.total_amount },
       isProd: false
     });
 
     saveLocalDb(db);
-    sendJson(res, 201, { ok: true, booking: newBooking, history: historyRow });
+    sendJson(res, 201, { ok: true, booking: newBooking, history: historyRow, eligible_worker_count: eligibleWorkerIds.length });
     return true;
   }
 
@@ -691,7 +661,7 @@ async function handleBookingRoutes(ctx) {
           return true;
         }
         if (authUser?.role === "worker" &&
-          !(await isWorkerEligibleForBooking({ db, client, isProd, booking: curBk, workerId }))) {
+          !(await isWorkerEligibleForBooking({ db, client, isProd: true, booking: curBk, workerId }))) {
           sendJson(res, 403, {
             ok: false,
             code: "NOT_ELIGIBLE_FOR_JOB",

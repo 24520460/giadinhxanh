@@ -124,7 +124,7 @@ function sanitizeServicesAndCategories(remoteDb) {
   }
   if (Array.isArray(remoteDb.bookings)) {
     remoteDb.bookings.forEach((b) => {
-      if (b.notes && b.notes.includes("[BROADCAST_POOL]") && b.status === "pending") {
+      if (!b.dispatch_type && b.notes && b.notes.includes("[BROADCAST_POOL]") && b.status === "pending") {
         b.worker_id = null;
         b.dispatch_type = "broadcast";
       }

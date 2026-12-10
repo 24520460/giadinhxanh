@@ -55,6 +55,7 @@ pending ──(Partner nhận /accept)──▶ confirmed ──(Partner /start)
 
 ### 4.1. Tạo đơn đặt lịch (Học — `POST /api/bookings`)
 - **Quyền:** `customer`, `admin`
+- **Danh sách chọn thợ:** `GET /api/bookings/eligible-workers?service_id=301&ward_id=27403&scheduled_time=<ISO>` trả về `workers` gồm `worker_id` và `full_name`. Cả danh sách này và điều phối tự động dùng phường/xã của địa chỉ hẹn, dịch vụ và giờ hẹn để lọc thợ.
 - **Request Body:**
   ```json
   {
@@ -69,7 +70,7 @@ pending ──(Partner nhận /accept)──▶ confirmed ──(Partner /start)
     "notes": "Ghi chú cho thợ"
   }
   ```
-  *(Truyền `worker_id: null` để rải đơn; truyền `worker_id` cụ thể nếu khách tự chọn thợ.)*
+  *`worker_id: null` gửi đơn tới các thợ đủ điều kiện. Khi có `worker_id`, chỉ thợ đã chọn nhận được đơn và đơn chờ người đó xác nhận.*
 - **Response `201 Created`:**
   ```json
   {
@@ -83,15 +84,16 @@ pending ──(Partner nhận /accept)──▶ confirmed ──(Partner /start)
       "payment_status": "unpaid",
       "total_incidental": 0
     },
-    "history": { "new_status": "pending" }
+    "history": { "new_status": "pending" },
+    "eligible_worker_count": 2
   }
   ```
-- **Lỗi:** `400 INVALID_INPUT` (thiếu trường / giờ quá khứ / tọa độ sai), `404 SERVICE_NOT_FOUND`, `409` (trùng lịch thợ).
+- **Lỗi:** `400 INVALID_INPUT` (thiếu trường / giờ quá khứ / tọa độ sai), `404 SERVICE_NOT_FOUND`, `409 WORKER_UNAVAILABLE` nếu thợ đã chọn không còn đủ điều kiện.
 
 ### 4.2. Đọc danh sách & Chi tiết đơn theo phân quyền (Việt, Hải)
 - **Danh sách:** `GET /api/bookings` *(tùy chọn `?status=pending`)* — **Bắt buộc Bearer Token**
   - `customer`: chỉ trả đơn của chính mình.
-  - `worker`: trả đơn của mình + đơn `pending` chưa có thợ (`worker_id == null`).
+  - `worker`: trả đơn đã chỉ định cho mình và đơn tự động đang chờ phù hợp với khu vực, dịch vụ và giờ làm.
   - `business`: trả đơn thuộc công ty / thợ của công ty.
   - `admin`: tất cả đơn.
   - **Response `200`:** `{ "ok": true, "bookings": [ ... ] }`
@@ -102,7 +104,7 @@ pending ──(Partner nhận /accept)──▶ confirmed ──(Partner /start)
 ### 4.3. Đối tác nhận đơn (Hải — `POST /api/bookings/:id/accept`)
 - **Quyền:** `worker`, `admin`
 - **Request Body:** `{}` *(với token `worker`, Backend tự lấy `worker_id` từ token)*.
-- **Chống nhận trùng (Concurrency):** khóa `inFlightAcceptLocks` + cập nhật điều kiện nguyên tử (`status = 'pending'` và `worker_id IS NULL`).
+- **Chống nhận trùng:** cập nhật có điều kiện khi đơn còn `pending` và chưa có thợ hoặc đã chỉ định đúng thợ đang xác nhận. Đơn tự động thuộc về người đủ điều kiện có lượt cập nhật thành công đầu tiên.
 - **Response `200`:** `{ "ok": true, "booking": { "status": "confirmed", "worker_id": 201, ... }, "history": { ... } }`
 - **Lỗi:** `404 NOT_FOUND`, `409 BOOKING_ALREADY_TAKEN` (`expired: true`).
 

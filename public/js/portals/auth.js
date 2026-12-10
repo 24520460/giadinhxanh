@@ -5,6 +5,9 @@ import { Icons, applyUserModeCleanups, initCustomerLocationPicker, isActionPendi
 
 function clearPrivateSessionData() {
   state.activeCustomerId = null;
+  state.bookingAddressSelection = null;
+  state.wizardWorkerMode = "broadcast";
+  state.selectedWorkerId = null;
   if (!window.GDX_DB) return;
   window.GDX_DB.bookings = [];
   window.GDX_DB.booking_status_history = [];
