@@ -3758,6 +3758,11 @@ body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) #userMainNa
 }
 
 @media (min-width: 1024px) {
+  body:has(#mainViewport[data-screen^="2."]) .topbar-inner.site-container {
+    gap: 8px;
+    padding-inline: 14px;
+  }
+
   body:has(#mainViewport[data-screen^="2."]) #userMainNav {
     flex-wrap: nowrap !important;
     gap: 2px;
@@ -3765,8 +3770,8 @@ body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) #userMainNa
 
   body:has(#mainViewport[data-screen^="2."]) #userMainNav .portal-tab {
     white-space: nowrap;
-    padding: 6px 10px;
-    font-size: 13px;
+    padding: 5px 8px;
+    font-size: 12.5px;
   }
 }
 

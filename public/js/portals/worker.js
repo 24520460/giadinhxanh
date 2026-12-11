@@ -297,6 +297,7 @@ function renderJobList(list, jobs, db, wards, worker) {
   const jobsById = new Map(jobs.map((booking) => [String(booking.booking_id), booking]));
   list.querySelectorAll("[data-job-action]").forEach((button) => {
     const booking = jobsById.get(button.dataset.bookingId);
+    if (!booking?.booking_id) return;
     if (acceptingJobIds.has(button.dataset.bookingId)) setJobActionBusy(button, true);
     button.addEventListener("click", () => {
       if (button.dataset.jobAction === "dismiss") dismissJob(booking.booking_id);
@@ -437,9 +438,10 @@ export async function renderScreen_2_1(container) {
   const dismissedIds = dismissedJobsByPartner.get(String(user.user_id));
   const wardId = state.jobBoardFilter.wardId;
   const wards = Array.isArray(db.wards) && db.wards.length ? db.wards : db.ward ?? [];
-  const filterAndSortJobs = (jobs) => jobs.filter((booking) => {
+  const filterAndSortJobs = (jobs) => (jobs || []).filter((booking) => {
+    if (!booking || booking.booking_id == null) return false;
     const id = String(booking.booking_id);
-    return booking.booking_id != null && booking.status === "pending" &&
+    return booking.status === "pending" &&
       (wardId === "all" || String(booking.ward_id) === String(wardId)) &&
       !excludedIds.has(id) && !dismissedIds?.has(id);
   }).sort((a, b) => {
