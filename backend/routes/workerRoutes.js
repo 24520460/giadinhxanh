@@ -80,6 +80,18 @@ async function handleWorkerRoutes(ctx) {
       return true;
     }
 
+    let wardIds;
+    if (body.ward_ids !== undefined) {
+      if (!Array.isArray(body.ward_ids) || body.ward_ids.some((id) =>
+        (typeof id !== "string" && !Number.isSafeInteger(id)) ||
+        !/^[a-z0-9_-]{1,8}$/i.test(String(id).trim())
+      )) {
+        sendJson(res, 400, { ok: false, error: "Danh sách phường/xã không hợp lệ." });
+        return true;
+      }
+      wardIds = [...new Set(body.ward_ids.map((id) => String(id).trim()))];
+    }
+
     if (isProd) {
       if (!client) {
         sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase ở Production Mode." });
@@ -102,10 +114,40 @@ async function handleWorkerRoutes(ctx) {
         sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ thợ." });
         return true;
       }
-      if (Array.isArray(body.ward_ids)) {
-        await client.from("worker_areas").delete().eq("worker_id", workerId);
-        const pAreas = body.ward_ids.map((wid) => ({ worker_id: workerId, ward_id: String(wid) }));
-        if (pAreas.length > 0) await client.from("worker_areas").insert(pAreas);
+      if (wardIds) {
+        const { data: currentAreas, error: readError } = await client
+          .from("worker_areas").select("ward_id").eq("worker_id", workerId);
+        if (readError) {
+          sendJson(res, 500, { ok: false, error: "Không thể tải khu vực nhận việc hiện tại." });
+          return true;
+        }
+        const current = new Set(currentAreas.map(({ ward_id }) => String(ward_id)));
+        const requested = new Set(wardIds);
+        const additions = wardIds.filter((id) => !current.has(id));
+        const removals = [...current].filter((id) => !requested.has(id));
+
+        if (additions.length) {
+          const { error } = await client.from("worker_areas").upsert(
+            additions.map((ward_id) => ({ worker_id: workerId, ward_id })),
+            { onConflict: "worker_id,ward_id", ignoreDuplicates: true }
+          );
+          if (error) {
+            const invalidWard = error.code === "23503";
+            sendJson(res, invalidWard ? 400 : 500, {
+              ok: false,
+              error: invalidWard ? "Có phường/xã không tồn tại trong danh mục." : "Không thể thêm khu vực nhận việc. Vui lòng thử lại."
+            });
+            return true;
+          }
+        }
+        if (removals.length) {
+          const { error } = await client.from("worker_areas").delete()
+            .eq("worker_id", workerId).in("ward_id", removals);
+          if (error) {
+            sendJson(res, 500, { ok: false, error: "Không thể bỏ khu vực đã chọn trước đó. Vui lòng thử lưu lại." });
+            return true;
+          }
+        }
       }
       sendJson(res, 200, { ok: true, worker_profile: pp, message: "Đã cập nhật hồ sơ thợ vào Supabase." });
       return true;
@@ -116,14 +158,21 @@ async function handleWorkerRoutes(ctx) {
       sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ thợ." });
       return true;
     }
+    if (wardIds) {
+      const knownWards = new Set((db.wards || db.ward || []).map(({ ward_id }) => String(ward_id)));
+      if (wardIds.some((id) => !knownWards.has(id))) {
+        sendJson(res, 400, { ok: false, error: "Có phường/xã không tồn tại trong danh mục." });
+        return true;
+      }
+    }
     if (body.info !== undefined) pp.info = String(body.info).trim();
     if (body.avatar_url !== undefined) pp.avatar_url = String(body.avatar_url).trim();
     pp.updated_at = new Date().toISOString();
 
-    if (Array.isArray(body.ward_ids)) {
+    if (wardIds) {
       db.worker_areas = db.worker_areas.filter((pa) => String(pa.worker_id) !== String(workerId));
-      body.ward_ids.forEach((wid, idx) => {
-        db.worker_areas.push({ area_id: Date.now() + idx, worker_id: workerId, ward_id: String(wid) });
+      wardIds.forEach((ward_id, idx) => {
+        db.worker_areas.push({ area_id: Date.now() + idx, worker_id: workerId, ward_id });
       });
     }
     saveLocalDb(db);

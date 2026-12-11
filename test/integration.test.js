@@ -429,7 +429,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     const headers = { Authorization: `Bearer ${prov2Token}` };
     const info = "Nhận việc theo khu vực đã đăng ký.";
 
-    for (const wardIds of [["27403"], ["27403", "27088"], []]) {
+    for (const wardIds of [["27403"], ["27403", "00112"], []]) {
       const result = await makeRequest("PUT", "/api/worker/capabilities", {
         worker_id: workerId,
         info,
@@ -446,6 +446,48 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       const confirmedWardIds = worker_areas.filter((area) => area.worker_id === workerId).map((area) => area.ward_id);
       assert.deepStrictEqual(confirmedWardIds.sort(), [...wardIds].sort());
     }
+
+    const areaOnly = await makeRequest("PUT", "/api/worker/capabilities", {
+      worker_id: prov1Profile.worker_id,
+      ward_ids: ["00112", "00112"]
+    }, headers);
+    assert.strictEqual(areaOnly.statusCode, 200);
+    assert.strictEqual(areaOnly.data.worker_profile.worker_id, workerId);
+    assert.strictEqual(areaOnly.data.worker_profile.info, info);
+
+    const invalid = await makeRequest("PUT", "/api/worker/capabilities", {
+      ward_ids: ["unknown"]
+    }, headers);
+    assert.strictEqual(invalid.statusCode, 400);
+
+    const bootstrap = await makeRequest("GET", "/api/bootstrap", null, headers);
+    const savedWardIds = bootstrap.data.db.worker_areas
+      .filter((area) => area.worker_id === workerId)
+      .map((area) => area.ward_id);
+    assert.deepStrictEqual(savedWardIds, ["00112"]);
+
+    const scheduled = new Date(Date.now() + 14 * 86400000);
+    scheduled.setUTCDate(scheduled.getUTCDate() + (8 - scheduled.getUTCDay()) % 7);
+    scheduled.setUTCHours(3, 0, 0, 0);
+    const bookingFields = {
+      service_id: 301,
+      ward_id: "00112",
+      scheduled_time: scheduled.toISOString()
+    };
+    const customerHeaders = { Authorization: `Bearer ${custToken}` };
+    const matching = await makeRequest("GET", `/api/bookings/eligible-workers?${new URLSearchParams(bookingFields)}`, null, customerHeaders);
+    assert.strictEqual(matching.statusCode, 200);
+    assert.ok(matching.data.workers.some((worker) => worker.worker_id === workerId));
+
+    const booking = await makeRequest("POST", "/api/bookings", {
+      ...bookingFields,
+      address: "Địa chỉ kiểm thử khu vực mới",
+      worker_id: workerId
+    }, customerHeaders);
+    assert.strictEqual(booking.statusCode, 201);
+    const jobs = await makeRequest("GET", "/api/worker/jobs", null, headers);
+    assert.strictEqual(jobs.statusCode, 200);
+    assert.ok(jobs.data.jobs.some((job) => job.booking_id === booking.data.booking.booking_id));
   });
 
   test("INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token", async () => {

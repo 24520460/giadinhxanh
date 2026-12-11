@@ -79,7 +79,7 @@ async function runWorkerRequest(form, run) {
 
 function requireWorkerWriteSuccess({ response, data }, subject) {
   if (!response) throw new Error(`Không thể kết nối để lưu ${subject}. Vui lòng thử lại.`);
-  if (!response.ok) throw new Error(`Không thể lưu ${subject} (HTTP ${response.status}). Vui lòng thử lại.`);
+  if (!response.ok) throw new Error(data?.error || `Không thể lưu ${subject} (HTTP ${response.status}). Vui lòng thử lại.`);
   if (data?.ok !== true) throw new Error(`Máy chủ chưa xác nhận ${subject} đã lưu. Vui lòng thử lại.`);
   return data;
 }
@@ -1133,9 +1133,9 @@ export function renderScreen_2_4(container) {
     mySvcIds.includes(String(s.service_id)),
   );
 
-  const wards = (db.ward || []).filter((w) =>
-    String(w.provinceId) === "79" || myWardIds.includes(String(w.ward_id)),
-  );
+  const catalogWards = db.wards || db.ward || [];
+  const provinces = db.provinces || db.province || [];
+  const wards = [...catalogWards];
   for (const wardId of new Set(myWardIds)) {
     if (!wards.some((ward) => String(ward.ward_id) === wardId)) {
       wards.push({ ward_id: wardId, name: wardId });
@@ -1198,21 +1198,17 @@ export function renderScreen_2_4(container) {
       <fieldset class="form-stack worker-config-fields">
         <div class="field-group">
           <label class="field-label" for="cfgProvInfo">Giới thiệu kinh nghiệm hiển thị với khách hàng</label>
-          <textarea id="cfgProvInfo" name="info" class="textarea" rows="2" required>${escapeHtml(prov.info)}</textarea>
+          <textarea id="cfgProvInfo" name="info" class="textarea" rows="2">${escapeHtml(prov.info ?? "")}</textarea>
         </div>
 
         <div>
-          <div class="field-label" style="margin-bottom:8px;">Phường / Xã đăng ký hoạt động</div>
-          <div class="choice-grid-3">
-            ${wards.map((ward) => `
-              <label class="choice-card">
-                <input type="checkbox" name="wardIds" value="${escapeHtml(ward.ward_id)}" ${myWardIds.includes(String(ward.ward_id)) ? "checked" : ""}>
-                <div>
-                  <div style="font-weight:600;">${escapeHtml(ward.name)}</div>
-                  <div class="field-hint num">Mã: ${escapeHtml(ward.ward_id)}</div>
-                </div>
-              </label>`).join("")}
-          </div>
+          <label class="field-label" for="workerAreaProvince">Tỉnh / Thành phố hoạt động</label>
+          <select id="workerAreaProvince" class="input">
+            <option value="">Khu vực đã chọn</option>
+            ${provinces.map((province) => `<option value="${escapeHtml(province.provinceId)}">${escapeHtml(province.name)}</option>`).join("")}
+          </select>
+          <p class="field-hint" data-worker-area-count aria-live="polite"></p>
+          <div class="choice-grid-3" data-worker-ward-choices aria-label="Phường / Xã đăng ký hoạt động"></div>
         </div>
       </fieldset>
 
@@ -1231,8 +1227,35 @@ export function renderScreen_2_4(container) {
   </div>
 `;
   const form = container.querySelector("#v3WorkerConfigPanel");
-  const formState = { session: getWorkerSession(prov), submittedConfig: null };
+  const formState = { session: getWorkerSession(prov), submittedConfig: null, selectedWards: new Set(myWardIds) };
   workerForms.set(form, formState);
+  const provincePicker = form.querySelector("#workerAreaProvince");
+  const wardChoices = form.querySelector("[data-worker-ward-choices]");
+  const count = form.querySelector("[data-worker-area-count]");
+  const renderWards = () => {
+    const visible = provincePicker.value
+      ? wards.filter((ward) => String(ward.provinceId) === provincePicker.value)
+      : wards.filter((ward) => formState.selectedWards.has(String(ward.ward_id)));
+    count.textContent = `Đã chọn ${formState.selectedWards.size} phường/xã`;
+    wardChoices.innerHTML = visible.map((ward) => `
+      <label class="choice-card">
+        <input type="checkbox" name="wardIds" value="${escapeHtml(ward.ward_id)}" ${formState.selectedWards.has(String(ward.ward_id)) ? "checked" : ""}>
+        <span>${escapeHtml(ward.name)} <span class="field-hint num">(${escapeHtml(ward.ward_id)})</span></span>
+      </label>`).join("") || `<p class="field-hint">${provincePicker.value
+        ? "Chưa có phường/xã trong danh mục của tỉnh/thành phố này."
+        : "Chọn tỉnh/thành phố để thêm phường/xã nhận việc."}</p>`;
+  };
+  const firstSavedWard = wards.find((ward) => formState.selectedWards.has(String(ward.ward_id)));
+  provincePicker.value = String(firstSavedWard?.provinceId ?? "");
+  if (provincePicker.selectedIndex < 0) provincePicker.selectedIndex = 0;
+  provincePicker.addEventListener("change", renderWards);
+  wardChoices.addEventListener("change", ({ target }) => {
+    if (target.name !== "wardIds") return;
+    if (target.checked) formState.selectedWards.add(target.value);
+    else formState.selectedWards.delete(target.value);
+    count.textContent = `Đã chọn ${formState.selectedWards.size} phường/xã`;
+  });
+  renderWards();
   form.querySelector("[data-worker-sync-retry]").addEventListener("click", () => {
     if (formState.submittedConfig) {
       return runWorkerRequest(form, (session) => verifyWorkerConfig(form, session, formState.submittedConfig));
@@ -1268,7 +1291,7 @@ async function verifyWorkerConfig(form, session, submittedConfig) {
   const confirmedWardIds = new Set(areas.map((area) => String(area.ward_id)));
   const matchesAreas = confirmedWardIds.size === submittedConfig.ward_ids.length &&
     submittedConfig.ward_ids.every((id) => confirmedWardIds.has(id));
-  if (snapshot.profile.info !== submittedConfig.info || !matchesAreas) {
+  if ((snapshot.profile.info ?? "") !== submittedConfig.info || !matchesAreas) {
     reportWorkerConfigWarning(form, "Máy chủ đã phản hồi yêu cầu lưu, nhưng mô tả hoặc khu vực đọc lại chưa khớp.");
     return;
   }
@@ -1289,7 +1312,7 @@ async function verifyWorkerConfig(form, session, submittedConfig) {
   if (form.isConnected) {
     form.querySelector("[data-worker-sync-warning]").hidden = true;
     if (form.elements.info.value.trim() === submittedConfig.info) {
-      form.elements.info.value = snapshot.profile.info;
+      form.elements.info.value = snapshot.profile.info ?? "";
     }
     document.getElementById("workerConfigAreaLabel").textContent = workerAreaLabel([...confirmedWardIds]);
   } else if (state.currentScreen === "2.4") {
@@ -1304,10 +1327,7 @@ export function saveWorkerConfig(form) {
     formState.submittedConfig = null;
     form.querySelector("[data-worker-sync-warning]").hidden = true;
     const info = form.elements.info.value.trim();
-    if (!info) throw new Error("Vui lòng nhập mô tả kinh nghiệm.");
-
-    const wardIds = new Set(Array.from(form.querySelectorAll('input[name="wardIds"]:checked'), (input) => input.value));
-    const config = { worker_id: session.workerId, info, ward_ids: [...wardIds] };
+    const config = { worker_id: session.workerId, info, ward_ids: [...formState.selectedWards] };
     const result = await apiRequestWithResponse("/api/worker/capabilities", {
       method: "PUT",
       body: JSON.stringify(config),
