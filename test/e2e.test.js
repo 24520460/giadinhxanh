@@ -206,7 +206,37 @@ describe("E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals)", 
       assert.strictEqual(booking.status, expectedStatus);
     }
 
-    await clickBookingAction("accept", `.v3-jobs-list[aria-busy="false"] [data-job-action="accept"][data-booking-id="${createdId}"]`, "confirmed");
+    const acceptSelector = `.v3-jobs-list[aria-busy="false"] [data-job-action="accept"][data-booking-id="${createdId}"]`;
+    await workerPage.waitForSelector(acceptSelector, { visible: true, timeout: 8000 });
+
+    // Let a poll from a previous job-board render arrive after the new list is visible.
+    await workerPage.evaluate(() => window.GDXApp.setJobBoardWard("00000"));
+    await workerPage.waitForSelector('.v3-jobs-list[aria-busy="false"] .empty-state-card', { timeout: 8000 });
+    let delayedPoll;
+    const interceptPoll = request => {
+      if (!delayedPoll && new URL(request.url()).pathname === "/api/worker/jobs") {
+        delayedPoll = request;
+        return;
+      }
+      return request.continue();
+    };
+    await workerPage.setRequestInterception(true);
+    workerPage.on("request", interceptPoll);
+    try {
+      await workerPage.waitForRequest(r => new URL(r.url()).pathname === "/api/worker/jobs", { timeout: 20000 });
+      await workerPage.evaluate(() => window.GDXApp.setJobBoardWard("all"));
+      await workerPage.waitForSelector(acceptSelector, { visible: true, timeout: 8000 });
+      await Promise.all([
+        workerPage.waitForResponse(response => response.request() === delayedPoll, { timeout: 8000 }),
+        delayedPoll.continue(),
+      ]);
+      await workerPage.waitForNetworkIdle({ timeout: 8000 });
+    } finally {
+      workerPage.off("request", interceptPoll);
+      await workerPage.setRequestInterception(false);
+    }
+
+    await clickBookingAction("accept", acceptSelector, "confirmed");
     await clickBookingAction("start", '[data-shift-action="start"]', "in_progress");
     await workerPage.locator('[data-shift-action="2.8"]').setTimeout(8000).click();
     await clickBookingAction("complete", `#appModal[open] [data-shift-complete-id="${createdId}"]`, "completed");

@@ -464,16 +464,17 @@ export async function renderScreen_2_1(container) {
     renderJobList(list, availableJobs, db, wards, displayedProfile);
   }
   const refreshSession = { authToken, userId: user.user_id, workerId: worker.worker_id };
-  jobBoardRefreshTimer = setInterval(async () => {
-    if (state.currentScreen !== "2.1" || state.authToken !== refreshSession.authToken ||
-      String(state.currentUser?.user_id) !== String(refreshSession.userId)) {
-      clearInterval(jobBoardRefreshTimer);
-      jobBoardRefreshTimer = null;
+  const isCurrentBoard = () => container.firstElementChild === page &&
+    state.currentScreen === "2.1" && state.isProduction === isProduction &&
+    isCurrentJobBoardPartner(refreshSession);
+  const refreshTimer = setInterval(async () => {
+    if (!isCurrentBoard()) {
+      clearInterval(refreshTimer);
+      if (jobBoardRefreshTimer === refreshTimer) jobBoardRefreshTimer = null;
       return;
     }
     const refreshed = await apiRequest("/api/worker/jobs", { cache: "no-store" });
-    if (refreshed?.ok !== true || !Array.isArray(refreshed.jobs) ||
-      state.currentScreen !== "2.1" || state.authToken !== refreshSession.authToken) return;
+    if (!isCurrentBoard() || refreshed?.ok !== true || !Array.isArray(refreshed.jobs)) return;
     availableJobs = filterAndSortJobs(refreshed.jobs);
     jobBoardPartner = { ...refreshSession, jobsById: new Map(availableJobs.map((booking) => [String(booking.booking_id), booking])) };
     if (availableJobs.length) renderJobList(list, availableJobs, db, wards, displayedProfile);
@@ -481,6 +482,7 @@ export async function renderScreen_2_1(container) {
       detail: "Đơn sẽ tự xuất hiện khi có khách đặt lịch phù hợp.", retry: true,
     });
   }, 15000);
+  jobBoardRefreshTimer = refreshTimer;
 }
 
 export function setJobBoardWard(wardId) {
