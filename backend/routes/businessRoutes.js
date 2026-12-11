@@ -4,6 +4,7 @@ const { isValidPhoneVN, isValidEmail, validateNonNegativeAmount } = require("../
 const { requireAuthAsync } = require("../middleware/auth");
 const { saveLocalDb, computeWorkerPublicProfiles } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
+const { provisionBusinessStaff } = require("../services/businessStaff");
 
 function stripPassword(user) {
   if (!user || typeof user !== "object") return user;
@@ -42,7 +43,7 @@ async function resolveBusinessSupabase(client, user, requestedBusinessId = null)
 }
 
 async function handleBusinessRoutes(ctx) {
-  const { req, res, method, pathname, isProd, db, client } = ctx;
+  const { req, res, method, pathname, isProd, db, client, config } = ctx;
 
   // POST /api/onboarding/business — Thiết lập / Đăng ký hồ sơ Công ty (0.3 mới)
   if (method === "POST" && pathname === "/api/onboarding/business") {
@@ -166,13 +167,13 @@ async function handleBusinessRoutes(ctx) {
     const body = await parseBody(req);
     const fullName = String(body.full_name || "").trim();
     const phone = String(body.phone_number || "").trim();
-    const email = String(body.email || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
     const idCard = String(body.id_card_number || "").trim();
-    const password = String(body.password || "123456").trim();
+    const password = String(body.password || (isProd ? "" : "123456")).trim();
     const info = String(body.info || "").trim();
     const avatarUrl = String(body.avatar_url || "/assets/worker-lan.jpg").trim();
-    const serviceIds = Array.isArray(body.service_ids) ? body.service_ids : [];
-    const wardIds = Array.isArray(body.ward_ids) ? body.ward_ids : [];
+    const serviceIds = Array.isArray(body.service_ids) ? [...new Set(body.service_ids.map(String))] : [];
+    const wardIds = Array.isArray(body.ward_ids) ? [...new Set(body.ward_ids.map(String))] : [];
 
     if (!fullName || !phone || !idCard) {
       sendJson(res, 400, { ok: false, error: "Họ tên, Số điện thoại và Số CCCD của nhân viên là bắt buộc." });
@@ -201,20 +202,42 @@ async function handleBusinessRoutes(ctx) {
         sendJson(res, 403, { ok: false, error: "Công ty chưa được Admin xác minh nên chưa thể thêm nhân viên." });
         return true;
       }
-      const { data: dupPhone } = await client.from("users").select("user_id").eq("phone_number", phone).maybeSingle();
-      if (dupPhone) {
-        sendJson(res, 409, { ok: false, error: "Số điện thoại đã tồn tại trong hệ thống." });
+      if (!config?.supabaseServiceKey || !client.auth?.admin) {
+        sendJson(res, 503, { ok: false, error: "Máy chủ chưa được cấu hình để tạo tài khoản nhân viên." });
         return true;
       }
-      const { data: dupCccd } = await client.from("worker_profiles").select("worker_id").eq("id_card_number", idCard).maybeSingle();
-      if (dupCccd) {
-        sendJson(res, 409, { ok: false, error: "Số CCCD đã tồn tại trong hồ sơ nhân viên khác." });
+      const [phoneCheck, identityCheck] = await Promise.all([
+        client.from("users").select("user_id, full_name, phone_number, role, is_active").eq("phone_number", phone).maybeSingle(),
+        client.from("worker_profiles").select("*").eq("id_card_number", idCard).maybeSingle()
+      ]);
+      if (phoneCheck.error || identityCheck.error) {
+        sendJson(res, 500, { ok: false, error: "Không thể kiểm tra số điện thoại và CCCD. Vui lòng thử lại." });
         return true;
+      }
+      const dupPhone = phoneCheck.data;
+      const dupCccd = identityCheck.data;
+      let existing;
+      if (dupPhone || dupCccd) {
+        // Older versions could save a staff profile without its login identity.
+        if (dupPhone?.role === "worker" && dupCccd?.user_id === dupPhone.user_id &&
+          String(dupCccd.business_id) === String(comp.business_id)) {
+          const account = await client.auth.admin.getUserById(dupPhone.user_id);
+          if (account.error?.status === 404) existing = { user: dupPhone, profile: dupCccd };
+          else if (account.error) {
+            sendJson(res, 503, { ok: false, error: "Không thể kiểm tra tài khoản nhân viên hiện có." });
+            return true;
+          }
+        }
+        if (!existing) {
+          sendJson(res, 409, {
+            ok: false,
+            error: dupPhone ? "Số điện thoại đã tồn tại trong hệ thống." : "Số CCCD đã tồn tại trong hồ sơ nhân viên khác."
+          });
+          return true;
+        }
       }
       const nowIso = new Date().toISOString();
-      const newUserId = crypto.randomUUID();
-      const newUserRow = {
-        user_id: newUserId,
+      const user = {
         full_name: fullName,
         phone_number: phone,
         role: "worker",
@@ -222,13 +245,7 @@ async function handleBusinessRoutes(ctx) {
         created_at: nowIso,
         updated_at: nowIso
       };
-      const { data: createdUser, error: uErr } = await client.from("users").insert([newUserRow]).select().single();
-      if (uErr) {
-        sendJson(res, 500, { ok: false, error: uErr.message });
-        return true;
-      }
-      const newProvRow = {
-        user_id: newUserId,
+      const profile = {
         business_id: comp.business_id,
         info: info || `Nhân viên kỹ thuật thuộc ${comp.business_name}`,
         id_card_number: idCard,
@@ -242,28 +259,29 @@ async function handleBusinessRoutes(ctx) {
         created_at: nowIso,
         updated_at: nowIso
       };
-      const { data: createdProv, error: pErr } = await client.from("worker_profiles").insert([newProvRow]).select().single();
-      if (pErr) {
-        sendJson(res, 500, { ok: false, error: pErr.message });
+      const targetWards = wardIds.length ? wardIds : comp.ward_id ? [String(comp.ward_id)] : [];
+      const created = await provisionBusinessStaff(client, {
+        user, profile, email: email || `${phone}@giadinhxanh.vn`, password, serviceIds,
+        wardIds: targetWards, existing
+      });
+      if (created.error) {
+        sendJson(res, created.status, { ok: false, error: created.error });
         return true;
       }
-      if (serviceIds.length > 0) {
-        await client.from("worker_services").insert(serviceIds.map((sid) => ({ worker_id: createdProv.worker_id, service_id: sid })));
-      }
-      const targetWards = wardIds.length > 0 ? wardIds : [comp.ward_id || "27403"];
-      if (targetWards.length > 0) {
-        await client.from("worker_areas").insert(targetWards.map((wid) => ({ worker_id: createdProv.worker_id, ward_id: String(wid) })));
-      }
+      const workerId = created.workerProfile.worker_id;
       await logAudit(null, {
         actor_id: businessUser.user_id,
-        action: "BUSINESS_CREATE_WORKER",
+        action: existing ? "BUSINESS_RESTORE_WORKER_LOGIN" : "BUSINESS_CREATE_WORKER",
         target_entity: "worker_profiles",
-        target_id: createdProv.worker_id,
+        target_id: workerId,
         details: { business_id: comp.business_id, full_name: fullName },
         isProd: true,
         client
       });
-      sendJson(res, 201, { ok: true, user: stripPassword(createdUser), worker_profile: createdProv });
+      sendJson(res, created.status, {
+        ok: true, user: stripPassword(created.user), worker_profile: created.workerProfile,
+        ...(existing ? { restored_login: true } : { service_ids: serviceIds })
+      });
       return true;
     }
 
@@ -330,7 +348,7 @@ async function handleBusinessRoutes(ctx) {
     });
 
     if (!Array.isArray(db.worker_areas)) db.worker_areas = [];
-    const targetWards = wardIds.length > 0 ? wardIds : [comp.ward_id || "27403"];
+    const targetWards = wardIds.length ? wardIds : comp.ward_id ? [String(comp.ward_id)] : [];
     targetWards.forEach((wid, idx) => {
       db.worker_areas.push({
         area_id: Date.now() + 100 + idx,
@@ -350,7 +368,7 @@ async function handleBusinessRoutes(ctx) {
     });
     saveLocalDb(db);
 
-    sendJson(res, 201, { ok: true, user: stripPassword(newUser), worker_profile: newProv });
+    sendJson(res, 201, { ok: true, user: stripPassword(newUser), worker_profile: newProv, service_ids: serviceIds });
     return true;
   }
 

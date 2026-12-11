@@ -764,6 +764,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
       business_id: newCompId,
       full_name: 'Thợ Công Ty Mới',
       phone_number: '0908333444',
+      password: 'WorkerTest!2026',
       id_card_number: '079098007766',
       info: 'Thợ lành nghề 3 năm kinh nghiệm',
       service_ids: [createdSvcId],
@@ -771,6 +772,12 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     }, compAuth);
     assert.strictEqual(createProv.statusCode, 201);
     const newProvId = createProv.data.worker_profile.worker_id;
+    assert.ok(!Object.hasOwn(createProv.data.user, 'password'));
+    const workerLogin = await makeRequest('POST', '/api/auth/login', {
+      identifier: '0908333444', password: 'WorkerTest!2026'
+    });
+    assert.strictEqual(workerLogin.statusCode, 200);
+    assert.strictEqual(workerLogin.data.worker_profile.worker_id, newProvId);
 
     const banRes = await makeRequest('PATCH', `/api/business/workers/${newProvId}/toggle-ban`, {
       business_id: newCompId

@@ -9,6 +9,7 @@ const auth = require("../backend/middleware/auth");
 const { autoExpirePendingBookings } = require("../backend/services/bookingService");
 const { handleWorkerCalendar } = require("../backend/services/workerCalendar");
 const { bookingWindow, fitsWorkingHours } = require("../backend/services/workerAvailability");
+const { provisionBusinessStaff } = require("../backend/services/businessStaff");
 const { migrateLocalTerminology } = require("../backend/utils/terminology");
 const dbMock = require("../shared/db-mock");
 
@@ -26,6 +27,67 @@ function createMockRes() {
     }
   };
 }
+
+test("Business provisions a real login before saving the worker and rolls it back if assignments fail", async () => {
+  const authId = "9591ef98-b28c-4e62-8d9a-bd7941e34e38";
+  const staffId = "971707f9-8e97-4b32-9cf9-3eee82d0ea8f";
+  const input = {
+    email: "staff@example.test", password: "StaffTest!2026",
+    user: { full_name: "Test Staff", phone_number: "0908123123", role: "worker" },
+    profile: { business_id: "business-uuid" }, serviceIds: ["service-uuid"], wardIds: ["27403"]
+  };
+  for (const failingWard of [false, true]) {
+    const events = [];
+    const client = {
+      auth: { admin: {
+        async createUser(params) {
+          assert.strictEqual(params.email, input.email);
+          assert.strictEqual(params.password, input.password);
+          events.push("auth");
+          return { data: { user: { id: authId } } };
+        },
+        async deleteUser(id) {
+          assert.strictEqual(id, authId);
+          events.push("delete-auth");
+          return {};
+        }
+      } },
+      from(table) {
+        const insert = (row) => {
+          events.push(table);
+          if (table === "worker_services") {
+            assert.deepStrictEqual(row, [{ worker_id: staffId, service_id: "service-uuid" }]);
+            return {};
+          }
+          if (table === "worker_areas") {
+            assert.deepStrictEqual(row, [{ worker_id: staffId, ward_id: "27403" }]);
+            return failingWard ? { error: { code: "23503" } } : {};
+          }
+          assert.strictEqual(row.user_id, authId);
+          const data = table === "worker_profiles" ? { ...row, worker_id: staffId } : row;
+          return { select: () => ({ single: async () => ({ data }) }) };
+        };
+        return {
+          insert,
+          upsert: insert,
+          delete: () => ({ eq: async (_column, id) => {
+            assert.strictEqual(id, authId);
+            events.push("delete-public");
+            return {};
+          } })
+        };
+      }
+    };
+    const result = await provisionBusinessStaff(client, input);
+    assert.strictEqual(result.status, failingWard ? 400 : 201);
+    assert.deepStrictEqual(events, ["auth", "users", "worker_profiles", "worker_services", "worker_areas",
+      ...(failingWard ? ["delete-public", "delete-auth"] : [])]);
+    if (!failingWard) {
+      assert.strictEqual(result.user.user_id, result.workerProfile.user_id);
+      assert.ok(!Object.hasOwn(result.user, "password"));
+    }
+  }
+});
 
 test("Worker area search combines both HCM codes and finds modern wards by former districts", async () => {
   const { buildWorkerAreaCatalog, workerAreaMatches, workerAreaSearchTerms } = await import(

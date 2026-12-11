@@ -1,9 +1,9 @@
 import { apiRequest, refreshClientPublicWorkers } from "../core/api.js";
-import { escapeQuotes, formatCccd, formatDateTime, formatMoney, shortCode } from "../core/formatters.js";
+import { escapeHtml, escapeQuotes, formatCccd, formatDateTime, formatMoney, inlineIdentifier, shortCode } from "../core/formatters.js";
 import { go } from "../core/router.js";
 import { state } from "../core/state.js";
 import { closeModal } from "../shared/modal.js";
-import { showToast } from "../shared/ui-utils.js";
+import { Icons, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
 
 // =====================================================================
 // SCREEN RENDERERS: PHÂN HỆ 4 (BUSINESS PORTAL: 4.1 – 4.3)
@@ -33,18 +33,18 @@ export function renderScreen_4_1(container) {
   const db = window.GDX_DB;
   const comp = getActiveBusinessProfile();
   const myStaff = (db.worker_profiles || []).filter(
-    (p) => Number(p.business_id) === Number(comp.business_id),
+    (p) => String(p.business_id) === String(comp.business_id),
   );
-  const myStaffIds = myStaff.map((p) => Number(p.worker_id));
+  const myStaffIds = myStaff.map((p) => String(p.worker_id));
   const myServices = (db.services || []).filter(
-    (s) => Number(s.business_id) === Number(comp.business_id),
+    (s) => String(s.business_id) === String(comp.business_id),
   );
-  const mySvcIds = myServices.map((s) => Number(s.service_id));
+  const mySvcIds = myServices.map((s) => String(s.service_id));
   const myBookings = (db.bookings || []).filter(
     (b) =>
-      Number(b.business_id) === Number(comp.business_id) ||
-      myStaffIds.includes(Number(b.worker_id)) ||
-      mySvcIds.includes(Number(b.service_id)),
+      String(b.business_id) === String(comp.business_id) ||
+      myStaffIds.includes(String(b.worker_id)) ||
+      mySvcIds.includes(String(b.service_id)),
   );
   const revenue = myBookings
     .filter((b) => b.payment_status === "paid" || b.status === "completed")
@@ -147,10 +147,10 @@ export function renderScreen_4_1(container) {
             : myBookings
                 .map((b) => {
                   const svc = (db.services || []).find(
-                    (s) => Number(s.service_id) === Number(b.service_id),
+                    (s) => String(s.service_id) === String(b.service_id),
                   );
                   const prov = (db.worker_profiles || []).find(
-                    (p) => Number(p.worker_id) === Number(b.worker_id),
+                    (p) => String(p.worker_id) === String(b.worker_id),
                   );
                   const provUser = prov
                     ? (db.users || []).find(
@@ -190,7 +190,7 @@ export function renderScreen_4_2(container) {
   const db = window.GDX_DB;
   const comp = getActiveBusinessProfile();
   const allStaff = (db.worker_profiles || []).filter(
-    (p) => Number(p.business_id) === Number(comp.business_id),
+    (p) => String(p.business_id) === String(comp.business_id),
   );
   const kw = (state.businessStaffFilter || "").trim().toLowerCase();
   const staffList = allStaff.filter((p) => {
@@ -233,20 +233,20 @@ export function renderScreen_4_2(container) {
           const isActive = u ? u.is_active !== false : true;
           const assignedIds = (db.worker_services || [])
             .filter(
-              (ps) => Number(ps.worker_id) === Number(p.worker_id),
+              (ps) => String(ps.worker_id) === String(p.worker_id),
             )
-            .map((ps) => Number(ps.service_id));
+            .map((ps) => String(ps.service_id));
           const assignedSvcs = (db.services || []).filter((s) =>
-            assignedIds.includes(Number(s.service_id)),
+            assignedIds.includes(String(s.service_id)),
           );
 
           return `
           <article class="v3-kyc-row">
-            <img src="${p.avatar_url || "/assets/worker-lan.jpg"}" onerror="this.onerror=null; this.src='/assets/worker-lan.jpg';" alt="${u ? u.full_name : "Thợ"}" class="v3-kyc-avatar" style="object-fit:cover;">
+            <img src="${escapeHtml(p.avatar_url || "/assets/worker-lan.jpg")}" onerror="this.onerror=null; this.src='/assets/worker-lan.jpg';" alt="${escapeHtml(u ? u.full_name : "Thợ")}" class="v3-kyc-avatar" style="object-fit:cover;">
 
             <div class="v3-kyc-info">
               <div class="v3-kyc-name">
-                ${u ? u.full_name : `Nhân viên #${shortCode(p.worker_id)}`} &middot;
+                ${escapeHtml(u ? u.full_name : `Nhân viên #${shortCode(p.worker_id)}`)} &middot;
                 <span class="num" style="font-weight:600; color:var(--app-faint);">&#9733; ${Number(p.average_rating || 5).toFixed(2)}</span>
               </div>
               <div class="v3-kyc-meta">
@@ -264,10 +264,10 @@ export function renderScreen_4_2(container) {
             </div>
 
             <div class="v3-kyc-actions">
-              <button type="button" class="v3-kyc-btn-light" onclick="GDXApp.openModal('4.4', {workerId: ${p.worker_id}})">
+              <button type="button" class="v3-kyc-btn-light" onclick="GDXApp.openModal('4.4', {workerId: ${inlineIdentifier(p.worker_id)}})">
                 Phân công
               </button>
-              <button type="button" class="${isActive ? "v3-kyc-btn-danger" : "v3-kyc-btn-primary"}" onclick="GDXApp.businessToggleWorkerBan(${p.worker_id})">
+              <button type="button" class="${isActive ? "v3-kyc-btn-danger" : "v3-kyc-btn-primary"}" onclick="GDXApp.businessToggleWorkerBan(${inlineIdentifier(p.worker_id)})">
                 ${isActive ? "Khóa (Ban)" : "Mở khóa"}
               </button>
             </div>
@@ -297,22 +297,25 @@ export function setBusinessStaffFilter(val) {
 export async function businessToggleWorkerBan(workerId) {
   const db = window.GDX_DB;
   const prov = (db.worker_profiles || []).find(
-    (p) => Number(p.worker_id) === Number(workerId),
+    (p) => String(p.worker_id) === String(workerId),
   );
   if (!prov) return;
   const u = (db.users || []).find(
     (x) => String(x.user_id) === String(prov.user_id),
   );
-  if (u) {
-    u.is_active = !u.is_active;
-  }
-  refreshClientPublicWorkers();
-  await apiRequest(`/api/business/workers/${workerId}/toggle-ban`, {
+  const result = await apiRequest(`/api/business/workers/${encodeURIComponent(workerId)}/toggle-ban`, {
     method: "PATCH",
     body: JSON.stringify({ business_id: prov.business_id }),
   });
+  if (!result?.ok) {
+    showToast(result?.error || "Không cập nhật được trạng thái nhân viên.", { error: true });
+    return;
+  }
+  if (u) u.is_active = result.is_active;
+  if (result.worker_profile) Object.assign(prov, result.worker_profile);
+  if (!state.isProduction) refreshClientPublicWorkers();
   showToast(
-    `Nhân viên ${u ? u.full_name : `#${workerId}`}: ${!u || u.is_active ? "Đã mở khóa tài khoản" : "Đã khóa tài khoản"}`,
+    `Nhân viên ${u ? u.full_name : `#${workerId}`}: ${result.is_active ? "Đã mở khóa tài khoản" : "Đã khóa tài khoản"}`,
   );
   if (state.currentScreen === "4.2") go("4.2");
 }
@@ -392,14 +395,14 @@ export function renderModal_4_4(el, params = {}) {
   const db = window.GDX_DB;
   const comp = getActiveBusinessProfile();
   const businessSvcs = (db.services || []).filter(
-    (s) => Number(s.business_id) === Number(comp.business_id),
+    (s) => String(s.business_id) === String(comp.business_id),
   );
   const svcsToShow =
     businessSvcs.length > 0 ? businessSvcs : db.services || [];
 
   if (params.workerId) {
     const prov = (db.worker_profiles || []).find(
-      (p) => Number(p.worker_id) === Number(params.workerId),
+      (p) => String(p.worker_id) === String(params.workerId),
     );
     const u = prov
       ? (db.users || []).find(
@@ -407,8 +410,8 @@ export function renderModal_4_4(el, params = {}) {
         )
       : null;
     const assignedIds = (db.worker_services || [])
-      .filter((ps) => Number(ps.worker_id) === Number(params.workerId))
-      .map((ps) => Number(ps.service_id));
+      .filter((ps) => String(ps.worker_id) === String(params.workerId))
+      .map((ps) => String(ps.service_id));
 
     el.innerHTML = `
     <div class="modal-header">
@@ -418,14 +421,14 @@ export function renderModal_4_4(el, params = {}) {
       </div>
       <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
     </div>
-    <form onsubmit="event.preventDefault(); GDXApp.businessUpdateWorkerServices(${params.workerId}, this);">
+    <form onsubmit="event.preventDefault(); GDXApp.businessUpdateWorkerServices(${inlineIdentifier(params.workerId)}, this);">
       <div class="modal-body form-stack">
         <div class="choice-grid-2">
           ${svcsToShow
             .map(
               (s) => `
             <label class="choice-card">
-              <input type="checkbox" name="serviceIds" value="${s.service_id}" ${assignedIds.includes(Number(s.service_id)) ? "checked" : ""}>
+              <input type="checkbox" name="serviceIds" value="${escapeHtml(s.service_id)}" ${assignedIds.includes(String(s.service_id)) ? "checked" : ""}>
               <div>
                 <div style="font-weight:600;">${s.title}</div>
                 <div class="field-hint num">${formatMoney(s.price)}</div>
@@ -447,8 +450,8 @@ export function renderModal_4_4(el, params = {}) {
   el.innerHTML = `
   <div class="modal-header">
     <div>
-      <div class="modal-title">4.4. Thêm Hồ sơ Nhân viên Thợ mới</div>
-      <div class="field-hint">Tạo tài khoản role: worker thuộc ${comp.business_name} (#${shortCode(comp.business_id)})</div>
+      <div class="modal-title">Thêm nhân viên</div>
+      <div class="field-hint">Tạo tài khoản đăng nhập cho nhân viên của ${escapeHtml(comp.business_name)}.</div>
     </div>
     <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
   </div>
@@ -472,7 +475,7 @@ export function renderModal_4_4(el, params = {}) {
         <div class="field-group">
           <label class="field-label" for="cpProvPass">Mật khẩu cấp cho Thợ</label>
           <div class="pw-input-wrap">
-            <input type="password" id="cpProvPass" name="password" class="input" value="123456" minlength="6" required>
+            <input type="password" id="cpProvPass" name="password" class="input" minlength="6" autocomplete="new-password" required>
             <button type="button" class="btn-toggle-pw" onclick="GDXApp.togglePasswordVisibility('cpProvPass', this)" aria-label="Hiển thị mật khẩu">
               ${Icons.eye()}
             </button>
@@ -484,7 +487,7 @@ export function renderModal_4_4(el, params = {}) {
       </div>
       <div class="field-group">
         <label class="field-label" for="cpProvInfo">Mô tả kinh nghiệm chuyên môn</label>
-        <textarea id="cpProvInfo" name="info" class="textarea" rows="2" required>Nhân viên kỹ thuật chính thức của ${comp.business_name}, tác phong chuẩn mực.</textarea>
+        <textarea id="cpProvInfo" name="info" class="textarea" rows="2">${escapeHtml(`Nhân viên kỹ thuật của ${comp.business_name}.`)}</textarea>
       </div>
       <div class="field-group">
         <label class="field-label">Phân công dịch vụ đảm nhiệm</label>
@@ -493,7 +496,7 @@ export function renderModal_4_4(el, params = {}) {
             .map(
               (s) => `
             <label class="choice-card">
-              <input type="checkbox" name="serviceIds" value="${s.service_id}" checked>
+              <input type="checkbox" name="serviceIds" value="${escapeHtml(s.service_id)}" checked>
               <span style="font-size:13.5px; font-weight:600;">${s.title}</span>
             </label>`,
             )
@@ -501,56 +504,56 @@ export function renderModal_4_4(el, params = {}) {
         </div>
       </div>
     </div>
+    <p id="businessWorkerAddError" class="accessible-error" role="alert" data-validation-error></p>
     <div class="modal-footer">
       <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
-      <button type="submit" class="btn btn-primary">Tạo hồ sơ Thợ &rarr;</button>
+      <button type="submit" class="btn btn-primary" data-pending-action="business-add-worker">Tạo hồ sơ Thợ &rarr;</button>
     </div>
   </form>
 `;
 }
 
 export async function businessAddWorker(form) {
-  const db = window.GDX_DB;
-  const comp = getActiveBusinessProfile();
-  const serviceIds = Array.from(
-    form.querySelectorAll('input[name="serviceIds"]:checked'),
-  ).map((el) => Number(el.value));
-  const payload = {
-    business_id: comp.business_id,
-    full_name: form.full_name.value.trim(),
-    phone_number: form.phone_number.value.trim(),
-    email: form.email ? form.email.value.trim() : "",
-    password: form.password ? form.password.value : "123456",
-    id_card_number: form.id_card_number.value.trim(),
-    info: form.info.value.trim(),
-    service_ids: serviceIds,
-    ward_ids: ["27403"],
-  };
-
-  const res = await apiRequest("/api/business/workers", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-
-  if (res && res.ok && res.worker_profile && res.user) {
-    db.users.push(res.user);
-    db.worker_profiles.push(res.worker_profile);
-    serviceIds.forEach((sid) => {
-      db.worker_services.push({
-        worker_id: res.worker_profile.worker_id,
-        service_id: sid,
-      });
+  if (!isCurrentForm(form)) return;
+  return withPendingAction("business-add-worker", "Đang tạo tài khoản…", async () => {
+    const feedback = form.querySelector("#businessWorkerAddError");
+    setAccessibleError(feedback, "");
+    const comp = getActiveBusinessProfile();
+    const token = state.authToken;
+    const fields = form.elements;
+    const res = await apiRequest("/api/business/workers", {
+      method: "POST",
+      body: JSON.stringify({
+        business_id: comp.business_id,
+        full_name: fields.full_name.value.trim(),
+        phone_number: fields.phone_number.value.trim(),
+        email: fields.email.value.trim(),
+        password: fields.password.value,
+        id_card_number: fields.id_card_number.value.trim(),
+        info: fields.info.value.trim(),
+        service_ids: Array.from(form.querySelectorAll('input[name="serviceIds"]:checked'), (input) => input.value),
+      }),
     });
-    refreshClientPublicWorkers();
-    closeModal();
-    showToast(`Đã thêm nhân viên Thợ ${res.user.full_name}!`);
+    if (state.authToken !== token) return;
+    if (!res?.ok || !res.worker_profile || !res.user) {
+      showRequestError(feedback, res?.error || "Không thể tạo hồ sơ nhân viên. Vui lòng thử lại.");
+      return;
+    }
+    if (String(getActiveBusinessProfile().business_id) !== String(res.worker_profile.business_id)) return;
+
+    const db = window.GDX_DB;
+    const { worker_id: workerId } = res.worker_profile;
+    db.users = (db.users || []).filter((user) => String(user.user_id) !== String(res.user.user_id)).concat(res.user);
+    db.worker_profiles = (db.worker_profiles || []).filter((p) => String(p.worker_id) !== String(workerId)).concat(res.worker_profile);
+    if (Array.isArray(res.service_ids)) {
+      db.worker_services = (db.worker_services || []).filter((row) => String(row.worker_id) !== String(workerId))
+        .concat(res.service_ids.map((service_id) => ({ worker_id: workerId, service_id })));
+    }
+    if (!state.isProduction) refreshClientPublicWorkers();
+    if (isCurrentForm(form)) closeModal();
+    showToast(res.restored_login ? `Đã cấp tài khoản đăng nhập cho ${res.user.full_name}.` : `Đã thêm nhân viên ${res.user.full_name}.`);
     if (state.currentScreen === "4.2") go("4.2");
-  } else {
-    showToast(
-      (res && res.error) ||
-        "Không thể tạo hồ sơ Thợ. Kiểm tra số điện thoại hoặc CCCD.",
-    );
-  }
+  });
 }
 
 export async function businessUpdateWorkerServices(workerId, form) {
@@ -558,20 +561,25 @@ export async function businessUpdateWorkerServices(workerId, form) {
   const comp = getActiveBusinessProfile();
   const serviceIds = Array.from(
     form.querySelectorAll('input[name="serviceIds"]:checked'),
-  ).map((el) => Number(el.value));
-  await apiRequest(`/api/business/workers/${workerId}/services`, {
+    (el) => el.value,
+  );
+  const result = await apiRequest(`/api/business/workers/${encodeURIComponent(workerId)}/services`, {
     method: "PUT",
     body: JSON.stringify({
       business_id: comp.business_id,
       service_ids: serviceIds,
     }),
   });
+  if (!result?.ok) {
+    showToast(result?.error || "Không lưu được phân công dịch vụ.", { error: true });
+    return;
+  }
   db.worker_services = (db.worker_services || []).filter(
-    (ps) => Number(ps.worker_id) !== Number(workerId),
+    (ps) => String(ps.worker_id) !== String(workerId),
   );
   serviceIds.forEach((sid) => {
     db.worker_services.push({
-      worker_id: Number(workerId),
+      worker_id: workerId,
       service_id: sid,
     });
   });
