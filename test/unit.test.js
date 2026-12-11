@@ -2,10 +2,12 @@ const { describe, test } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { Readable } = require("node:stream");
 
 const validators = require("../backend/utils/validators");
 const auth = require("../backend/middleware/auth");
 const { autoExpirePendingBookings } = require("../backend/services/bookingService");
+const { handleWorkerCalendar } = require("../backend/services/workerCalendar");
 const { migrateLocalTerminology } = require("../backend/utils/terminology");
 const dbMock = require("../shared/db-mock");
 
@@ -23,6 +25,58 @@ function createMockRes() {
     }
   };
 }
+
+test("Worker can save and remove a break when availability_exceptions has no is_available column", async () => {
+  const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const breaks = [];
+  const client = {
+    from(table) {
+      const filters = {};
+      const matchingBreaks = () => breaks.filter((row) =>
+        Object.entries(filters).every(([key, value]) => String(row[key]) === String(value)));
+      let removing = false;
+      const query = {
+        select: () => query,
+        gte: () => query,
+        lt: () => query,
+        eq(key, value) {
+          assert.notStrictEqual(key, "is_available");
+          filters[key] = value;
+          return query;
+        },
+        maybeSingle: async () => ({ data: matchingBreaks()[0] || null }),
+        insert(row) {
+          assert.ok(!Object.hasOwn(row, "is_available"));
+          breaks.push({ ...row, id: "1" });
+          return query;
+        },
+        single: async () => ({ data: breaks.at(-1) }),
+        delete() {
+          removing = true;
+          return query;
+        },
+        then(resolve) {
+          const found = table === "bookings" ? [] : matchingBreaks();
+          if (removing) found.forEach((row) => breaks.splice(breaks.indexOf(row), 1));
+          return Promise.resolve({ data: found }).then(resolve);
+        }
+      };
+      return query;
+    }
+  };
+  const res = createMockRes();
+  await handleWorkerCalendar({
+    isProd: true, client, res, method: "POST",
+    req: Readable.from([JSON.stringify({ date: day, start_time: "12:00", end_time: "14:00" })])
+  }, 201);
+  assert.strictEqual(res.statusCode, 201);
+  const deleteRes = createMockRes();
+  await handleWorkerCalendar({
+    isProd: true, client, res: deleteRes, method: "DELETE", searchParams: new URLSearchParams({ rest_id: "1" })
+  }, 201);
+  assert.strictEqual(deleteRes.statusCode, 200);
+  assert.deepStrictEqual(breaks, []);
+});
 
 test("Local store upgrades worker and business names without changing record IDs or user text", () => {
   const oldStore = {

@@ -545,6 +545,21 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.strictEqual(event.address, bookingData.address);
     assert.strictEqual(event.end - event.start, 180 * 60000);
     assert.strictEqual((await makeRequest("POST", calendarPath, { date: day }, worker)).statusCode, 409);
+    const directPath = `/api/bookings/${event.id}`;
+    assert.strictEqual((await makeRequest("POST", `${directPath}/accept`, {}, worker)).statusCode, 200);
+    assert.strictEqual((await makeRequest("POST", `${directPath}/start`, {}, worker)).statusCode, 200);
+    const running = await makeRequest("GET", weekPath, null, worker);
+    assert.strictEqual(running.data.bookings.find((item) => item.id === event.id).status, "in_progress");
+    assert.strictEqual((await makeRequest("POST", `${directPath}/complete`, {}, worker)).statusCode, 200);
+
+    const additional = await makeRequest("POST", "/api/bookings", { ...bookingData, worker_id: workerId }, customer);
+    assert.strictEqual(additional.statusCode, 201);
+    const cancelledId = additional.data.booking.booking_id;
+    assert.strictEqual((await makeRequest("POST", `/api/bookings/${cancelledId}/cancel`, {}, customer)).statusCode, 200);
+    const history = await makeRequest("GET", weekPath, null, worker);
+    assert.strictEqual(history.data.bookings.find((item) => item.id === event.id).status, "completed");
+    assert.strictEqual(history.data.bookings.find((item) => item.id === cancelledId).status, "cancelled");
+    assert.strictEqual((await makeRequest("POST", calendarPath, { date: day }, worker)).statusCode, 201);
   });
 
   test("INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token", async () => {

@@ -160,6 +160,26 @@ button.worker-week-event {
   font-variant-numeric: tabular-nums;
 }
 
+.worker-week-cancellations {
+  display: grid;
+  gap: 4px;
+  padding: 5px;
+  border-top: 1px solid var(--line, #d5ddd8);
+}
+
+.worker-week-cancellations button {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--line, #d5ddd8);
+  border-radius: 5px;
+  padding: 4px 6px;
+  background: var(--surface, #edf1ec);
+  color: inherit;
+  text-align: left;
+  font-size: 11px;
+  cursor: pointer;
+}
+
 .worker-calendar-detail {
   display: grid;
   justify-items: start;

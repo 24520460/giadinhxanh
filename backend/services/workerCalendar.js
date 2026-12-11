@@ -5,18 +5,18 @@ const {
   BOOKED_STATUSES, DAY_MS, bookingWindow, isCalendarDate, overlaps, restWindow, vietnamDay, vietnamDayStart
 } = require("./workerAvailability");
 
-const calendarStatuses = [...BOOKED_STATUSES, "completed"];
+const calendarStatuses = [...BOOKED_STATUSES, "completed", "cancelled", "auto_cancelled"];
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 async function readBookings({ db, client, isProd }, workerId, start, end, statuses) {
   if (isProd) {
     const result = await client.from("bookings")
       .select("booking_id, service_id, scheduled_time, status, address, dispatch_type, notes, worker_id, services(title, estimated_duration)")
-      .eq("worker_id", workerId).in("status", statuses)
+      .eq("worker_id", workerId)
       .gte("scheduled_time", new Date(start - DAY_MS).toISOString())
       .lt("scheduled_time", new Date(end).toISOString());
     if (result.error) throw result.error;
-    return result.data;
+    return result.data.filter((row) => statuses.includes(row.status));
   }
   return (db.bookings || []).filter((row) => {
     const time = Date.parse(row.scheduled_time);
@@ -72,7 +72,7 @@ async function saveRest(ctx, workerId) {
   }
   const row = {
     worker_id: workerId, exception_date: day, start_time: allDay ? null : start,
-    end_time: allDay ? null : end, is_available: false, reason: String(body.reason || "").trim().slice(0, 250)
+    end_time: allDay ? null : end, reason: String(body.reason || "").trim().slice(0, 250)
   };
   const window = restWindow(row);
   if (window.end <= Date.now()) {
@@ -99,6 +99,7 @@ async function saveRest(ctx, workerId) {
     return;
   }
   if (isProd) {
+    // Some deployments store only breaks. Schemas with is_available default it to false.
     const { data, error } = await client.from("availability_exceptions").insert(row).select().single();
     if (error) throw error;
     sendJson(res, 201, { ok: true, exception: data });
@@ -106,7 +107,7 @@ async function saveRest(ctx, workerId) {
   }
   db.availability_exceptions ||= [];
   const id = Math.max(0, ...db.availability_exceptions.map((rest) => Number(rest.id) || 0)) + 1;
-  db.availability_exceptions.push({ ...row, id, created_at: new Date().toISOString() });
+  db.availability_exceptions.push({ ...row, id, is_available: false, created_at: new Date().toISOString() });
   saveLocalDb(db);
   sendJson(res, 201, { ok: true, exception: db.availability_exceptions.at(-1) });
 }
@@ -118,9 +119,15 @@ async function removeRest({ res, searchParams, isProd, client, db }, workerId) {
     return;
   }
   if (isProd) {
-    const { error } = await client.from("availability_exceptions").delete()
-      .eq("worker_id", workerId).eq("id", id).eq("is_available", false);
-    if (error) throw error;
+    const breaks = client.from("availability_exceptions");
+    const existing = await breaks.select("*").eq("worker_id", workerId).eq("id", id).maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data && existing.data.is_available !== true) {
+      const removal = breaks.delete().eq("worker_id", workerId).eq("id", id);
+      if (existing.data.is_available === false) removal.eq("is_available", false);
+      const { error } = await removal;
+      if (error) throw error;
+    }
   } else {
     db.availability_exceptions = (db.availability_exceptions || []).filter((rest) =>
       String(rest.id) !== id || String(rest.worker_id) !== String(workerId) || rest.is_available === true);

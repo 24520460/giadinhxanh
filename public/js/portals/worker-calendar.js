@@ -4,7 +4,15 @@ import { escapeHtml, shortCode } from "../core/formatters.js";
 const dayMs = 86400000;
 const minuteMs = 60000;
 const weekdays = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"];
-const bookingStatuses = { pending: "Chờ xác nhận", confirmed: "Đã xác nhận", in_progress: "Đang thực hiện", completed: "Đã hoàn tất" };
+const bookingStatuses = {
+  pending: "Chờ xác nhận",
+  confirmed: "Đã xác nhận",
+  in_progress: "Đang trong ca",
+  completed: "Đã hoàn thành",
+  cancelled: "Đã hủy",
+  auto_cancelled: "Đã tự hủy"
+};
+const isCancelled = (booking) => booking.status === "cancelled" || booking.status === "auto_cancelled";
 const dateKey = (time) => new Date(time).toISOString().slice(0, 10);
 const localDate = (time) => dateKey(time + 7 * 3600000);
 const localMidnight = (day) => Date.parse(`${day}T00:00:00+07:00`);
@@ -19,7 +27,7 @@ function renderWeek(week, data) {
   const days = weekdays.map((label, index) => {
     const day = dateKey(week + index * dayMs);
     const start = localMidnight(day);
-    const events = data.bookings.filter((booking) => booking.start < start + dayMs && booking.end > start).map((booking) => ({
+    const events = data.bookings.filter((booking) => !isCancelled(booking) && booking.start < start + dayMs && booking.end > start).map((booking) => ({
       kind: "booking", start: Math.max(0, Math.floor((booking.start - start) / minuteMs)),
       end: Math.min(1440, Math.ceil((booking.end - start) / minuteMs)), booking
     }));
@@ -31,7 +39,9 @@ function renderWeek(week, data) {
       kind: "work", start: minutes(item.start_time), end: minutes(item.end_time)
     }));
     if (!data.weekly.length) shifts.push({ kind: "work", start: 0, end: 1440, unrestricted: true });
-    return { day, label, events: [...shifts, ...rest, ...events] };
+    const cancelled = data.bookings.filter((booking) =>
+      isCancelled(booking) && booking.start >= start && booking.start < start + dayMs);
+    return { day, label, start, cancelled, events: [...shifts, ...rest, ...events] };
   });
   const ranges = days.flatMap(({ events }) => events.filter((event) => !event.unrestricted));
   const first = Math.floor(Math.min(420, ...ranges.map((event) => event.start)) / 60) * 60;
@@ -47,9 +57,10 @@ function renderWeek(week, data) {
     const range = `${clock(start)}–${clock(end)}`;
     const style = `style="--event-top:${top}%;--event-size:${size}%"`;
     if (kind === "booking") {
+      const label = bookingStatuses[booking.status] || "Đã đặt";
       return `<button type="button" class="worker-week-event is-booking" ${style} data-week-booking="${escapeHtml(booking.id)}"
-          title="${escapeHtml(`${range} · ${booking.service} · ${bookingStatuses[booking.status] || ""}`)}">
-        <strong>${escapeHtml(booking.service)}</strong><span>${range} · #${escapeHtml(shortCode(booking.id))}</span></button>`;
+          title="${escapeHtml(`${label} · ${range} · ${booking.service}`)}">
+        <strong>${label}</strong><span>${escapeHtml(booking.service)}</span><span>${range} · #${escapeHtml(shortCode(booking.id))}</span></button>`;
     }
     if (kind === "rest") {
       const label = item.reason ? `Nghỉ · ${item.reason}` : "Nghỉ";
@@ -64,10 +75,16 @@ function renderWeek(week, data) {
 
   return `<div class="worker-week-grid" style="--week-height:${height}px">
     <div class="worker-week-axis"><div class="worker-week-heading">Giờ</div><div class="worker-week-track">${times}</div></div>
-    ${days.map(({ day, label, events }) => `<section class="worker-week-day" aria-label="${label} ${shortDate(day)}">
+    ${days.map(({ day, label, start, cancelled, events }) => `<section class="worker-week-day" aria-label="${label} ${shortDate(day)}">
       <div class="worker-week-heading${day === localDate(Date.now()) ? " is-today" : ""}">
         <strong>${label}</strong><span>${shortDate(day)}</span></div>
       <div class="worker-week-track">${events.map((event) => eventMarkup(event, day)).join("")}</div>
+      ${cancelled.length ? `<div class="worker-week-cancellations" aria-label="Đơn đã hủy">
+        ${cancelled.map((booking) => `<button type="button" data-week-booking="${escapeHtml(booking.id)}">
+          <strong>${bookingStatuses[booking.status]} · ${clock(Math.floor((booking.start - start) / minuteMs))}</strong>
+          <span>${escapeHtml(booking.service)} · #${escapeHtml(shortCode(booking.id))}</span>
+        </button>`).join("")}
+      </div>` : ""}
     </section>`).join("")}
   </div>`;
 }
