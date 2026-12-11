@@ -9,7 +9,7 @@ const auth = require("../backend/middleware/auth");
 const { autoExpirePendingBookings } = require("../backend/services/bookingService");
 const { handleWorkerCalendar } = require("../backend/services/workerCalendar");
 const { bookingWindow, fitsWorkingHours } = require("../backend/services/workerAvailability");
-const { provisionBusinessStaff } = require("../backend/services/businessStaff");
+const handleBusinessRoutes = require("../backend/routes/businessRoutes");
 const { migrateLocalTerminology } = require("../backend/utils/terminology");
 const dbMock = require("../shared/db-mock");
 
@@ -28,13 +28,18 @@ function createMockRes() {
   };
 }
 
-test("Business provisions a real login before saving the worker and rolls it back if assignments fail", async () => {
+test("Business adds workers using live profile columns and rolls back failed assignments", async () => {
   const authId = "9591ef98-b28c-4e62-8d9a-bd7941e34e38";
   const staffId = "971707f9-8e97-4b32-9cf9-3eee82d0ea8f";
+  const companyUser = "aadd05e9-8a80-4fdc-95c0-9eadadea3a0d";
+  const company = {
+    user_id: companyUser, business_id: "business-uuid", business_name: "Test company",
+    verification_status: "verified", ward_id: "27403"
+  };
   const input = {
     email: "staff@example.test", password: "StaffTest!2026",
-    user: { full_name: "Test Staff", phone_number: "0908123123", role: "worker" },
-    profile: { business_id: "business-uuid" }, serviceIds: ["service-uuid"], wardIds: ["27403"]
+    full_name: "Test Staff", phone_number: "0908123123", id_card_number: "079012345678",
+    service_ids: ["service-uuid"]
   };
   for (const failingWard of [false, true]) {
     const events = [];
@@ -55,6 +60,7 @@ test("Business provisions a real login before saving the worker and rolls it bac
       from(table) {
         const insert = (row) => {
           events.push(table);
+          if (table === "audit_logs") return {};
           if (table === "worker_services") {
             assert.deepStrictEqual(row, [{ worker_id: staffId, service_id: "service-uuid" }]);
             return {};
@@ -64,12 +70,25 @@ test("Business provisions a real login before saving the worker and rolls it bac
             return failingWard ? { error: { code: "23503" } } : {};
           }
           assert.strictEqual(row.user_id, authId);
+          if (table === "worker_profiles") {
+            const liveColumns = ["user_id", "business_id", "info", "id_card_number", "avatar_url",
+              "verification_status", "average_rating", "total_reviews", "latitude", "longitude",
+              "is_available_online", "created_at", "updated_at"];
+            const unexpected = Object.keys(row).filter((key) => !liveColumns.includes(key));
+            if (unexpected.length) {
+              return { select: () => ({ single: async () => ({ error: { code: "PGRST204" } }) }) };
+            }
+            assert.strictEqual(row.business_id, company.business_id);
+          }
           const data = table === "worker_profiles" ? { ...row, worker_id: staffId } : row;
           return { select: () => ({ single: async () => ({ data }) }) };
         };
         return {
           insert,
           upsert: insert,
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({
+            data: table === "business_profiles" ? company : null
+          }) }) }),
           delete: () => ({ eq: async (_column, id) => {
             assert.strictEqual(id, authId);
             events.push("delete-public");
@@ -78,13 +97,19 @@ test("Business provisions a real login before saving the worker and rolls it bac
         };
       }
     };
-    const result = await provisionBusinessStaff(client, input);
-    assert.strictEqual(result.status, failingWard ? 400 : 201);
+    const req = Readable.from([JSON.stringify(input)]);
+    req.headers = { authorization: `Bearer ${auth.signAuthToken({ user_id: companyUser, role: "business" })}` };
+    const res = createMockRes();
+    await handleBusinessRoutes({
+      req, res, client, isProd: true, method: "POST", pathname: "/api/business/workers",
+      config: { supabaseServiceKey: "test-service-key" }
+    });
+    assert.strictEqual(res.statusCode, failingWard ? 400 : 201);
     assert.deepStrictEqual(events, ["auth", "users", "worker_profiles", "worker_services", "worker_areas",
-      ...(failingWard ? ["delete-public", "delete-auth"] : [])]);
+      ...(failingWard ? ["delete-public", "delete-auth"] : ["audit_logs"])]);
     if (!failingWard) {
-      assert.strictEqual(result.user.user_id, result.workerProfile.user_id);
-      assert.ok(!Object.hasOwn(result.user, "password"));
+      assert.strictEqual(res.body.user.user_id, res.body.worker_profile.user_id);
+      assert.ok(!Object.hasOwn(res.body.user, "password"));
     }
   }
 });

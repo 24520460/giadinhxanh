@@ -253,8 +253,6 @@ async function handleBusinessRoutes(ctx) {
         verification_status: "verified",
         average_rating: 5.0,
         total_reviews: 0,
-        lattitude: 10.7412,
-        longtitude: 106.7021,
         is_available_online: true,
         created_at: nowIso,
         updated_at: nowIso
