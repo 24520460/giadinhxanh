@@ -1092,6 +1092,63 @@ function areaSearchText(value) {
   return String(value ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/đ/g, "d").trim();
 }
 
+let activeWorkerAreaMap = null;
+
+function mountWorkerAreaLeafletMap(container, prov, areaLabel) {
+  if (activeWorkerAreaMap) {
+    try {
+      activeWorkerAreaMap.remove();
+    } catch (_) {
+      // ignore cleanup error
+    }
+    activeWorkerAreaMap = null;
+  }
+  const mapEl = container.querySelector("#v3WorkerAreaLeafletMap");
+  if (!mapEl || typeof window.L === "undefined") return;
+
+  const lat = Number(prov && prov.lattitude) || 10.731;
+  const lng = Number(prov && prov.longtitude) || 106.721;
+  const map = window.L.map(mapEl, {
+    center: [lat, lng],
+    zoom: 14,
+    zoomControl: false,
+    scrollWheelZoom: true,
+  });
+  window.L.control.zoom({ position: "bottomright", zoomInTitle: "Phóng to", zoomOutTitle: "Thu nhỏ" }).addTo(map);
+  window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+  }).addTo(map);
+
+  window.L.circle([lat, lng], {
+    radius: 1500,
+    color: "#1F7A5C",
+    weight: 2,
+    fillColor: "#1F7A5C",
+    fillOpacity: 0.14,
+  }).addTo(map);
+
+  const areaIcon = window.L.divIcon({
+    className: "custom-map-pin",
+    html: `<div class="pin-marker-wrapper"><div class="pin-pulse"></div><div class="pin-svg-icon"><svg width="32" height="40" viewBox="0 0 34 42" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17 0C7.61 0 0 7.61 0 17C0 29.75 17 42 17 42C17 42 34 29.75 34 17C34 7.61 26.39 0 17 0Z" fill="#1B4332"/><circle cx="17" cy="17" r="7.5" fill="#FFFFFF"/><circle cx="17" cy="17" r="4.5" fill="#1F7A5C"/></svg></div></div>`,
+    iconSize: [32, 40],
+    iconAnchor: [16, 40],
+    popupAnchor: [0, -38],
+  });
+  window.L.marker([lat, lng], { icon: areaIcon })
+    .addTo(map)
+    .bindPopup(`<strong>Khu vực hoạt động</strong><br/>${escapeHtml(areaLabel || "")}`);
+
+  activeWorkerAreaMap = map;
+  setTimeout(() => {
+    try {
+      activeWorkerAreaMap?.invalidateSize();
+    } catch (_) {
+      // ignore
+    }
+  }, 150);
+}
+
 export function renderScreen_2_4(container) {
   const prov = getCurrentWorkerProfile();
   if (!prov || !state.workerAreasLoaded) {
@@ -1188,10 +1245,15 @@ export function renderScreen_2_4(container) {
         }
       </div>
 
-      <section class="panel form-stack">
-        <h2 class="panel-title">Khu vực nhận việc đã lưu</h2>
-        <p id="workerConfigAreaLabel">${escapeHtml(workerAreaLabel(myWardIds))}</p>
-      </section>
+      <!-- Right: Sage-Green Area Radius Map Card (Figma 2.4 1:1) -->
+      <div class="v3-area-map-card">
+        <div class="v3-tracking-map-grid" aria-hidden="true"></div>
+        <div id="v3WorkerAreaLeafletMap" class="v3-tracking-map-canvas" aria-label="Bản đồ khu vực hoạt động"></div>
+        <div class="v3-track-map-pin">
+          <span aria-hidden="true">&#128205;</span>
+          <span id="workerConfigAreaLabel">${escapeHtml(workerAreaLabel(myWardIds))}</span>
+        </div>
+      </div>
     </div>
 
     <!-- Expandable Worker Bio & Ward Config Form -->
@@ -1325,6 +1387,7 @@ export function renderScreen_2_4(container) {
     }
   });
   renderWorkerRequestControls();
+  mountWorkerAreaLeafletMap(container, prov, workerAreaLabel(myWardIds));
 }
 
 function reportWorkerConfigWarning(form, message) {

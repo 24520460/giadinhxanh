@@ -1857,6 +1857,84 @@ function startTrackingBookingRefresh(container, bookingId) {
   }, 5000);
 }
 
+let activeTrackingMap = null;
+
+function mountTrackingLeafletMap(container, bk, fullProv, provName) {
+  if (activeTrackingMap) {
+    try {
+      activeTrackingMap.remove();
+    } catch (_) {
+      // ignore cleanup error
+    }
+    activeTrackingMap = null;
+  }
+  const mapEl = container.querySelector("#v3TrackingLeafletMap");
+  if (!mapEl || typeof window.L === "undefined") return;
+
+  const custLat = Number(bk.latitude) || 10.7295;
+  const custLng = Number(bk.longitude) || 106.7055;
+  const map = window.L.map(mapEl, {
+    center: [custLat, custLng],
+    zoom: 15,
+    zoomControl: false,
+    scrollWheelZoom: true,
+  });
+  window.L.control.zoom({ position: "bottomright", zoomInTitle: "Phóng to", zoomOutTitle: "Thu nhỏ" }).addTo(map);
+  window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+  }).addTo(map);
+
+  const custIcon = window.L.divIcon({
+    className: "custom-map-pin",
+    html: `<div class="pin-marker-wrapper"><div class="pin-pulse"></div><div class="pin-svg-icon"><svg width="32" height="40" viewBox="0 0 34 42" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17 0C7.61 0 0 7.61 0 17C0 29.75 17 42 17 42C17 42 34 29.75 34 17C34 7.61 26.39 0 17 0Z" fill="#1B4332"/><circle cx="17" cy="17" r="7.5" fill="#FFFFFF"/><circle cx="17" cy="17" r="4.5" fill="#1F7A5C"/></svg></div></div>`,
+    iconSize: [32, 40],
+    iconAnchor: [16, 40],
+    popupAnchor: [0, -38],
+  });
+  window.L.marker([custLat, custLng], { icon: custIcon })
+    .addTo(map)
+    .bindPopup(`<strong>Điểm hẹn</strong><br/>${escapeHtml(bk.address || "")}`);
+
+  const provLat = fullProv && Number(fullProv.lattitude);
+  const provLng = fullProv && Number(fullProv.longtitude);
+  if (Number.isFinite(provLat) && Number.isFinite(provLng) && provLat !== 0 && provLng !== 0) {
+    const workerIcon = window.L.divIcon({
+      className: "custom-map-pin",
+      html: `<div class="pin-marker-wrapper"><div class="pin-svg-icon"><svg width="30" height="38" viewBox="0 0 34 42" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17 0C7.61 0 0 7.61 0 17C0 29.75 17 42 17 42C17 42 34 29.75 34 17C34 7.61 26.39 0 17 0Z" fill="#B04610"/><circle cx="17" cy="17" r="7.5" fill="#FFFFFF"/><circle cx="17" cy="17" r="4.5" fill="#B04610"/></svg></div></div>`,
+      iconSize: [30, 38],
+      iconAnchor: [15, 38],
+      popupAnchor: [0, -36],
+    });
+    window.L.marker([provLat, provLng], { icon: workerIcon })
+      .addTo(map)
+      .bindPopup(`<strong>${escapeHtml(provName)}</strong>`);
+    window.L.polyline([[provLat, provLng], [custLat, custLng]], {
+      color: "#1F7A5C",
+      weight: 3,
+      dashArray: "6 8",
+      opacity: 0.85,
+    }).addTo(map);
+    map.fitBounds(
+      window.L.latLngBounds([[custLat, custLng], [provLat, provLng]]),
+      window.innerWidth > 900
+        ? { paddingTopLeft: [440, 70], paddingBottomRight: [50, 70], maxZoom: 16 }
+        : { padding: [50, 50], maxZoom: 16 },
+    );
+  } else if (window.innerWidth > 900) {
+    map.panBy([-190, 0], { animate: false });
+  }
+
+  activeTrackingMap = map;
+  setTimeout(() => {
+    try {
+      activeTrackingMap?.invalidateSize();
+    } catch (_) {
+      // ignore
+    }
+  }, 150);
+}
+
 export function renderScreen_1_3(
   container,
   params = {},
@@ -1985,6 +2063,7 @@ export function renderScreen_1_3(
   <div class="v3-tracking-stage">
     <!-- Subtle Map Roads & Grid Layer -->
     <div class="v3-tracking-map-grid" aria-hidden="true"></div>
+    <div id="v3TrackingLeafletMap" class="v3-tracking-map-canvas" aria-label="Bản đồ vị trí ca dịch vụ"></div>
 
     <div class="v3-track-controls">
       <div class="v3-track-top-controls">
@@ -2142,6 +2221,7 @@ export function renderScreen_1_3(
   if (drawerHadFocus) closeButton.focus({ preventScroll: true });
   else if (openerHadFocus) opener.focus({ preventScroll: true });
 
+  mountTrackingLeafletMap(container, bk, fullProv, provName);
   startTrackingBookingRefresh(container, bk.booking_id);
 }
 

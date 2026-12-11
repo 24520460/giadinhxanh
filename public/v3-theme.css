@@ -642,6 +642,13 @@ body[data-view-mode="dev"] .v3-tracking-stage {
   background-size: 100% 100%, 64px 64px, 64px 64px;
 }
 
+.v3-tracking-map-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  isolation: isolate;
+}
+
 .v3-track-controls {
   position: absolute;
   top: 20px;
@@ -961,6 +968,13 @@ button.v3-wiz-prov-card {
   justify-content: center;
   gap: 8px;
   padding: 24px;
+  pointer-events: none;
+}
+
+.v3-area-map-card .v3-track-map-pin {
+  position: relative;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .v3-track-map-pulse {
@@ -3741,6 +3755,19 @@ body:has(#mainViewport:is([data-screen^="1."], [data-screen^="2."])) #userMainNa
   min-inline-size: 0;
   flex-wrap: wrap !important;
   overflow: visible;
+}
+
+@media (min-width: 1024px) {
+  body:has(#mainViewport[data-screen^="2."]) #userMainNav {
+    flex-wrap: nowrap !important;
+    gap: 2px;
+  }
+
+  body:has(#mainViewport[data-screen^="2."]) #userMainNav .portal-tab {
+    white-space: nowrap;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
 }
 
 @media (max-width: 820px) and (max-height: 700px) {
