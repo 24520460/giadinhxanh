@@ -1,5 +1,6 @@
 const DAY_MS = 86400000;
 const BOOKED_STATUSES = ["pending", "confirmed", "in_progress"];
+const DEFAULT_WORKING_HOURS = { start_time: "07:00", end_time: "22:00" };
 
 function vietnamDayStart(day) {
   return Date.parse(`${day}T00:00:00+07:00`);
@@ -43,7 +44,11 @@ function overlaps(a, b) {
 function fitsWorkingHours(window, schedules, exceptions) {
   if (!Number.isFinite(window.start)) return false;
   if (exceptions.some((row) => row.is_available !== true && overlaps(window, restWindow(row)))) return false;
-  if (!schedules.length) return true;
+  if (!schedules.length) {
+    const day = vietnamDay(window.start);
+    return window.start >= calendarTime(day, DEFAULT_WORKING_HOURS.start_time) &&
+      window.end <= calendarTime(day, DEFAULT_WORKING_HOURS.end_time);
+  }
 
   for (let time = window.start; time < window.end;) {
     const day = vietnamDay(time);
@@ -64,6 +69,6 @@ function fitsWorkingHours(window, schedules, exceptions) {
 }
 
 module.exports = {
-  BOOKED_STATUSES, DAY_MS, bookingWindow, fitsWorkingHours, isCalendarDate,
+  BOOKED_STATUSES, DAY_MS, DEFAULT_WORKING_HOURS, bookingWindow, fitsWorkingHours, isCalendarDate,
   overlaps, restWindow, serviceMinutes, vietnamDay, vietnamDayStart
 };

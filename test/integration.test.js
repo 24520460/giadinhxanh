@@ -559,7 +559,13 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     const history = await makeRequest("GET", weekPath, null, worker);
     assert.strictEqual(history.data.bookings.find((item) => item.id === event.id).status, "completed");
     assert.strictEqual(history.data.bookings.find((item) => item.id === cancelledId).status, "cancelled");
-    assert.strictEqual((await makeRequest("POST", calendarPath, { date: day }, worker)).statusCode, 201);
+    const allDay = await makeRequest("POST", calendarPath, { date: day }, worker);
+    assert.strictEqual(allDay.statusCode, 201);
+    assert.strictEqual(allDay.data.exception.start_time, "00:00");
+    assert.strictEqual(allDay.data.exception.end_time, "24:00");
+    assert.strictEqual(await canBook(), false);
+    assert.strictEqual((await makeRequest("DELETE", `${calendarPath}?rest_id=${allDay.data.exception.id}`, null, worker)).statusCode, 200);
+    assert.ok(await canBook());
   });
 
   test("INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token", async () => {

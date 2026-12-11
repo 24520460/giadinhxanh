@@ -24,6 +24,8 @@ const minutes = (time) => {
 const clock = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
 function renderWeek(week, data) {
+  const defaultStart = minutes(data.default_hours?.start_time || "07:00");
+  const defaultEnd = minutes(data.default_hours?.end_time || "22:00");
   const days = weekdays.map((label, index) => {
     const day = dateKey(week + index * dayMs);
     const start = localMidnight(day);
@@ -38,14 +40,15 @@ function renderWeek(week, data) {
     const shifts = data.weekly.filter((item) => Number(item.day_of_week) === (index + 1) % 7).map((item) => ({
       kind: "work", start: minutes(item.start_time), end: minutes(item.end_time)
     }));
-    if (!data.weekly.length) shifts.push({ kind: "work", start: 0, end: 1440, unrestricted: true });
+    if (!data.weekly.length) shifts.push({ kind: "work", start: defaultStart, end: defaultEnd });
     const cancelled = data.bookings.filter((booking) =>
       isCancelled(booking) && booking.start >= start && booking.start < start + dayMs);
     return { day, label, start, cancelled, events: [...shifts, ...rest, ...events] };
   });
-  const ranges = days.flatMap(({ events }) => events.filter((event) => !event.unrestricted));
-  const first = Math.floor(Math.min(420, ...ranges.map((event) => event.start)) / 60) * 60;
-  const last = Math.ceil(Math.max(1200, ...ranges.map((event) => event.end)) / 60) * 60;
+  const ranges = days.flatMap(({ events }) =>
+    events.filter((event) => event.kind !== "rest" || event.start !== 0 || event.end !== 1440));
+  const first = Math.floor(Math.min(defaultStart, ...ranges.map((event) => event.start)) / 60) * 60;
+  const last = Math.ceil(Math.max(defaultEnd, ...ranges.map((event) => event.end)) / 60) * 60;
   const height = (last - first) / 60 * 58;
   const times = Array.from({ length: (last - first) / 60 }, (_, index) =>
     `<span style="--hour:${index}">${clock(first + index * 60)}</span>`).join("");
@@ -63,9 +66,11 @@ function renderWeek(week, data) {
         <strong>${label}</strong><span>${escapeHtml(booking.service)}</span><span>${range} · #${escapeHtml(shortCode(booking.id))}</span></button>`;
     }
     if (kind === "rest") {
-      const label = item.reason ? `Nghỉ · ${item.reason}` : "Nghỉ";
+      const allDay = start === 0 && end === 1440;
+      const title = allDay ? "Nghỉ cả ngày" : "Nghỉ";
+      const label = item.reason ? `${title} · ${item.reason}` : title;
       return `<button type="button" class="worker-week-event is-rest" ${style} data-week-rest="${escapeHtml(item.id)}"
-          title="${escapeHtml(`${range} · ${label}`)}"><strong>Nghỉ</strong><span>${range}</span></button>`;
+          title="${escapeHtml(allDay ? label : `${range} · ${label}`)}"><strong>${title}</strong>${allDay ? "" : `<span>${range}</span>`}</button>`;
     }
     const startAt = Math.max(first, start);
     return `<button type="button" class="worker-week-event is-work" ${style}

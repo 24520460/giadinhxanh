@@ -2,7 +2,7 @@ const { sendJson, parseBody } = require("../utils/http");
 const { saveLocalDb } = require("../db/localStore");
 const { isBroadcastBooking } = require("./dispatchService");
 const {
-  BOOKED_STATUSES, DAY_MS, bookingWindow, isCalendarDate, overlaps, restWindow, vietnamDay, vietnamDayStart
+  BOOKED_STATUSES, DAY_MS, DEFAULT_WORKING_HOURS, bookingWindow, isCalendarDate, overlaps, restWindow, vietnamDay, vietnamDayStart
 } = require("./workerAvailability");
 
 const calendarStatuses = [...BOOKED_STATUSES, "completed", "cancelled", "auto_cancelled"];
@@ -55,7 +55,10 @@ async function readCalendar(ctx, workerId) {
       service: row.services?.title || "Dịch vụ", address: row.address
     }))
     .filter((event) => overlaps(event, { start, end }));
-  sendJson(res, 200, { ok: true, weekly: weekly.data, exceptions: exceptions.data, bookings: events });
+  sendJson(res, 200, {
+    ok: true, weekly: weekly.data, exceptions: exceptions.data, bookings: events,
+    default_hours: DEFAULT_WORKING_HOURS
+  });
 }
 
 async function saveRest(ctx, workerId) {
@@ -71,8 +74,8 @@ async function saveRest(ctx, workerId) {
     return;
   }
   const row = {
-    worker_id: workerId, exception_date: day, start_time: allDay ? null : start,
-    end_time: allDay ? null : end, reason: String(body.reason || "").trim().slice(0, 250)
+    worker_id: workerId, exception_date: day, start_time: allDay ? "00:00" : start,
+    end_time: allDay ? "24:00" : end, reason: String(body.reason || "").trim().slice(0, 250)
   };
   const window = restWindow(row);
   if (window.end <= Date.now()) {

@@ -8,6 +8,7 @@ const validators = require("../backend/utils/validators");
 const auth = require("../backend/middleware/auth");
 const { autoExpirePendingBookings } = require("../backend/services/bookingService");
 const { handleWorkerCalendar } = require("../backend/services/workerCalendar");
+const { bookingWindow, fitsWorkingHours } = require("../backend/services/workerAvailability");
 const { migrateLocalTerminology } = require("../backend/utils/terminology");
 const dbMock = require("../shared/db-mock");
 
@@ -26,7 +27,7 @@ function createMockRes() {
   };
 }
 
-test("Worker can save and remove a break when availability_exceptions has no is_available column", async () => {
+test("Worker can save and remove hourly and all-day breaks on the production schema", async () => {
   const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
   const breaks = [];
   const client = {
@@ -47,6 +48,8 @@ test("Worker can save and remove a break when availability_exceptions has no is_
         maybeSingle: async () => ({ data: matchingBreaks()[0] || null }),
         insert(row) {
           assert.ok(!Object.hasOwn(row, "is_available"));
+          assert.strictEqual(typeof row.start_time, "string");
+          assert.strictEqual(typeof row.end_time, "string");
           breaks.push({ ...row, id: "1" });
           return query;
         },
@@ -64,18 +67,43 @@ test("Worker can save and remove a break when availability_exceptions has no is_
       return query;
     }
   };
-  const res = createMockRes();
-  await handleWorkerCalendar({
-    isProd: true, client, res, method: "POST",
-    req: Readable.from([JSON.stringify({ date: day, start_time: "12:00", end_time: "14:00" })])
-  }, 201);
-  assert.strictEqual(res.statusCode, 201);
-  const deleteRes = createMockRes();
-  await handleWorkerCalendar({
-    isProd: true, client, res: deleteRes, method: "DELETE", searchParams: new URLSearchParams({ rest_id: "1" })
-  }, 201);
-  assert.strictEqual(deleteRes.statusCode, 200);
-  assert.deepStrictEqual(breaks, []);
+  for (const [start, end, savedStart, savedEnd] of [
+    ["12:00", "14:00", "12:00", "14:00"],
+    [null, null, "00:00", "24:00"]
+  ]) {
+    const res = createMockRes();
+    await handleWorkerCalendar({
+      isProd: true, client, res, method: "POST",
+      req: Readable.from([JSON.stringify({ date: day, start_time: start, end_time: end })])
+    }, 201);
+    assert.strictEqual(res.statusCode, 201);
+    assert.strictEqual(res.body.exception.start_time, savedStart);
+    assert.strictEqual(res.body.exception.end_time, savedEnd);
+    const deleteRes = createMockRes();
+    await handleWorkerCalendar({
+      isProd: true, client, res: deleteRes, method: "DELETE", searchParams: new URLSearchParams({ rest_id: "1" })
+    }, 201);
+    assert.strictEqual(deleteRes.statusCode, 200);
+    assert.deepStrictEqual(breaks, []);
+  }
+});
+
+test("Default working hours are 07:00 to 22:00 Vietnam time, with full-day breaks taking precedence", () => {
+  const day = "2026-12-21";
+  const at = (time) => bookingWindow({ scheduled_time: `${day}T${time}:00+07:00` }, { estimated_duration: 120 });
+  assert.strictEqual(fitsWorkingHours(at("06:59"), [], []), false);
+  assert.strictEqual(fitsWorkingHours(at("07:00"), [], []), true);
+  assert.strictEqual(fitsWorkingHours(at("20:00"), [], []), true);
+  assert.strictEqual(fitsWorkingHours(at("20:01"), [], []), false);
+  const custom = [{ day_of_week: 1, start_time: "05:00", end_time: "10:00" }];
+  assert.strictEqual(fitsWorkingHours(at("06:00"), custom, []), true);
+  const savedBreak = { exception_date: day, start_time: "00:00:00", end_time: "24:00:00" };
+  const olderBreak = { exception_date: day, start_time: null, end_time: null };
+  for (const rest of [savedBreak, olderBreak]) {
+    assert.strictEqual(fitsWorkingHours(at("07:00"), [], [rest]), false);
+    assert.strictEqual(fitsWorkingHours(at("20:00"), [], [rest]), false);
+    assert.strictEqual(fitsWorkingHours(at("06:00"), custom, [rest]), false);
+  }
 });
 
 test("Local store upgrades worker and business names without changing record IDs or user text", () => {
