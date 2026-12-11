@@ -909,7 +909,7 @@ export function startShiftWork(bookingId) {
   return submitShiftAction(bookingId, "start", "confirmed", "in_progress");
 }
 
-// 2.3: Ví Thu Nhập & Lịch Ca
+// Lịch làm việc của thợ
 const workerScheduleWriteUnavailable = "Chưa thể lưu lịch làm việc hoặc lịch nghỉ phép vì máy chủ chưa hỗ trợ.";
 const workerWeekdays = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 
@@ -947,8 +947,8 @@ export function renderScreen_2_3(container) {
   if (!prov) {
     container.innerHTML = `
       <div class="v3-wallet-page">
-        <h1 class="v3-wallet-title">Ví thu nhập &amp; Lịch ca làm việc</h1>
-        <p class="panel" role="status">Cần đăng nhập bằng tài khoản có hồ sơ đối tác để xem lịch.</p>
+        <h1 class="v3-wallet-title">Thu nhập</h1>
+        <p class="panel" role="status">Cần đăng nhập bằng tài khoản có hồ sơ đối tác để xem thu nhập.</p>
       </div>`;
     return;
   }
@@ -982,7 +982,7 @@ export function renderScreen_2_3(container) {
   container.innerHTML = `
   <div class="v3-wallet-page">
     <div class="v3-wallet-header">
-      <h1 class="v3-wallet-title">Ví thu nhập &amp; Lịch ca làm việc</h1>
+      <h1 class="v3-wallet-title">Thu nhập</h1>
     </div>
 
     <div class="v3-kpi-grid-3">
@@ -1014,8 +1014,7 @@ export function renderScreen_2_3(container) {
       </div>
     </div>
 
-    <div class="grid-12" style="margin-top:8px;">
-    <div class="col-7 form-stack">
+    <div class="form-stack">
       <div class="panel form-stack">
         <h2 class="panel-title">Lịch sử thu nhập các ca đã hoàn tất</h2>
         <div class="table-wrap">
@@ -1067,30 +1066,11 @@ export function renderScreen_2_3(container) {
       </div>
     </div>
 
-    <div class="col-5 form-stack">
-      <p class="field-hint" role="status">${workerScheduleWriteUnavailable}</p>
-      <section class="panel form-stack" aria-labelledby="worker-weekly-schedule-title">
-        <div class="panel-header" style="margin-bottom:0;">
-          <h2 class="panel-title" id="worker-weekly-schedule-title">Lịch làm việc định kỳ</h2>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.openModal('2.6', {tab: 'schedule'})">Xem lịch định kỳ</button>
-        </div>
-        ${renderWorkerScheduleList(workerId, "weekly")}
-      </section>
-
-      <section class="panel form-stack" aria-labelledby="worker-schedule-exceptions-title">
-        <div class="panel-header" style="margin-bottom:0;">
-          <h2 class="panel-title" id="worker-schedule-exceptions-title">Lịch nghỉ phép</h2>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.openModal('2.6', {tab: 'exception'})">Xem lịch nghỉ</button>
-        </div>
-        ${renderWorkerScheduleList(workerId, "exceptions")}
-      </section>
-    </div>
-  </div>
   </div>
 `;
 }
 
-// 2.4: Cấu hình Năng lực & Khu vực
+// 2.4: Lịch & Khu vực hoạt động
 function workerAreas(areas, workerId) {
   return areas.filter((area) => String(area.worker_id) === String(workerId));
 }
@@ -1115,7 +1095,7 @@ export function renderScreen_2_4(container) {
       : "Cần đăng nhập bằng tài khoản có hồ sơ đối tác để chỉnh sửa cấu hình.";
     container.innerHTML = `
       <div class="v3-skills-page">
-        <h1 class="v3-skills-title">Năng lực chuyên môn &amp; Khu vực hoạt động</h1>
+        <h1 class="v3-skills-title">Lịch &amp; khu vực hoạt động</h1>
         <p class="panel" role="status">${message}</p>
       </div>`;
     return;
@@ -1145,7 +1125,7 @@ export function renderScreen_2_4(container) {
   container.innerHTML = `
   <div class="v3-skills-page">
     <div class="v3-skills-header">
-      <h1 class="v3-skills-title">Năng lực chuyên môn &amp; Khu vực hoạt động</h1>
+      <h1 class="v3-skills-title">Lịch &amp; khu vực hoạt động</h1>
       <button type="button" class="v3-track-chip-btn" aria-controls="v3WorkerConfigPanel" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(document.getElementById('v3WorkerConfigPanel').classList.toggle('is-open')))">
         Chỉnh sửa hồ sơ &amp; Khu vực
       </button>
@@ -1224,6 +1204,26 @@ export function renderScreen_2_4(container) {
         <button type="submit" class="v3-wallet-primary-btn" data-pending-action="${escapeHtml(workerConfigAction())}">Lưu thông tin &amp; khu vực nhận việc</button>
       </div>
     </form>
+
+    <div class="form-stack">
+      <p class="field-hint" role="status">${workerScheduleWriteUnavailable}</p>
+      <div class="grid-12">
+        <section class="col-6 panel form-stack" aria-labelledby="worker-weekly-schedule-title">
+          <div class="panel-header">
+            <h2 class="panel-title" id="worker-weekly-schedule-title">Lịch làm việc định kỳ</h2>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.openModal('2.6', {tab: 'schedule'})">Xem lịch định kỳ</button>
+          </div>
+          ${renderWorkerScheduleList(prov.worker_id, "weekly")}
+        </section>
+        <section class="col-6 panel form-stack" aria-labelledby="worker-schedule-exceptions-title">
+          <div class="panel-header">
+            <h2 class="panel-title" id="worker-schedule-exceptions-title">Lịch nghỉ phép</h2>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.openModal('2.6', {tab: 'exception'})">Xem lịch nghỉ</button>
+          </div>
+          ${renderWorkerScheduleList(prov.worker_id, "exceptions")}
+        </section>
+      </div>
+    </div>
   </div>
 `;
   const form = container.querySelector("#v3WorkerConfigPanel");

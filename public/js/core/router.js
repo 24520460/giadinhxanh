@@ -349,8 +349,8 @@ export function renderUserTopbar() {
       const items = [
         { id: "2.1", label: `Việc mới (${pendingJobsCount})` },
         { id: "2.2", label: "Ca đang làm" },
-        { id: "2.3", label: "Thu nhập & Lịch" },
-        { id: "2.4", label: "Kỹ năng & Khu vực" },
+        { id: "2.3", label: "Thu nhập" },
+        { id: "2.4", label: "Lịch & khu vực hoạt động" },
         { id: "2.9", label: "Báo sự cố", isModal: true },
       ];
       userNav.innerHTML = items
