@@ -4,6 +4,8 @@ import { go, renderWorkerHeader } from "../core/router.js";
 import { getCurrentWorkerProfile, getWorkerCoordinates, isCurrentWorkerSession, sameId, state } from "../core/state.js";
 import { closeModal, openModal } from "../shared/modal.js";
 import { Icons, announcePending, isActionPending, isCurrentForm, restoreRequestFocus, setAccessibleError, showRequestError, showToast, updateWorkerOnlineWidget, withPendingAction } from "../shared/ui-utils.js";
+import { mountWorkerCalendar } from "./worker-calendar.js";
+import { buildWorkerAreaCatalog, workerAreaMatches, workerAreaSearchTerms } from "./worker-areas.js";
 
 const onlineGpsAction = "worker-online-gps";
 const workerConfigAction = () => `worker-config:${state.activeWorkerId}`;
@@ -79,7 +81,7 @@ async function runWorkerRequest(form, run) {
 
 function requireWorkerWriteSuccess({ response, data }, subject) {
   if (!response) throw new Error(`Không thể kết nối để lưu ${subject}. Vui lòng thử lại.`);
-  if (!response.ok) throw new Error(`Không thể lưu ${subject} (HTTP ${response.status}). Vui lòng thử lại.`);
+  if (!response.ok) throw new Error(data?.error || `Không thể lưu ${subject} (HTTP ${response.status}). Vui lòng thử lại.`);
   if (data?.ok !== true) throw new Error(`Máy chủ chưa xác nhận ${subject} đã lưu. Vui lòng thử lại.`);
   return data;
 }
@@ -295,6 +297,7 @@ function renderJobList(list, jobs, db, wards, worker) {
   const jobsById = new Map(jobs.map((booking) => [String(booking.booking_id), booking]));
   list.querySelectorAll("[data-job-action]").forEach((button) => {
     const booking = jobsById.get(button.dataset.bookingId);
+    if (!booking?.booking_id) return;
     if (acceptingJobIds.has(button.dataset.bookingId)) setJobActionBusy(button, true);
     button.addEventListener("click", () => {
       if (button.dataset.jobAction === "dismiss") dismissJob(booking.booking_id);
@@ -435,9 +438,10 @@ export async function renderScreen_2_1(container) {
   const dismissedIds = dismissedJobsByPartner.get(String(user.user_id));
   const wardId = state.jobBoardFilter.wardId;
   const wards = Array.isArray(db.wards) && db.wards.length ? db.wards : db.ward ?? [];
-  const filterAndSortJobs = (jobs) => jobs.filter((booking) => {
+  const filterAndSortJobs = (jobs) => (jobs || []).filter((booking) => {
+    if (!booking || booking.booking_id == null) return false;
     const id = String(booking.booking_id);
-    return booking.booking_id != null && booking.status === "pending" &&
+    return booking.status === "pending" &&
       (wardId === "all" || String(booking.ward_id) === String(wardId)) &&
       !excludedIds.has(id) && !dismissedIds?.has(id);
   }).sort((a, b) => {
@@ -909,8 +913,8 @@ export function startShiftWork(bookingId) {
   return submitShiftAction(bookingId, "start", "confirmed", "in_progress");
 }
 
-// 2.3: Ví Thu Nhập & Lịch Ca
-const workerScheduleWriteUnavailable = "Chưa thể lưu lịch làm việc hoặc lịch nghỉ phép vì máy chủ chưa hỗ trợ.";
+// Lịch làm việc của thợ
+const workerScheduleWriteUnavailable = "Mở Lịch & khu vực hoạt động để đánh dấu giờ nghỉ.";
 const workerWeekdays = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 
 function renderWorkerScheduleList(workerId, kind) {
@@ -947,8 +951,8 @@ export function renderScreen_2_3(container) {
   if (!prov) {
     container.innerHTML = `
       <div class="v3-wallet-page">
-        <h1 class="v3-wallet-title">Ví thu nhập &amp; Lịch ca làm việc</h1>
-        <p class="panel" role="status">Cần đăng nhập bằng tài khoản có hồ sơ đối tác để xem lịch.</p>
+        <h1 class="v3-wallet-title">Thu nhập</h1>
+        <p class="panel" role="status">Cần đăng nhập bằng tài khoản có hồ sơ đối tác để xem thu nhập.</p>
       </div>`;
     return;
   }
@@ -982,7 +986,7 @@ export function renderScreen_2_3(container) {
   container.innerHTML = `
   <div class="v3-wallet-page">
     <div class="v3-wallet-header">
-      <h1 class="v3-wallet-title">Ví thu nhập &amp; Lịch ca làm việc</h1>
+      <h1 class="v3-wallet-title">Thu nhập</h1>
     </div>
 
     <div class="v3-kpi-grid-3">
@@ -1014,8 +1018,7 @@ export function renderScreen_2_3(container) {
       </div>
     </div>
 
-    <div class="grid-12" style="margin-top:8px;">
-    <div class="col-7 form-stack">
+    <div class="form-stack">
       <div class="panel form-stack">
         <h2 class="panel-title">Lịch sử thu nhập các ca đã hoàn tất</h2>
         <div class="table-wrap">
@@ -1067,30 +1070,11 @@ export function renderScreen_2_3(container) {
       </div>
     </div>
 
-    <div class="col-5 form-stack">
-      <p class="field-hint" role="status">${workerScheduleWriteUnavailable}</p>
-      <section class="panel form-stack" aria-labelledby="worker-weekly-schedule-title">
-        <div class="panel-header" style="margin-bottom:0;">
-          <h2 class="panel-title" id="worker-weekly-schedule-title">Lịch làm việc định kỳ</h2>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.openModal('2.6', {tab: 'schedule'})">Xem lịch định kỳ</button>
-        </div>
-        ${renderWorkerScheduleList(workerId, "weekly")}
-      </section>
-
-      <section class="panel form-stack" aria-labelledby="worker-schedule-exceptions-title">
-        <div class="panel-header" style="margin-bottom:0;">
-          <h2 class="panel-title" id="worker-schedule-exceptions-title">Lịch nghỉ phép</h2>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.openModal('2.6', {tab: 'exception'})">Xem lịch nghỉ</button>
-        </div>
-        ${renderWorkerScheduleList(workerId, "exceptions")}
-      </section>
-    </div>
-  </div>
   </div>
 `;
 }
 
-// 2.4: Cấu hình Năng lực & Khu vực
+// 2.4: Lịch & Khu vực hoạt động
 function workerAreas(areas, workerId) {
   return areas.filter((area) => String(area.worker_id) === String(workerId));
 }
@@ -1142,6 +1126,63 @@ export function refreshWorkerAssignedServices(button) {
 }
 
 
+let activeWorkerAreaMap = null;
+
+function mountWorkerAreaLeafletMap(container, prov, areaLabel) {
+  if (activeWorkerAreaMap) {
+    try {
+      activeWorkerAreaMap.remove();
+    } catch (_) {
+      // ignore cleanup error
+    }
+    activeWorkerAreaMap = null;
+  }
+  const mapEl = container.querySelector("#v3WorkerAreaLeafletMap");
+  if (!mapEl || typeof window.L === "undefined") return;
+
+  const lat = Number(prov && prov.lattitude) || 10.731;
+  const lng = Number(prov && prov.longtitude) || 106.721;
+  const map = window.L.map(mapEl, {
+    center: [lat, lng],
+    zoom: 14,
+    zoomControl: false,
+    scrollWheelZoom: true,
+  });
+  window.L.control.zoom({ position: "bottomright", zoomInTitle: "Phóng to", zoomOutTitle: "Thu nhỏ" }).addTo(map);
+  window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+  }).addTo(map);
+
+  window.L.circle([lat, lng], {
+    radius: 1500,
+    color: "#1F7A5C",
+    weight: 2,
+    fillColor: "#1F7A5C",
+    fillOpacity: 0.14,
+  }).addTo(map);
+
+  const areaIcon = window.L.divIcon({
+    className: "custom-map-pin",
+    html: `<div class="pin-marker-wrapper"><div class="pin-pulse"></div><div class="pin-svg-icon"><svg width="32" height="40" viewBox="0 0 34 42" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17 0C7.61 0 0 7.61 0 17C0 29.75 17 42 17 42C17 42 34 29.75 34 17C34 7.61 26.39 0 17 0Z" fill="#1B4332"/><circle cx="17" cy="17" r="7.5" fill="#FFFFFF"/><circle cx="17" cy="17" r="4.5" fill="#1F7A5C"/></svg></div></div>`,
+    iconSize: [32, 40],
+    iconAnchor: [16, 40],
+    popupAnchor: [0, -38],
+  });
+  window.L.marker([lat, lng], { icon: areaIcon })
+    .addTo(map)
+    .bindPopup(`<strong>Khu vực hoạt động</strong><br/>${escapeHtml(areaLabel || "")}`);
+
+  activeWorkerAreaMap = map;
+  setTimeout(() => {
+    try {
+      activeWorkerAreaMap?.invalidateSize();
+    } catch (_) {
+      // ignore
+    }
+  }, 150);
+}
+
 export function renderScreen_2_4(container) {
   const prov = getCurrentWorkerProfile();
   if (!prov || !state.workerAreasLoaded) {
@@ -1150,7 +1191,7 @@ export function renderScreen_2_4(container) {
       : "Cần đăng nhập bằng tài khoản có hồ sơ đối tác để chỉnh sửa cấu hình.";
     container.innerHTML = `
       <div class="v3-skills-page">
-        <h1 class="v3-skills-title">Năng lực chuyên môn &amp; Khu vực hoạt động</h1>
+        <h1 class="v3-skills-title">Lịch &amp; khu vực hoạt động</h1>
         <p class="panel" role="status">${message}</p>
       </div>`;
     return;
@@ -1166,24 +1207,56 @@ export function renderScreen_2_4(container) {
     ? refreshed.services
     : null;
 
-  const wards = (db.ward || []).filter((w) =>
-    String(w.provinceId) === "79" || myWardIds.includes(String(w.ward_id)),
-  );
+  const catalogWards = db.wards || db.ward || [];
+  const provinces = db.provinces || db.province || [];
+  const wards = [...catalogWards];
   for (const wardId of new Set(myWardIds)) {
     if (!wards.some((ward) => String(ward.ward_id) === wardId)) {
       wards.push({ ward_id: wardId, name: wardId });
     }
   }
+  const areaCatalog = buildWorkerAreaCatalog(provinces, wards);
 
   container.innerHTML = `
   <div class="v3-skills-page">
     <div class="v3-skills-header">
-      <h1 class="v3-skills-title">Năng lực chuyên môn &amp; Khu vực hoạt động</h1>
-      <button type="button" class="v3-track-chip-btn" aria-controls="v3WorkerConfigPanel" aria-expanded="false" onclick="this.setAttribute('aria-expanded', String(document.getElementById('v3WorkerConfigPanel').classList.toggle('is-open')))">
-        Chỉnh sửa hồ sơ &amp; Khu vực
-      </button>
+      <h1 class="v3-skills-title">Lịch &amp; khu vực hoạt động</h1>
+    </div>
+    <div class="v3-seg-tabs worker-settings-tabs" role="group" aria-label="Thiết lập nhận việc">
+      <button type="button" class="v3-seg-tab is-active" data-worker-settings-tab="calendar" aria-controls="workerCalendar" aria-pressed="true">Lịch tuần</button>
+      <button type="button" class="v3-seg-tab" data-worker-settings-tab="areas" aria-controls="workerAreasPanel" aria-pressed="false">Khu vực hoạt động</button>
     </div>
 
+    <section class="panel worker-calendar" id="workerCalendar">
+      <div class="worker-calendar-toolbar">
+        <h2 class="panel-title" data-week-range></h2>
+        <div class="worker-calendar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-week-move="-1">Tuần trước</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-week-move="current">Tuần này</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-week-move="1">Tuần sau</button>
+          <button type="button" class="btn btn-primary btn-sm" data-week-add-rest disabled>Đánh dấu nghỉ</button>
+        </div>
+      </div>
+      <ul class="worker-week-legend">
+        <li class="is-work">Có thể nhận việc</li><li class="is-booking">Có đơn</li><li class="is-rest">Nghỉ</li><li>Ngoài ca</li>
+      </ul>
+      <p class="field-hint" data-week-status role="status"></p>
+      <p class="field-hint" data-week-feedback role="status"></p>
+      <form class="panel-subtle form-stack" data-week-rest-form hidden>
+        <fieldset class="worker-calendar-rest-fields">
+          <label>Ngày nghỉ<input type="date" name="date" class="input" required></label>
+          <label>Từ giờ<input type="time" name="start_time" class="input" value="08:00" required></label>
+          <label>Đến giờ<input type="time" name="end_time" class="input" value="12:00" required></label>
+          <label class="worker-all-day"><input type="checkbox" name="allDay"> Nghỉ cả ngày</label>
+          <label>Lý do (không bắt buộc)<input name="reason" class="input" maxlength="250"></label>
+          <button type="submit" class="btn btn-primary btn-sm">Lưu giờ nghỉ</button>
+        </fieldset>
+      </form>
+      <div class="panel-subtle worker-calendar-detail" data-week-detail hidden aria-live="polite"></div>
+      <div class="worker-calendar-scroll" data-week-grid tabindex="0" aria-label="Bảng lịch theo tuần"></div>
+    </section>
+
+    <div id="workerAreasPanel" hidden>
     <div>
       <button type="button" class="btn btn-secondary btn-sm" data-worker-services-refresh data-pending-action="worker-assigned-services:${state.authSessionVersion}"
         onclick="GDXApp.refreshWorkerAssignedServices(this)">Làm mới dịch vụ phân công</button>
@@ -1197,6 +1270,7 @@ export function renderScreen_2_4(container) {
       <!-- Right: Sage-Green Area Radius Map Card (Figma 2.4 1:1) -->
       <div class="v3-area-map-card">
         <div class="v3-tracking-map-grid" aria-hidden="true"></div>
+        <div id="v3WorkerAreaLeafletMap" class="v3-tracking-map-canvas" aria-label="Bản đồ khu vực hoạt động"></div>
         <div class="v3-track-map-pin">
           <span aria-hidden="true">&#128205;</span>
           <span id="workerConfigAreaLabel">${escapeHtml(workerAreaLabel(myWardIds))}</span>
@@ -1205,7 +1279,7 @@ export function renderScreen_2_4(container) {
     </div>
 
     <!-- Expandable Worker Bio & Ward Config Form -->
-    <form id="v3WorkerConfigPanel" class="v3-skills-config-panel form-stack" data-worker-request-form onsubmit="event.preventDefault(); GDXApp.saveWorkerConfig(this);">
+    <form id="v3WorkerConfigPanel" class="v3-skills-config-panel is-open form-stack" data-worker-request-form onsubmit="event.preventDefault(); GDXApp.saveWorkerConfig(this);">
       <div style="display:flex; align-items:center; gap:14px;">
         <img src="${escapeHtml(prov.avatar_url || "/assets/worker-lan.jpg")}" onerror="this.onerror=null; this.src='/assets/worker-lan.jpg';" alt="Avatar" class="worker-avatar-lg">
         <div>
@@ -1220,21 +1294,29 @@ export function renderScreen_2_4(container) {
       <fieldset class="form-stack worker-config-fields">
         <div class="field-group">
           <label class="field-label" for="cfgProvInfo">Giới thiệu kinh nghiệm hiển thị với khách hàng</label>
-          <textarea id="cfgProvInfo" name="info" class="textarea" rows="2" required>${escapeHtml(prov.info)}</textarea>
+          <textarea id="cfgProvInfo" name="info" class="textarea" rows="2">${escapeHtml(prov.info ?? "")}</textarea>
         </div>
 
-        <div>
-          <div class="field-label" style="margin-bottom:8px;">Phường / Xã đăng ký hoạt động</div>
-          <div class="choice-grid-3">
-            ${wards.map((ward) => `
-              <label class="choice-card">
-                <input type="checkbox" name="wardIds" value="${escapeHtml(ward.ward_id)}" ${myWardIds.includes(String(ward.ward_id)) ? "checked" : ""}>
-                <div>
-                  <div style="font-weight:600;">${escapeHtml(ward.name)}</div>
-                  <div class="field-hint num">Mã: ${escapeHtml(ward.ward_id)}</div>
-                </div>
-              </label>`).join("")}
+        <div class="form-stack">
+          <h2 class="panel-title">Chọn phường/xã nhận việc</h2>
+          <div class="worker-area-filters">
+            <label for="workerAreaSearch">Tìm theo tên
+              <input id="workerAreaSearch" class="input" type="search" placeholder="Tỉnh, quận/huyện hoặc phường/xã">
+            </label>
+            <label for="workerAreaProvince">Tỉnh / Thành phố
+              <select id="workerAreaProvince" class="input">
+                <option value="">Tất cả tỉnh/thành</option>
+                ${areaCatalog.provinces.map((province) => `<option value="${escapeHtml(province.id)}">${escapeHtml(province.name)}</option>`).join("")}
+              </select>
+            </label>
+            <label for="workerAreaDistrict">Quận / Huyện trước sắp xếp
+              <select id="workerAreaDistrict" class="input"></select>
+            </label>
           </div>
+          <label class="worker-all-day"><input type="checkbox" data-worker-selected-only> Chỉ hiện khu vực đã chọn</label>
+          <p class="field-hint" data-worker-area-count aria-live="polite"></p>
+          <div class="choice-grid-3" data-worker-ward-choices aria-label="Phường / Xã đăng ký hoạt động"></div>
+          <button type="button" class="btn btn-secondary btn-sm" data-worker-more-areas hidden>Hiện thêm khu vực</button>
         </div>
       </fieldset>
 
@@ -1250,17 +1332,83 @@ export function renderScreen_2_4(container) {
         <button type="submit" class="v3-wallet-primary-btn" data-pending-action="${escapeHtml(workerConfigAction())}">Lưu thông tin &amp; khu vực nhận việc</button>
       </div>
     </form>
+
+    </div>
   </div>
 `;
   const form = container.querySelector("#v3WorkerConfigPanel");
-  const formState = { session: getWorkerSession(prov), submittedConfig: null };
+  const formState = { session: getWorkerSession(prov), submittedConfig: null, selectedWards: new Set(myWardIds) };
   workerForms.set(form, formState);
+  const provincePicker = form.querySelector("#workerAreaProvince");
+  const districtPicker = form.querySelector("#workerAreaDistrict");
+  const search = form.querySelector("#workerAreaSearch");
+  const selectedOnly = form.querySelector("[data-worker-selected-only]");
+  const wardChoices = form.querySelector("[data-worker-ward-choices]");
+  const count = form.querySelector("[data-worker-area-count]");
+  const showMore = form.querySelector("[data-worker-more-areas]");
+  const pageSize = 120;
+  let limit = pageSize;
+  const forProvince = (place) => !provincePicker.value || place.provinceId === provincePicker.value;
+  const renderDistricts = () => {
+    const districts = [...new Set(areaCatalog.places.filter(forProvince).flatMap(({ districts }) => districts))]
+      .sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+    districtPicker.innerHTML = `<option value="">${districts.length ? "Tất cả quận/huyện" : "Danh mục chưa có quận/huyện"}</option>` +
+      districts.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
+    districtPicker.disabled = !districts.length;
+  };
+  const renderWards = () => {
+    const terms = workerAreaSearchTerms(search.value);
+    const visible = areaCatalog.places.filter((place) => forProvince(place) &&
+      (!districtPicker.value || place.districts.includes(districtPicker.value)) &&
+      (!selectedOnly.checked || formState.selectedWards.has(String(place.ward.ward_id))) &&
+      workerAreaMatches(place, terms));
+    count.textContent = `Đã chọn ${formState.selectedWards.size} phường/xã` +
+      (visible.length > limit ? ` · Hiện ${limit} trên ${visible.length} kết quả` : ` · ${visible.length} kết quả`);
+    showMore.hidden = visible.length <= limit;
+    wardChoices.innerHTML = visible.slice(0, limit).map(({ ward, districts, province }) => `
+      <label class="choice-card">
+        <input type="checkbox" name="wardIds" value="${escapeHtml(ward.ward_id)}" ${formState.selectedWards.has(String(ward.ward_id)) ? "checked" : ""}>
+        <span>${escapeHtml(ward.name)}<br><span class="field-hint">${escapeHtml([...districts, province].filter(Boolean).join(" · "))}</span></span>
+      </label>`).join("") || '<p class="field-hint">Không có phường/xã phù hợp bộ lọc.</p>';
+  };
+  const resetResults = () => {
+    limit = pageSize;
+    renderWards();
+  };
+  provincePicker.addEventListener("change", () => { renderDistricts(); resetResults(); });
+  districtPicker.addEventListener("change", resetResults);
+  search.addEventListener("input", resetResults);
+  selectedOnly.addEventListener("change", resetResults);
+  showMore.addEventListener("click", () => { limit += pageSize; renderWards(); });
+  wardChoices.addEventListener("change", ({ target }) => {
+    if (target.name !== "wardIds") return;
+    if (target.checked) formState.selectedWards.add(target.value);
+    else formState.selectedWards.delete(target.value);
+    count.textContent = `Đã chọn ${formState.selectedWards.size} phường/xã`;
+  });
+  renderDistricts();
+  renderWards();
+  const calendar = container.querySelector("#workerCalendar");
+  const areasPanel = container.querySelector("#workerAreasPanel");
+  const tabs = container.querySelectorAll("[data-worker-settings-tab]");
+  tabs.forEach((tab) => tab.addEventListener("click", () => {
+    const showCalendar = tab.dataset.workerSettingsTab === "calendar";
+    calendar.hidden = !showCalendar;
+    areasPanel.hidden = showCalendar;
+    if (!showCalendar) activeWorkerAreaMap?.invalidateSize();
+    tabs.forEach((item) => {
+      item.classList.toggle("is-active", item === tab);
+      item.setAttribute("aria-pressed", String(item === tab));
+    });
+  }));
+  mountWorkerCalendar(calendar);
   form.querySelector("[data-worker-sync-retry]").addEventListener("click", () => {
     if (formState.submittedConfig) {
       return runWorkerRequest(form, (session) => verifyWorkerConfig(form, session, formState.submittedConfig));
     }
   });
   renderWorkerRequestControls();
+  mountWorkerAreaLeafletMap(container, prov, workerAreaLabel(myWardIds));
   const refresh = container.querySelector("[data-worker-services-refresh]");
   queueMicrotask(() => refreshWorkerAssignedServices(refresh));
 }
@@ -1292,7 +1440,7 @@ async function verifyWorkerConfig(form, session, submittedConfig) {
   const confirmedWardIds = new Set(areas.map((area) => String(area.ward_id)));
   const matchesAreas = confirmedWardIds.size === submittedConfig.ward_ids.length &&
     submittedConfig.ward_ids.every((id) => confirmedWardIds.has(id));
-  if (snapshot.profile.info !== submittedConfig.info || !matchesAreas) {
+  if ((snapshot.profile.info ?? "") !== submittedConfig.info || !matchesAreas) {
     reportWorkerConfigWarning(form, "Máy chủ đã phản hồi yêu cầu lưu, nhưng mô tả hoặc khu vực đọc lại chưa khớp.");
     return;
   }
@@ -1313,7 +1461,7 @@ async function verifyWorkerConfig(form, session, submittedConfig) {
   if (form.isConnected) {
     form.querySelector("[data-worker-sync-warning]").hidden = true;
     if (form.elements.info.value.trim() === submittedConfig.info) {
-      form.elements.info.value = snapshot.profile.info;
+      form.elements.info.value = snapshot.profile.info ?? "";
     }
     document.getElementById("workerConfigAreaLabel").textContent = workerAreaLabel([...confirmedWardIds]);
   } else if (state.currentScreen === "2.4") {
@@ -1328,10 +1476,7 @@ export function saveWorkerConfig(form) {
     formState.submittedConfig = null;
     form.querySelector("[data-worker-sync-warning]").hidden = true;
     const info = form.elements.info.value.trim();
-    if (!info) throw new Error("Vui lòng nhập mô tả kinh nghiệm.");
-
-    const wardIds = new Set(Array.from(form.querySelectorAll('input[name="wardIds"]:checked'), (input) => input.value));
-    const config = { worker_id: session.workerId, info, ward_ids: [...wardIds] };
+    const config = { worker_id: session.workerId, info, ward_ids: [...formState.selectedWards] };
     const result = await apiRequestWithResponse("/api/worker/capabilities", {
       method: "PUT",
       body: JSON.stringify(config),

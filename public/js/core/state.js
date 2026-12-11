@@ -306,16 +306,16 @@ export const SCREENS = {
   2.3: {
     id: "2.3",
     portal: 2,
-    title: "2.3. Ví Thu Nhập & Lịch Ca",
+    title: "2.3. Thu nhập",
     type: "page",
-    table: "bookings, availability_schedules, reviews",
+    table: "bookings, reviews",
   },
   2.4: {
     id: "2.4",
     portal: 2,
-    title: "2.4. Cấu hình Năng lực & Khu vực hoạt động",
+    title: "2.4. Lịch & khu vực hoạt động",
     type: "page",
-    table: "worker_profiles, worker_services, worker_areas",
+    table: "worker_profiles, worker_services, worker_areas, availability_schedules, availability_exceptions",
   },
   2.5: {
     id: "2.5",
@@ -552,16 +552,16 @@ export const USER_SCREEN_COPY = {
     sub: "Theo dõi thời gian làm việc, địa chỉ khách hàng và cập nhật phụ phí vật tư mua hộ.",
   },
   2.3: {
-    title: "Ví thu nhập & Lịch làm việc tuần",
-    sub: "Tổng hợp thu nhập từ các ca đã hoàn tất và quản lý khung giờ nhận việc trong tuần.",
+    title: "Thu nhập",
+    sub: "Tổng hợp thu nhập và lịch sử các ca đã hoàn tất.",
   },
   2.4: {
-    title: "Thông tin & Khu vực nhận việc",
-    sub: "Dịch vụ đảm nhiệm được Công ty quản lý phân công; bạn có thể cập nhật mô tả và khu vực phường/xã nhận việc.",
+    title: "Lịch & khu vực hoạt động",
+    sub: "Xem lịch theo tuần, đánh dấu giờ nghỉ và cập nhật phường/xã nhận việc.",
   },
   2.6: {
-    title: "Cài đặt lịch làm việc & Xin nghỉ phép",
-    sub: "Thiết lập các ngày làm cố định trong tuần hoặc báo bận đột xuất.",
+    title: "Lịch làm việc & lịch nghỉ phép",
+    sub: "Xem các ngày làm việc định kỳ và lịch nghỉ đã lưu.",
   },
   2.7: {
     title: "Kê khai phụ phí vật tư mua hộ",

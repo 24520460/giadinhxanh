@@ -2,10 +2,14 @@ const { describe, test } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { Readable } = require("node:stream");
 
 const validators = require("../backend/utils/validators");
 const auth = require("../backend/middleware/auth");
 const { autoExpirePendingBookings } = require("../backend/services/bookingService");
+const { handleWorkerCalendar } = require("../backend/services/workerCalendar");
+const { bookingWindow, fitsWorkingHours } = require("../backend/services/workerAvailability");
+const handleBusinessRoutes = require("../backend/routes/businessRoutes");
 const { migrateLocalTerminology } = require("../backend/utils/terminology");
 const dbMock = require("../shared/db-mock");
 
@@ -23,6 +27,270 @@ function createMockRes() {
     }
   };
 }
+
+test("Business adds workers using live profile columns and rolls back failed assignments", async () => {
+  const authId = "9591ef98-b28c-4e62-8d9a-bd7941e34e38";
+  const staffId = "971707f9-8e97-4b32-9cf9-3eee82d0ea8f";
+  const companyUser = "aadd05e9-8a80-4fdc-95c0-9eadadea3a0d";
+  const company = {
+    user_id: companyUser, business_id: "business-uuid", business_name: "Test company",
+    verification_status: "verified", ward_id: "27403"
+  };
+  const input = {
+    email: "staff@example.test", password: "StaffTest!2026",
+    full_name: "Test Staff", phone_number: "0908123123", id_card_number: "079012345678",
+    service_ids: ["b2795ad1-5c5b-45c1-b4e6-96daa3c6f577"]
+  };
+  for (const failingWard of [false, true]) {
+    const events = [];
+    const client = {
+      auth: { admin: {
+        async createUser(params) {
+          assert.strictEqual(params.email, input.email);
+          assert.strictEqual(params.password, input.password);
+          events.push("auth");
+          return { data: { user: { id: authId } } };
+        },
+        async deleteUser(id) {
+          assert.strictEqual(id, authId);
+          events.push("delete-auth");
+          return {};
+        }
+      } },
+      from(table) {
+        const insert = (row) => {
+          events.push(table);
+          if (table === "audit_logs") return {};
+          if (table === "worker_services") {
+            assert.deepStrictEqual(row, [{ worker_id: staffId, service_id: "b2795ad1-5c5b-45c1-b4e6-96daa3c6f577" }]);
+            return {};
+          }
+          if (table === "worker_areas") {
+            assert.deepStrictEqual(row, [{ worker_id: staffId, ward_id: "27403" }]);
+            return failingWard ? { error: { code: "23503" } } : {};
+          }
+          assert.strictEqual(row.user_id, authId);
+          if (table === "worker_profiles") {
+            const liveColumns = ["user_id", "business_id", "info", "id_card_number", "avatar_url",
+              "verification_status", "average_rating", "total_reviews", "latitude", "longitude",
+              "is_available_online", "created_at", "updated_at"];
+            const unexpected = Object.keys(row).filter((key) => !liveColumns.includes(key));
+            if (unexpected.length) {
+              return { select: () => ({ single: async () => ({ error: { code: "PGRST204" } }) }) };
+            }
+            assert.strictEqual(row.business_id, company.business_id);
+          }
+          const data = table === "worker_profiles" ? { ...row, worker_id: staffId } : row;
+          return { select: () => ({ single: async () => ({ data }) }) };
+        };
+        return {
+          insert,
+          upsert: insert,
+          select: () => ({ eq: (column) => ({ maybeSingle: async () => ({
+            data: table === "business_profiles" ? company : table === "services"
+              ? { service_id: "b2795ad1-5c5b-45c1-b4e6-96daa3c6f577", business_id: null, is_active: true }
+              : table === "users" && column === "user_id"
+                ? { user_id: companyUser, role: "business", is_active: true } : null
+          }) }) }),
+          delete: () => ({ eq: async (_column, id) => {
+            assert.strictEqual(id, authId);
+            events.push("delete-public");
+            return {};
+          } })
+        };
+      }
+    };
+    const req = Readable.from([JSON.stringify(input)]);
+    req.headers = { authorization: `Bearer ${auth.signAuthToken({ user_id: companyUser, role: "business" })}` };
+    const res = createMockRes();
+    await handleBusinessRoutes({
+      req, res, client, isProd: true, method: "POST", pathname: "/api/business/workers",
+      config: { supabaseServiceKey: "test-service-key" }
+    });
+    assert.strictEqual(res.statusCode, failingWard ? 400 : 201);
+    assert.deepStrictEqual(events, ["auth", "users", "worker_profiles", "worker_services", "worker_areas",
+      ...(failingWard ? ["delete-public", "delete-auth"] : ["audit_logs"])]);
+    if (!failingWard) {
+      assert.strictEqual(res.body.user.user_id, res.body.worker_profile.user_id);
+      assert.ok(!Object.hasOwn(res.body.user, "password"));
+    }
+  }
+});
+
+
+test("Business production updates worker assignments and account status for its own staff", async () => {
+  const businessId = "63bb773b-2ef3-4fe5-80a6-d2e5e6afc701";
+  const workerId = "971707f9-8e97-4b32-9cf9-3eee82d0ea8f";
+  const ownService = "b2795ad1-5c5b-45c1-b4e6-96daa3c6f577";
+  const sharedService = "84ee76c6-c48e-4715-b87b-237024e26697";
+  const outsideService = "4b9a08ec-d38b-4772-b9d9-23908bf21510";
+  const companyUser = { user_id: "company-user", role: "business", is_active: true };
+  const workerUser = { user_id: "worker-user", role: "worker", is_active: true };
+  const worker = { worker_id: workerId, user_id: workerUser.user_id, business_id: businessId,
+    verification_status: "verified", is_available_online: true };
+  const data = {
+    users: [companyUser, workerUser],
+    business_profiles: [{ business_id: businessId, user_id: companyUser.user_id, verification_status: "verified" }],
+    worker_profiles: [worker],
+    worker_services: [ownService, outsideService].map(service_id => ({ worker_id: workerId, service_id })),
+    worker_areas: [],
+    services: [{ service_id: ownService, business_id: businessId, is_active: true },
+      { service_id: sharedService, business_id: null, is_active: true },
+      { service_id: outsideService, business_id: "other-business", is_active: true }],
+    audit_logs: []
+  };
+  const client = { from(table) {
+    const filters = [];
+    let operation = "read";
+    let payload;
+    const execute = () => {
+      const selected = data[table].filter(row => filters.every(check => check(row)));
+      if (operation === "update") selected.forEach(row => Object.assign(row, payload));
+      if (operation === "delete") data[table] = data[table].filter(row => !selected.includes(row));
+      if (operation === "insert") data[table].push(...payload);
+      return { data: selected };
+    };
+    const q = {
+      select: () => q,
+      eq: (key, value) => { filters.push(row => row[key] === value); return q; },
+      in: (key, values) => { filters.push(row => values.includes(row[key])); return q; },
+      maybeSingle: async () => ({ data: execute().data[0] || null }),
+      update: values => { operation = "update"; payload = values; return q; },
+      delete: () => { operation = "delete"; return q; },
+      upsert: values => { operation = "insert"; payload = values; return q; },
+      insert: values => { operation = "insert"; payload = values; return q; },
+      then: resolve => Promise.resolve(execute()).then(resolve)
+    };
+    return q;
+  } };
+  const token = auth.signAuthToken(companyUser);
+  const request = async (method, action, payload) => {
+    const req = Readable.from([JSON.stringify(payload)]);
+    req.headers = { authorization: "Bearer " + token };
+    const res = createMockRes();
+    await handleBusinessRoutes({ req, res, method, pathname: "/api/business/workers/" + workerId + "/" + action,
+      isProd: true, client });
+    return res;
+  };
+  const foreign = await request("PUT", "services", { service_ids: [outsideService] });
+  assert.strictEqual(foreign.statusCode, 403);
+  const assignment = await request("PUT", "services", { expected_service_ids: [ownService], service_ids: [sharedService] });
+  assert.strictEqual(assignment.statusCode, 200);
+  assert.deepStrictEqual(assignment.body.service_ids, [sharedService]);
+  assert.deepStrictEqual(data.worker_services.map(row => row.service_id), [outsideService, sharedService]);
+  const locked = await request("PATCH", "toggle-ban", { expected_is_active: true, is_active: false });
+  assert.strictEqual(locked.statusCode, 200);
+  assert.strictEqual(workerUser.is_active, false);
+  assert.strictEqual(worker.is_available_online, false);
+  assert.strictEqual(worker.verification_status, "verified");
+});
+
+test("Worker area search combines both HCM codes and finds modern wards by former districts", async () => {
+  const { buildWorkerAreaCatalog, workerAreaMatches, workerAreaSearchTerms } = await import(
+    pathToFileURL(path.resolve(__dirname, "../public/js/portals/worker-areas.js")).href
+  );
+  const catalog = buildWorkerAreaCatalog([
+    { provinceId: "79", name: "TP. Hồ Chí Minh" },
+    { provinceId: "29", name: "Thành phố Hồ Chí Minh" },
+    { provinceId: "01", name: "Thành phố Hà Nội" }
+  ], [
+    { ward_id: "27403", provinceId: "79", name: "Phường Tân Phú, Quận 7" },
+    { ward_id: "70101063", provinceId: "29", name: "Phường Sài Gòn" },
+    { ward_id: "70129104", provinceId: "29", name: "Phường Gia Định" },
+    { ward_id: "70115086", provinceId: "29", name: "Phường Bình Đông" },
+    { ward_id: "00112", provinceId: "01", name: "Phường Dịch Vọng Hậu" }
+  ]);
+  const search = (query) => {
+    const terms = workerAreaSearchTerms(query);
+    return catalog.places.filter((place) => workerAreaMatches(place, terms))
+      .map((place) => place.ward.ward_id);
+  };
+  assert.strictEqual(catalog.provinces.length, 2);
+  assert.strictEqual(catalog.places[0].provinceId, catalog.places[1].provinceId);
+  assert.deepStrictEqual(search("q.1 tphcm"), ["70101063"]);
+  assert.deepStrictEqual(search("quan binh thanh"), ["70129104"]);
+  assert.deepStrictEqual(search("huyen binh chanh"), ["70115086"]);
+  assert.deepStrictEqual(search("dich vong"), ["00112"]);
+});
+
+test("Worker can save and remove hourly and all-day breaks on the production schema", async () => {
+  const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const breaks = [];
+  const client = {
+    from(table) {
+      const filters = {};
+      const matchingBreaks = () => breaks.filter((row) =>
+        Object.entries(filters).every(([key, value]) => String(row[key]) === String(value)));
+      let removing = false;
+      const query = {
+        select: () => query,
+        gte: () => query,
+        lt: () => query,
+        eq(key, value) {
+          assert.notStrictEqual(key, "is_available");
+          filters[key] = value;
+          return query;
+        },
+        maybeSingle: async () => ({ data: matchingBreaks()[0] || null }),
+        insert(row) {
+          assert.ok(!Object.hasOwn(row, "is_available"));
+          assert.strictEqual(typeof row.start_time, "string");
+          assert.strictEqual(typeof row.end_time, "string");
+          breaks.push({ ...row, id: "1" });
+          return query;
+        },
+        single: async () => ({ data: breaks.at(-1) }),
+        delete() {
+          removing = true;
+          return query;
+        },
+        then(resolve) {
+          const found = table === "bookings" ? [] : matchingBreaks();
+          if (removing) found.forEach((row) => breaks.splice(breaks.indexOf(row), 1));
+          return Promise.resolve({ data: found }).then(resolve);
+        }
+      };
+      return query;
+    }
+  };
+  for (const [start, end, savedStart, savedEnd] of [
+    ["12:00", "14:00", "12:00", "14:00"],
+    [null, null, "00:00", "24:00"]
+  ]) {
+    const res = createMockRes();
+    await handleWorkerCalendar({
+      isProd: true, client, res, method: "POST",
+      req: Readable.from([JSON.stringify({ date: day, start_time: start, end_time: end })])
+    }, 201);
+    assert.strictEqual(res.statusCode, 201);
+    assert.strictEqual(res.body.exception.start_time, savedStart);
+    assert.strictEqual(res.body.exception.end_time, savedEnd);
+    const deleteRes = createMockRes();
+    await handleWorkerCalendar({
+      isProd: true, client, res: deleteRes, method: "DELETE", searchParams: new URLSearchParams({ rest_id: "1" })
+    }, 201);
+    assert.strictEqual(deleteRes.statusCode, 200);
+    assert.deepStrictEqual(breaks, []);
+  }
+});
+
+test("Default working hours are 07:00 to 22:00 Vietnam time, with full-day breaks taking precedence", () => {
+  const day = "2026-12-21";
+  const at = (time) => bookingWindow({ scheduled_time: `${day}T${time}:00+07:00` }, { estimated_duration: 120 });
+  assert.strictEqual(fitsWorkingHours(at("06:59"), [], []), false);
+  assert.strictEqual(fitsWorkingHours(at("07:00"), [], []), true);
+  assert.strictEqual(fitsWorkingHours(at("20:00"), [], []), true);
+  assert.strictEqual(fitsWorkingHours(at("20:01"), [], []), false);
+  const custom = [{ day_of_week: 1, start_time: "05:00", end_time: "10:00" }];
+  assert.strictEqual(fitsWorkingHours(at("06:00"), custom, []), true);
+  const savedBreak = { exception_date: day, start_time: "00:00:00", end_time: "24:00:00" };
+  const olderBreak = { exception_date: day, start_time: null, end_time: null };
+  for (const rest of [savedBreak, olderBreak]) {
+    assert.strictEqual(fitsWorkingHours(at("07:00"), [], [rest]), false);
+    assert.strictEqual(fitsWorkingHours(at("20:00"), [], [rest]), false);
+    assert.strictEqual(fitsWorkingHours(at("06:00"), custom, [rest]), false);
+  }
+});
 
 test("Local store upgrades worker and business names without changing record IDs or user text", () => {
   const oldStore = {

@@ -92,6 +92,14 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
   let serverProcess = null;
   let createdBookingId = null;
 
+  function mondayAtTenVietnam(daysAhead) {
+    const date = new Date(Date.now() + daysAhead * 86400000);
+    date.setUTCDate(date.getUTCDate() + (8 - date.getUTCDay()) % 7);
+    date.setUTCHours(3, 0, 0, 0);
+    return date.toISOString();
+  }
+
+
   function pingServer(port) {
     return new Promise((resolve) => {
       const req = http.get(`http://127.0.0.1:${port}/api/status`, (res) => {
@@ -187,11 +195,11 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
 
   test('POST /api/bookings creates a new booking with history record', async () => {
     const custSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'customer' });
-    const futureTime = new Date(Date.now() + 5 * 86400000).toISOString();
+    const futureTime = mondayAtTenVietnam(7);
     const payload = {
       customer_id: 101,
       worker_id: 201,
-      service_id: 1,
+      service_id: 301,
       ward_id: '27403',
       address: '123 Đường Nguyễn Thị Thập, Phường Tân Phú, Quận 7',
       scheduled_time: futureTime,
@@ -339,6 +347,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
       service_id: 301,
       ward_id: '27403',
       address: 'KTX Khu A ĐHQG, Tạ Quang Bửu, Phường Linh Trung',
+      scheduled_time: mondayAtTenVietnam(14),
       total_amount: 170000,
       notes: 'Đơn broadcast gửi tới toàn bộ thợ'
     };
@@ -416,35 +425,27 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
 
   test('Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict', async () => {
     const custSess = await makeRequest('POST', '/api/auth/demo-session', { role: 'customer' });
-    const seed = dbMock.createInitialStore();
-    const ex = seed.availability_exceptions.find((e) => Number(e.worker_id) === 201) || seed.availability_exceptions[0];
-    // 1. Worker 201 has exception on ex.exception_date
-    const conflictRes = await makeRequest('POST', '/api/bookings', {
-      customer_id: 101,
-      worker_id: ex.worker_id,
-      service_id: 1,
-      ward_id: '27403',
-      address: '123 Đường Nguyễn Thị Thập',
-      scheduled_time: `${ex.exception_date}T14:00:00+07:00`
-    }, { Authorization: `Bearer ${custSess.data.token}` });
-    assert.strictEqual(conflictRes.statusCode, 409);
-    assert.strictEqual(conflictRes.data.conflict, true);
-    assert.ok(conflictRes.data.error.includes('nghỉ làm hoặc bận'));
-
-    // 2. Worker 201 has confirmed/in_progress booking 1042
-    const activeBk = seed.bookings.find((b) => Number(b.worker_id) === 201 && ['confirmed', 'in_progress'].includes(b.status));
-    const overlapTime = new Date(Date.parse(activeBk.scheduled_time) + 30 * 60 * 1000).toISOString();
-    const overlapRes = await makeRequest('POST', '/api/bookings', {
-      customer_id: 101,
-      worker_id: 201,
-      service_id: 1,
-      ward_id: '27403',
-      address: '123 Đường Nguyễn Thị Thập',
-      scheduled_time: overlapTime
-    }, { Authorization: `Bearer ${custSess.data.token}` });
-    assert.strictEqual(overlapRes.statusCode, 409);
-    assert.strictEqual(overlapRes.data.conflict, true);
-    assert.ok(overlapRes.data.error.includes('trùng hoặc quá sát'));
+    const worker = await makeRequest('POST', '/api/auth/demo-session', { role: 'worker' });
+    const workerAuth = { Authorization: 'Bearer ' + worker.data.token };
+    const customerAuth = { Authorization: 'Bearer ' + custSess.data.token };
+    const scheduled = mondayAtTenVietnam(28);
+    const input = { worker_id: 201, service_id: 301, ward_id: '27403',
+      address: 'Địa chỉ kiểm thử', scheduled_time: scheduled };
+    const rest = await makeRequest('POST', '/api/worker/calendar', { date: scheduled.slice(0, 10) }, workerAuth);
+    assert.strictEqual(rest.statusCode, 201);
+    const duringRest = await makeRequest('POST', '/api/bookings', input, customerAuth);
+    assert.strictEqual(duringRest.statusCode, 409);
+    assert.strictEqual(duringRest.data.code, 'WORKER_UNAVAILABLE');
+    const removed = await makeRequest('DELETE', '/api/worker/calendar?rest_id=' + rest.data.exception.id, null, workerAuth);
+    assert.strictEqual(removed.statusCode, 200);
+    const order = await makeRequest('POST', '/api/bookings', input, customerAuth);
+    assert.strictEqual(order.statusCode, 201);
+    const accepted = await makeRequest('POST', '/api/bookings/' + order.data.booking.booking_id + '/accept', {}, workerAuth);
+    assert.strictEqual(accepted.statusCode, 200);
+    const overlap = await makeRequest('POST', '/api/bookings', { ...input,
+      scheduled_time: new Date(Date.parse(scheduled) + 30 * 60 * 1000).toISOString() }, customerAuth);
+    assert.strictEqual(overlap.statusCode, 409);
+    assert.strictEqual(overlap.data.code, 'WORKER_UNAVAILABLE');
   });
 
   test('24h Auto-expiration: POST /api/rpc/auto-expire expires overdue pending bookings', async () => {
@@ -473,13 +474,15 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
   });
 
   test('Support Ticket Messages: GET & POST /api/tickets/:id/messages with internal notes support', async () => {
-    // 1. Post a public message
+    // 1. Post a public message as the ticket owner
+    const owner = await makeRequest('POST', '/api/auth/demo-session', { role: 'customer' });
+    const ownerAuth = { Authorization: 'Bearer ' + owner.data.token };
     const pubRes = await makeRequest('POST', '/api/tickets/701/messages', {
       sender_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
       sender_role: 'customer',
       content: 'Tôi muốn hỏi thời gian thợ có mặt.',
       visibility: 'public'
-    });
+    }, ownerAuth);
     assert.strictEqual(pubRes.statusCode, 201);
     assert.strictEqual(pubRes.data.ok, true);
 
@@ -496,7 +499,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(intRes.data.ok, true);
 
     // 3. Customer GET tickets messages should NOT see internal notes
-    const custMsgs = await makeRequest('GET', '/api/tickets/701/messages?role=customer');
+    const custMsgs = await makeRequest('GET', '/api/tickets/701/messages?role=customer', null, ownerAuth);
     assert.strictEqual(custMsgs.statusCode, 200);
     const hasInternal = custMsgs.data.messages.some(m => m.visibility === 'internal');
     assert.strictEqual(hasInternal, false, 'Customer should not see internal notes');
@@ -737,7 +740,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     const compAuth = { Authorization: `Bearer ${compToken}` };
     const createSvc = await makeRequest('POST', '/api/business/services', {
       business_id: newCompId,
-      category_id: 3,
+      category_id: 1,
       title: 'Dọn dẹp văn phòng theo giờ',
       pricing_type: 'hourly',
       price: 110000,
@@ -759,11 +762,17 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     }, compAuth);
     assert.strictEqual(toggleSvc.statusCode, 200);
     assert.strictEqual(toggleSvc.data.is_active, false);
+    const reactivate = await makeRequest('PATCH', '/api/business/services/' + createdSvcId + '/toggle', {
+      business_id: newCompId, is_active: true
+    }, compAuth);
+    assert.strictEqual(reactivate.statusCode, 200);
+    assert.strictEqual(reactivate.data.is_active, true);
 
     const createProv = await makeRequest('POST', '/api/business/workers', {
       business_id: newCompId,
       full_name: 'Thợ Công Ty Mới',
       phone_number: '0908333444',
+      password: 'WorkerTest!2026',
       id_card_number: '079098007766',
       info: 'Thợ lành nghề 3 năm kinh nghiệm',
       service_ids: [createdSvcId],
@@ -771,6 +780,12 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     }, compAuth);
     assert.strictEqual(createProv.statusCode, 201);
     const newProvId = createProv.data.worker_profile.worker_id;
+    assert.ok(!Object.hasOwn(createProv.data.user, 'password'));
+    const workerLogin = await makeRequest('POST', '/api/auth/login', {
+      identifier: '0908333444', password: 'WorkerTest!2026'
+    });
+    assert.strictEqual(workerLogin.statusCode, 200);
+    assert.strictEqual(workerLogin.data.worker_profile.worker_id, newProvId);
 
     const banRes = await makeRequest('PATCH', `/api/business/workers/${newProvId}/toggle-ban`, {
       business_id: newCompId
@@ -787,6 +802,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     assert.strictEqual(provSelfSvc.statusCode, 403);
 
     // 6. Support ticket supports image_url attachment
+    const customerTicket = await makeRequest('POST', '/api/auth/demo-session', { role: 'customer' });
     const ticketRes = await makeRequest('POST', '/api/support-tickets', {
       user_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
       booking_id: 1042,
@@ -794,7 +810,7 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
       description: 'Đính kèm ảnh kiểm tra chất lượng',
       image_url: '/assets/cleaning-livingroom.jpg',
       priority: 'high'
-    });
+    }, { Authorization: 'Bearer ' + customerTicket.data.token });
     assert.strictEqual(ticketRes.statusCode, 201);
     assert.strictEqual(ticketRes.data.ticket.image_url, '/assets/cleaning-livingroom.jpg');
 

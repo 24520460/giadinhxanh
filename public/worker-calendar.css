@@ -1,0 +1,219 @@
+.worker-calendar[hidden],
+#workerAreasPanel[hidden],
+.worker-calendar [hidden],
+[data-worker-more-areas][hidden] {
+  display: none !important;
+}
+
+.worker-settings-tabs {
+  align-self: flex-start;
+}
+
+#workerAreasPanel {
+  display: grid;
+  gap: 16px;
+}
+
+.worker-calendar {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.worker-calendar-toolbar,
+.worker-calendar-actions,
+.worker-week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.worker-calendar-toolbar {
+  justify-content: space-between;
+}
+
+.worker-calendar p {
+  margin: 0;
+}
+
+.worker-calendar p:empty {
+  display: none;
+}
+
+.worker-week-legend {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.worker-week-legend li {
+  border-radius: 5px;
+  padding: 3px 8px;
+}
+
+.worker-calendar .is-work {
+  background: #e3f2e9;
+  color: #185239;
+}
+
+.worker-calendar .is-booking {
+  background: #fbe5e4;
+  color: #87272a;
+}
+
+.worker-calendar .is-rest {
+  background: #fff0c2;
+  color: #644809;
+}
+
+.worker-calendar-scroll {
+  overflow: auto;
+  max-height: min(72vh, 800px);
+  border: 1px solid var(--line, #d5ddd8);
+  border-radius: 10px;
+}
+
+.worker-week-grid {
+  display: grid;
+  grid-template-columns: 56px repeat(7, minmax(116px, 1fr));
+  min-width: 868px;
+  overflow: clip;
+}
+
+.worker-week-heading {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  height: 48px;
+  padding: 0 8px;
+  background: var(--surface, var(--paper, #fff));
+  border-bottom: 1px solid var(--line, #d5ddd8);
+  font-size: 12px;
+}
+
+.worker-week-heading.is-today {
+  border-bottom: 3px solid #28805b;
+}
+
+.worker-week-track {
+  position: relative;
+  height: var(--week-height);
+  background-image: linear-gradient(to bottom, transparent 57px, var(--line, #ddd) 57px);
+  background-size: 100% 58px;
+  border-inline-end: 1px solid var(--line, #ddd);
+}
+
+.worker-week-axis .worker-week-track span {
+  position: absolute;
+  top: calc(var(--hour) * 58px);
+  padding: 3px 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.worker-week-event {
+  position: absolute;
+  top: var(--event-top);
+  height: var(--event-size);
+  inset-inline: 2px;
+  overflow: hidden;
+  border: 0;
+  border-inline-start: 3px solid currentColor;
+  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: start;
+  padding: 2px 4px;
+  line-height: 1.15;
+  font-size: 11px;
+  text-align: left;
+}
+
+button.worker-week-event {
+  cursor: pointer;
+}
+
+.worker-week-event:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.worker-week-event.is-work {
+  inset-inline: 1px;
+  border-inline-start-width: 2px;
+}
+
+.worker-week-event.is-rest {
+  z-index: 2;
+}
+
+.worker-week-event.is-booking {
+  z-index: 3;
+}
+
+.worker-week-event span {
+  font-variant-numeric: tabular-nums;
+}
+
+.worker-week-cancellations {
+  display: grid;
+  gap: 4px;
+  padding: 5px;
+  border-top: 1px solid var(--line, #d5ddd8);
+}
+
+.worker-week-cancellations button {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--line, #d5ddd8);
+  border-radius: 5px;
+  padding: 4px 6px;
+  background: var(--surface, #edf1ec);
+  color: inherit;
+  text-align: left;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.worker-calendar-detail {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+
+.worker-area-filters,
+.worker-calendar-rest-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.worker-area-filters label,
+.worker-calendar-rest-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+label.worker-all-day {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-worker-ward-choices] {
+  max-height: 420px;
+  overflow: auto;
+  padding: 2px;
+}
+
+[data-worker-more-areas] {
+  justify-self: start;
+}

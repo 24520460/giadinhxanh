@@ -5,7 +5,8 @@ const { parseBody } = require("../utils/http");
 const { isValidEmail, isValidPhoneVN, isUuid } = require("../utils/validators");
 const { normalizeRole } = require("../utils/terminology");
 const { readRecord, respond } = require("./adminPersistence");
-const { createAuditRow } = require("./auditService");
+const { createAuditRow, recordRemoteFollowup } = require("./auditService");
+const { provisionBusinessStaff } = require("./businessStaff");
 const { makeWorkerCredential } = require("./localWorkerCredentials");
 
 const same = (a, b) => a != null && b != null && String(a) === String(b);
@@ -15,10 +16,6 @@ const idsOf = (list, key) => (list || []).map(row => row[key]);
 
 function fail(ctx, status, code, error) {
   return respond(ctx, status, { code, error });
-}
-
-function unavailable(ctx) {
-  return fail(ctx, 503, "STAFF_TRANSACTION_REQUIRED", "Thao tác quản lý nhân viên cần giao dịch trên Supabase. Dữ liệu chưa được thay đổi.");
 }
 
 function readError(ctx) {
@@ -82,7 +79,7 @@ async function verifySelections(ctx, body, business, existingServices = []) {
       fail(ctx, 404, "SERVICE_NOT_FOUND", "Không tìm thấy dịch vụ đã chọn.");
       return null;
     }
-    if (!same(service.business_id, business.business_id)) {
+    if (!same(service.business_id, business.business_id) && !(ctx.isProd && service.business_id == null)) {
       denied(ctx);
       return null;
     }
@@ -154,7 +151,7 @@ async function createWorker(ctx, actor, business, body) {
   if (values.error) return invalid(ctx, values.error);
   const selection = await verifySelections(ctx, body, business);
   if (!selection) return true;
-  if (ctx.isProd) return unavailable(ctx);
+  if (ctx.isProd) return createRemoteWorker(ctx, actor, business, values, selection);
   const { db } = ctx;
   const priorDuplicate = localDuplicate(db, values);
   if (priorDuplicate) return fail(ctx, 409, "DUPLICATE_WORKER", priorDuplicate);
@@ -204,12 +201,12 @@ async function createWorker(ctx, actor, business, body) {
   });
 }
 
-function setActive(ctx, actor, business, worker, body) {
+async function setActive(ctx, actor, business, worker, body) {
   const requested = body.is_active;
   const expected = body.expected_is_active;
   if ((requested !== undefined && typeof requested !== "boolean") ||
       (expected !== undefined && typeof expected !== "boolean")) return invalid(ctx, "Trạng thái tài khoản không hợp lệ.");
-  if (ctx.isProd) return unavailable(ctx);
+  if (ctx.isProd) return setRemoteActive(ctx, actor, business, worker, requested, expected);
   if (!canStillManage(ctx.db, actor, business)) return denied(ctx);
   const { db } = ctx;
   const user = db.users.find(row => same(row.user_id, worker.user_id));
@@ -253,7 +250,7 @@ async function assignServices(ctx, actor, business, worker, body) {
   if (initial.error) return readError(ctx);
   const selection = await verifySelections(ctx, body, business, idsOf(initial.data, "service_id"));
   if (!selection) return true;
-  if (ctx.isProd) return unavailable(ctx);
+  if (ctx.isProd) return assignRemoteServices(ctx, actor, business, worker, selection, expected, initial.data);
   if (!canStillManage(db, actor, business) || !db.worker_profiles.includes(worker)) return conflict(ctx);
   const currentServices = linkedRows(db.worker_services, workerId);
   const managed = new Set(db.services.filter(row => same(row.business_id, business.business_id)).map(row => String(row.service_id)));
@@ -282,6 +279,147 @@ async function assignServices(ctx, actor, business, worker, body) {
     worker_profile: worker,
     service_ids: idsOf(linkedRows(db.worker_services, workerId).filter(isManaged), "service_id"),
     ward_ids: idsOf(linkedRows(db.worker_areas, workerId), "ward_id")
+  });
+}
+
+
+function staffAudit(ctx, actor, business, workerId, action, details = {}) {
+  return recordRemoteFollowup(ctx.client, {
+    actor_id: actor.user_id, action, target_entity: "worker_profiles", target_id: workerId,
+    details: { business_id: business.business_id, ...details }
+  });
+}
+
+async function readRemoteAssignments(client, workerId) {
+  const [services, wards] = await Promise.all([
+    client.from("worker_services").select("service_id").eq("worker_id", workerId),
+    client.from("worker_areas").select("ward_id").eq("worker_id", workerId)
+  ]);
+  if (services.error || wards.error) return null;
+  return { service_ids: idsOf(services.data, "service_id"), ward_ids: idsOf(wards.data, "ward_id") };
+}
+
+async function createRemoteWorker(ctx, actor, business, values, selection) {
+  const { client, config } = ctx;
+  if (!config?.supabaseServiceKey || !client.auth?.admin) {
+    return fail(ctx, 503, "AUTH_UNAVAILABLE", "Máy chủ chưa được cấu hình để tạo tài khoản nhân viên.");
+  }
+  const [phoneCheck, identityCheck] = await Promise.all([
+    client.from("users").select("user_id, full_name, phone_number, role, is_active").eq("phone_number", values.phone).maybeSingle(),
+    client.from("worker_profiles").select("*").eq("id_card_number", values.card).maybeSingle()
+  ]);
+  if (phoneCheck.error || identityCheck.error) return readError(ctx);
+  const priorUser = phoneCheck.data;
+  const priorProfile = identityCheck.data;
+  let existing;
+  let currentAssignments;
+  if (priorUser || priorProfile) {
+    if (priorUser?.role === "worker" && priorProfile?.user_id === priorUser.user_id &&
+        same(priorProfile.business_id, business.business_id)) {
+      const account = await client.auth.admin.getUserById(priorUser.user_id);
+      if (account.error?.status === 404) {
+        existing = { user: priorUser, profile: priorProfile };
+        currentAssignments = await readRemoteAssignments(client, priorProfile.worker_id);
+        if (!currentAssignments) return readError(ctx);
+      } else if (account.error) return readError(ctx);
+    }
+    if (!existing) return fail(ctx, 409, "DUPLICATE_WORKER",
+      priorUser ? "Số điện thoại đã tồn tại trong hệ thống." : "Số CCCD đã tồn tại trong hồ sơ nhân viên khác.");
+  }
+  const wardIds = selection.hasWards ? selection.wardIds
+    : business.ward_id ? [String(business.ward_id)] : [];
+  const result = await provisionBusinessStaff(client, {
+    user: { full_name: values.fullName, phone_number: values.phone, role: "worker", is_active: true },
+    profile: {
+      business_id: business.business_id, info: values.info, id_card_number: values.card,
+      avatar_url: "/assets/worker-lan.jpg", verification_status: "verified", is_available_online: true,
+      average_rating: 5, total_reviews: 0
+    },
+    email: values.email || values.phone + "@giadinhxanh.vn", password: values.password,
+    serviceIds: selection.serviceIds, wardIds, existing
+  });
+  if (result.error) return fail(ctx, result.status, "STAFF_PROVISIONING_FAILED", result.error);
+  const { status: followupStatus, ...warning } = await staffAudit(ctx, actor, business, result.workerProfile.worker_id,
+    existing ? "BUSINESS_RESTORE_WORKER_LOGIN" : "BUSINESS_CREATE_WORKER") || {};
+  return respond(ctx, followupStatus || result.status, {
+    user: result.user, worker_profile: result.workerProfile, restored_login: Boolean(existing),
+    ...(currentAssignments || { service_ids: selection.serviceIds, ward_ids: wardIds }), ...warning
+  });
+}
+
+async function setRemoteActive(ctx, actor, business, worker, requested, expected) {
+  const { client } = ctx;
+  const account = await client.from("users").select("is_active, role").eq("user_id", worker.user_id).maybeSingle();
+  if (account.error) return readError(ctx);
+  if (account.data?.role !== "worker") return fail(ctx, 409, "WORKER_ACCOUNT_MISSING", "Hồ sơ chưa có tài khoản Worker hợp lệ.");
+  const current = account.data.is_active;
+  if (expected !== undefined && expected !== current) return conflict(ctx);
+  const next = requested ?? !current;
+  if (next === current) return respond(ctx, 200, { is_active: next, worker_profile: worker });
+  const timestamp = new Date().toISOString();
+  const changed = await client.from("users").update({ is_active: next, updated_at: timestamp })
+    .eq("user_id", worker.user_id).eq("is_active", current).select("user_id").maybeSingle();
+  if (changed.error) return readError(ctx);
+  if (!changed.data) return conflict(ctx);
+  let saved = worker;
+  if (!next) {
+    const result = await client.from("worker_profiles").update({ is_available_online: false, updated_at: timestamp })
+      .eq("worker_id", worker.worker_id).eq("business_id", business.business_id).select().maybeSingle();
+    if (result.error || !result.data) {
+      const rollback = await client.from("users").update({ is_active: current, updated_at: new Date().toISOString() })
+        .eq("user_id", worker.user_id).eq("updated_at", timestamp);
+      if (rollback.error) console.error("[business-staff] Could not restore worker account state", rollback.error.code);
+      return readError(ctx);
+    }
+    saved = result.data;
+  }
+  const { status: followupStatus, ...warning } = await staffAudit(ctx, actor, business, worker.worker_id,
+    next ? "BUSINESS_UNBAN_WORKER" : "BUSINESS_BAN_WORKER", { old_is_active: current, is_active: next }) || {};
+  return respond(ctx, followupStatus || 200, { is_active: next, worker_profile: saved, ...warning });
+}
+
+async function updateRemoteLinks(client, table, key, workerId, existing, desired) {
+  const before = new Set(existing.map(String));
+  const after = new Set(desired.map(String));
+  const additions = desired.filter(id => !before.has(String(id)));
+  const removals = existing.filter(id => !after.has(String(id)));
+  if (additions.length) {
+    const { error } = await client.from(table).upsert(additions.map(id => ({ worker_id: workerId, [key]: id })),
+      { onConflict: "worker_id," + key, ignoreDuplicates: true });
+    if (error) return error;
+  }
+  if (removals.length) {
+    const { error } = await client.from(table).delete().eq("worker_id", workerId).in(key, removals);
+    if (error) return error;
+  }
+  return null;
+}
+
+async function assignRemoteServices(ctx, actor, business, worker, selection, expected, links) {
+  const { client } = ctx;
+  const workerId = worker.worker_id;
+  const existingIds = idsOf(links, "service_id");
+  const { data: records, error } = existingIds.length
+    ? await client.from("services").select("service_id, business_id").in("service_id", existingIds)
+    : { data: [] };
+  if (error) return readError(ctx);
+  const managed = (records || []).filter(service =>
+    service.business_id == null || same(service.business_id, business.business_id)).map(service => String(service.service_id));
+  if (expected && (managed.length !== expected.length || expected.some(id => !managed.includes(String(id))))) return conflict(ctx);
+  const current = await readRemoteAssignments(client, workerId);
+  if (!current) return readError(ctx);
+  if (selection.hasServices) {
+    const failure = await updateRemoteLinks(client, "worker_services", "service_id", workerId, managed, selection.serviceIds);
+    if (failure) return readError(ctx);
+  }
+  if (selection.hasWards) {
+    const failure = await updateRemoteLinks(client, "worker_areas", "ward_id", workerId, current.ward_ids, selection.wardIds);
+    if (failure) return readError(ctx);
+  }
+  const { status: followupStatus, ...warning } = await staffAudit(ctx, actor, business, workerId, "BUSINESS_ASSIGN_WORKER") || {};
+  return respond(ctx, followupStatus || 200, {
+    worker_profile: worker, service_ids: selection.hasServices ? selection.serviceIds : managed,
+    ward_ids: selection.hasWards ? selection.wardIds : current.ward_ids, ...warning
   });
 }
 

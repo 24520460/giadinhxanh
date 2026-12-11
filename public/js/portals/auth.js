@@ -1157,15 +1157,15 @@ export function renderScreen_0_4(container, params = {}) {
 // 0.5: Account Suspended
 export function renderScreen_0_5(container) {
   container.innerHTML = `
-  <div class="v3-glass-center-card" style="max-width:740px; margin:36px auto; padding:44px 40px; border-radius:28px; background:rgba(255,255,255,0.88); backdrop-filter:blur(20px); border:1px solid rgba(255,255,255,0.75); box-shadow:0 18px 42px rgba(27,67,50,0.08); text-align:center;">
+  <div class="v3-glass-center-card" style="max-width:740px; margin:36px auto; padding:44px 40px; border-radius:28px; background:var(--dark-glass, rgba(255,255,255,0.88)); backdrop-filter:blur(20px); border:1px solid var(--dark-border, rgba(255,255,255,0.75)); box-shadow:0 18px 42px rgba(27,67,50,0.08); text-align:center;">
     <span class="badge badge-negative" style="padding:6px 16px; font-size:13px;">⛔ Tài khoản đang tạm khóa</span>
-    <h1 style="font-family:var(--font-heading); font-size:28px; font-weight:700; color:#16201C; margin:18px 0 18px;">
+    <h1 style="font-family:var(--font-heading); font-size:28px; font-weight:700; color:var(--dark-text, #16201C); margin:18px 0 18px;">
       Tài khoản của bạn tạm thời bị hạn chế
     </h1>
 
-    <div style="text-align:left; padding:22px 24px; border-radius:18px; background:#F5F7F6; border:1px solid rgba(27,67,50,0.10); margin-bottom:28px;">
-      <div style="font-size:14px; font-weight:600; color:#16201C; margin-bottom:8px;">Tài khoản: Ngô Minh Đức · SĐT: <span class="num">0966509311</span></div>
-      <p style="font-size:14px; color:#4A5568; line-height:1.55; margin:0;">
+    <div style="text-align:left; padding:22px 24px; border-radius:18px; background:var(--dark-raised, #F5F7F6); border:1px solid var(--dark-border, rgba(27,67,50,0.10)); margin-bottom:28px;">
+      <div style="font-size:14px; font-weight:600; color:var(--dark-text, #16201C); margin-bottom:8px;">Tài khoản: Ngô Minh Đức · SĐT: <span class="num">0966509311</span></div>
+      <p style="font-size:14px; color:var(--dark-muted, #4A5568); line-height:1.55; margin:0;">
         Lý do: Hệ thống ghi nhận hủy ca đột xuất quá quy định hoặc đang có phiếu khiếu nại cần xác minh. Trong thời gian này, thao tác đặt lịch và nhận việc tạm thời bị vô hiệu hóa.
       </p>
     </div>

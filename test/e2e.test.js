@@ -104,16 +104,21 @@ describe("E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals)", 
 
   test("E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2)", async () => {
     const page = await browser.newPage();
+    await page.emulateTimezone("Asia/Ho_Chi_Minh");
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(String(err)));
 
     await page.goto("http://127.0.0.1:3000/home?mode=dev", { waitUntil: "networkidle0", timeout: 20000 });
-    await page.evaluate(() => window.GDXApp.switchPortal(1, "1.2"));
+    const customerDemo = page.waitForResponse(r => r.url().includes("/api/auth/demo-session"), { timeout: 5000 });
+    await page.evaluate(() => window.GDXApp.switchPortal(1, "1.2", { serviceId: 301, wardId: "27403" }));
+    assert.strictEqual((await customerDemo).status(), 200);
     await page.waitForSelector("#wizAddress", { timeout: 5000 });
 
-    const futureLocal = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 16);
+    const date = new Date(Date.now() + 7 * 86400000);
+    date.setUTCDate(date.getUTCDate() + (8 - date.getUTCDay()) % 7);
+    const futureLocal = date.toISOString().slice(0, 10) + "T10:00";
+    await page.click('[data-worker-mode="broadcast"]');
     await page.evaluate((dt) => {
-      window.GDXApp.setWizardWorkerMode("broadcast");
       const timeEl = document.getElementById("wizScheduledTime");
       if (timeEl) timeEl.value = dt;
       const addrEl = document.getElementById("wizAddress");
@@ -123,46 +128,64 @@ describe("E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals)", 
     const [createResp] = await Promise.all([
       page.waitForResponse((r) => r.url().includes("/api/bookings") && r.request().method() === "POST", { timeout: 8000 }),
       page.click(".v3-wiz-submit-btn")
-    ]);
+    ]).catch(async error => {
+      const feedback = await page.evaluate(() => ({
+        route: window.location.pathname,
+        ward: document.getElementById("wizWardSelect")?.value,
+        status: document.querySelector("[data-booking-submit-status]")?.textContent,
+        error: document.getElementById("wizScheduledTimeError")?.textContent
+      }));
+      throw new Error("Booking request not sent: " + JSON.stringify(feedback), { cause: error });
+    });
     assert.strictEqual(createResp.status(), 201, "Booking Wizard submit must return HTTP 201");
     const createJson = await createResp.json();
     const createdId = createJson.booking.booking_id;
     assert.ok(createdId, "Created booking must have booking_id");
+    assert.ok(createJson.eligible_worker_count > 0, "Expected an eligible worker for the seeded ward and service");
+    const workerContext = await browser.createBrowserContext();
+    const workerPage = await workerContext.newPage();
+    workerPage.on("pageerror", (err) => pageErrors.push(String(err)));
+    await workerPage.goto("http://127.0.0.1:3000/auth/login?mode=dev", { waitUntil: "networkidle0" });
+    await workerPage.type("#loginIdentifier", "0938772190");
+    await workerPage.type("#loginPassword", "123456");
+    const [loginResponse] = await Promise.all([
+      workerPage.waitForResponse(r => r.url().endsWith("/api/auth/login"), { timeout: 8000 }),
+      workerPage.$eval("#loginPassword", field => field.form.requestSubmit())
+    ]);
+    assert.strictEqual(loginResponse.status(), 200, "Worker login must return HTTP 200");
 
-    // Switch to Partner portal (2.1 Job Board) and accept the newly created job
-    await page.evaluate(() => window.GDXApp.switchPortal(2, "2.1"));
-    await page.waitForSelector(`.v3-jobs-list [data-job-action="accept"][data-booking-id="${createdId}"]`, { timeout: 8000 });
+    const awaitBookingAction = action => workerPage.waitForResponse(
+      r => r.url().includes("/api/bookings/" + createdId + "/" + action) && r.request().method() === "POST",
+      { timeout: 8000 }
+    ).catch(cause => { throw new Error("Missing booking action: " + action, { cause }); });
+
+    await workerPage.waitForSelector(`.v3-jobs-list [data-job-action="accept"][data-booking-id="${createdId}"]`, { timeout: 8000 });
 
     const [acceptResp] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes(`/api/bookings/${createdId}/accept`) && r.request().method() === "POST", {
-        timeout: 8000
-      }),
-      page.click(`.v3-jobs-list [data-job-action="accept"][data-booking-id="${createdId}"]`)
+      awaitBookingAction("accept"),
+      workerPage.click(`.v3-jobs-list [data-job-action="accept"][data-booking-id="${createdId}"]`)
     ]);
     assert.strictEqual(acceptResp.status(), 200, "Partner acceptJob must return HTTP 200");
 
     // On screen 2.2 Shift Timer, verify start and complete
-    await page.waitForSelector('[data-shift-action="start"]', { timeout: 8000 });
+    await workerPage.waitForSelector('[data-shift-action="start"]', { timeout: 8000 });
     const [startResp] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes(`/api/bookings/${createdId}/start`) && r.request().method() === "POST", {
-        timeout: 8000
-      }),
-      page.click('[data-shift-action="start"]')
+      awaitBookingAction("start"),
+      workerPage.click('[data-shift-action="start"]')
     ]);
     assert.strictEqual(startResp.status(), 200, "Partner startShiftWork must return HTTP 200");
 
-    await page.waitForSelector('[data-shift-action="2.8"]', { timeout: 8000 });
-    await page.click('[data-shift-action="2.8"]');
-    await page.waitForSelector(`[data-shift-complete-id="${createdId}"]`, { timeout: 5000 });
+    await workerPage.waitForSelector('[data-shift-action="2.8"]', { timeout: 8000 });
+    await workerPage.click('[data-shift-action="2.8"]');
+    await workerPage.waitForSelector(`[data-shift-complete-id="${createdId}"]`, { timeout: 5000 });
 
     const [completeResp] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes(`/api/bookings/${createdId}/complete`) && r.request().method() === "POST", {
-        timeout: 8000
-      }),
-      page.click(`[data-shift-complete-id="${createdId}"]`)
+      awaitBookingAction("complete"),
+      workerPage.click(`[data-shift-complete-id="${createdId}"]`)
     ]);
     assert.strictEqual(completeResp.status(), 200, "Partner completeJobShift must return HTTP 200");
 
+    await workerContext.close();
     await page.close();
     assert.deepStrictEqual(pageErrors, [], `Uncaught pageerrors: ${pageErrors.join("; ")}`);
   });

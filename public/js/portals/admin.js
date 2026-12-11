@@ -1158,14 +1158,14 @@ function renderBookingDetail(el, { booking, history, admin_actions: actions }) {
         <form class="form-stack" data-expected-status="${escapeHtml(booking.status)}" onsubmit="event.preventDefault(); GDXApp.adminForceStatus(${inlineIdentifier(booking.booking_id)}, this);">
           <div class="v3-profile-field">
             <label for="admStatusSelect">Trạng thái mới</label>
-            <select id="admStatusSelect" name="status" class="v3-profile-input" required>
+            <select id="admStatusSelect" name="status" class="v3-profile-input" style="background:var(--color-surface);" required>
               <option value="">Chọn trạng thái</option>
               ${options.map(({ status }) => `<option value="${escapeHtml(status)}">${describe(status)}</option>`).join("")}
             </select>
           </div>
           <div class="v3-profile-field">
             <label for="admReason">Lý do điều chỉnh</label>
-            <input type="text" id="admReason" name="reason" class="v3-profile-input" required maxlength="500">
+            <input type="text" id="admReason" name="reason" class="v3-profile-input" style="background:var(--color-surface);" required maxlength="500">
           </div>
           <button type="submit" class="v3-prov-cta-btn" data-admin-write data-pending-action="${escapeHtml(key)}">Lưu &amp; Xác nhận</button>
           ${adminFeedback(key)}

@@ -624,13 +624,17 @@ export function matchProvinceAndWardFromGeo(provinceName, wardName, opts = {}) {
 }
 
 export function panCustomerMapTo(lat, lng, zoom) {
-  if (!activeCustomerMap || !activeCustomerMarker) return;
-  const targetZoom = zoom || activeCustomerMap.getZoom() || 14;
-  activeCustomerMarker.setLatLng([lat, lng]);
-  activeCustomerMap.flyTo([lat, lng], targetZoom, {
-    animate: true,
-    duration: 1.0,
-  });
+  if (!activeCustomerMap || !activeCustomerMarker || !activeCustomerMap.getContainer?.()?.isConnected) return;
+  try {
+    const targetZoom = zoom || activeCustomerMap.getZoom() || 14;
+    activeCustomerMarker.setLatLng([lat, lng]);
+    activeCustomerMap.flyTo([lat, lng], targetZoom, {
+      animate: true,
+      duration: 1.0,
+    });
+  } catch (_) {
+    return;
+  }
 
   const latInput =
     document.getElementById("obCustLat") ||
@@ -776,7 +780,11 @@ export function initCustomerLocationPicker(opts) {
   });
 
   setTimeout(() => {
-    map.invalidateSize();
+    try {
+      if (map.getContainer?.()?.isConnected) map.invalidateSize();
+    } catch (_) {
+      // ignore if map container was unmounted before timer fired
+    }
   }, 200);
 
   return { map, marker };
@@ -802,17 +810,21 @@ export function locateUserGPS(
       const latFormatted = lat.toFixed(6);
       const lngFormatted = lng.toFixed(6);
 
-      if (activeCustomerMap && activeCustomerMarker) {
-        activeCustomerMarker.setLatLng([lat, lng]);
-        activeCustomerMap.flyTo([lat, lng], 16, {
-          animate: true,
-          duration: 1.2,
-        });
-        activeCustomerMarker
-          .bindPopup(
-            `<strong>Vị trí GPS thực tế</strong><br><span style="font-size:11px; color:#2d6a4f;">Độ chính xác: &plusmn;${Math.round(pos.coords.accuracy || 10)}m</span>`,
-          )
-          .openPopup();
+      if (activeCustomerMap && activeCustomerMarker && activeCustomerMap.getContainer?.()?.isConnected) {
+        try {
+          activeCustomerMarker.setLatLng([lat, lng]);
+          activeCustomerMap.flyTo([lat, lng], 16, {
+            animate: true,
+            duration: 1.2,
+          });
+          activeCustomerMarker
+            .bindPopup(
+              `<strong>Vị trí GPS thực tế</strong><br><span style="font-size:11px; color:#2d6a4f;">Độ chính xác: &plusmn;${Math.round(pos.coords.accuracy || 10)}m</span>`,
+            )
+            .openPopup();
+        } catch (_) {
+          // ignore if map was unmounted during geolocation lookup
+        }
       }
 
       const latInput = document.getElementById(

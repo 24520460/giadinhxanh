@@ -17,7 +17,7 @@ function scopeBusinessBootstrap(data, authUser, isProd) {
   const businessId = profile?.business_id == null ? null : String(profile.business_id);
   const owned = (row) => businessId !== null && String(row.business_id) === businessId;
   const staff = (data.worker_profiles || []).filter(owned);
-  const services = (data.services || []).filter(owned);
+  const services = (data.services || []).filter(row => owned(row) || (isProd && profile && row.business_id == null));
   const workerIds = new Set(staff.map((worker) => String(worker.worker_id)));
   const serviceIds = new Set(services.map((service) => String(service.service_id)));
   const staffUserIds = new Set(staff.map((worker) => String(worker.user_id)));
@@ -40,8 +40,8 @@ function scopeBusinessBootstrap(data, authUser, isProd) {
       .filter((user) => String(user.user_id) === userId || staffUserIds.has(String(user.user_id)))
       .map(({ user_id, full_name, phone_number, role, is_active, worker_lock_business_id }) =>
         ({ user_id, full_name, phone_number, role, is_active,
-          can_business_unlock: !isProd && businessId !== null && worker_lock_business_id != null &&
-            String(worker_lock_business_id) === businessId })),
+          can_business_unlock: staffUserIds.has(String(user_id)) && (isProd ||
+            (businessId !== null && worker_lock_business_id != null && String(worker_lock_business_id) === businessId)) })),
     business_profiles: profile ? [profile] : [],
     worker_profiles: staff,
     services,
@@ -213,9 +213,19 @@ async function handleSystemRoutes(ctx) {
       data.booking_status_history = (data.booking_status_history || []).filter((h) => bookingIds.has(String(h.booking_id)));
       const userId = authUser ? String(authUser.user_id) : null;
       const customerId = actor?.customerId == null ? null : String(actor.customerId);
-      data.users = isAdmin ? (data.users || []) : userId ? (data.users || []).filter((u) => String(u.user_id) === userId) : [];
+      const staff = authUser?.role === "business" && actor?.businessId
+        ? (data.worker_profiles || []).filter((profile) => String(profile.business_id) === String(actor.businessId))
+        : null;
+      const staffUserIds = new Set((staff || []).map((profile) => String(profile.user_id)));
+      if (!isAdmin) {
+        const users = data.users || [];
+        data.users = users.filter((u) => String(u.user_id) === userId);
+        for (const { user_id, full_name, phone_number, role, is_active } of users) {
+          if (staffUserIds.has(String(user_id))) data.users.push({ user_id, full_name, phone_number, role, is_active });
+        }
+      }
       data.customer_profiles = isAdmin ? (data.customer_profiles || []) : userId ? (data.customer_profiles || []).filter((p) => String(p.user_id) === userId) : [];
-      data.worker_profiles = isAdmin ? (data.worker_profiles || []) : userId ? (data.worker_profiles || []).filter((p) => String(p.user_id) === userId) : [];
+      data.worker_profiles = isAdmin ? (data.worker_profiles || []) : staff || (data.worker_profiles || []).filter((p) => String(p.user_id) === userId);
       data.business_profiles = isAdmin ? (data.business_profiles || []) : userId ? (data.business_profiles || []).filter((p) => String(p.user_id) === userId) : [];
       data.favorites = isAdmin ? (data.favorites || []) : customerId ? (data.favorites || []).filter((f) => String(f.customer_id) === customerId) : [];
       data.customer_addresses = isAdmin ? (data.customer_addresses || []) : customerId ? (data.customer_addresses || []).filter((a) => String(a.customer_id) === customerId) : [];

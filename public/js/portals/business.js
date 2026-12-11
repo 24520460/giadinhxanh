@@ -39,9 +39,14 @@ function renderBusinessUnavailable(container, modal = false) {
     : `<div class="panel empty-state-card" role="status">${message}</div>`;
 }
 
+function staffServices(db, profile) {
+  const owned = businessRows(db.services, profile);
+  return state.isProduction && profile ? owned.concat((db.services || []).filter(service => service.business_id == null)) : owned;
+}
+
 function getSelectedBusinessServiceIds(form, profile) {
   const selected = new Set(Array.from(form.querySelectorAll('input[name="serviceIds"]:checked'), (field) => field.value));
-  return businessRows(window.GDX_DB.services, profile)
+  return staffServices(window.GDX_DB, profile)
     .filter((service) => selected.has(String(service.service_id)))
     .map((service) => service.service_id);
 }
@@ -95,7 +100,7 @@ export function renderScreen_4_1(container) {
         <h1 class="v3-admin-title">${escapeHtml(comp.business_name)}</h1>
         <div class="field-hint num" style="margin-top:4px;">
           MST: <strong>${escapeHtml(comp.tax_code)}</strong> &middot; ${escapeHtml(comp.address || "")} &middot;
-          <span style="color:#1B4332; font-weight:700;">${comp.verification_status === "verified" ? "&#10003; Đã xác minh" : escapeHtml(comp.verification_status)}</span>
+          <span style="color:var(--color-primary); font-weight:700;">${comp.verification_status === "verified" ? "&#10003; Đã xác minh" : escapeHtml(comp.verification_status)}</span>
         </div>
         <p class="field-hint">${state.isDemoSession ? "Phiên demo" : state.isProduction ? "Dữ liệu Supabase" : "Dữ liệu Local Store"}</p>
       </div>
@@ -213,7 +218,7 @@ function staffFeedback(key) {
 
 function businessStaffRows(comp) {
   const db = window.GDX_DB;
-  const ownServices = businessRows(db.services, comp);
+  const ownServices = staffServices(db, comp);
   const query = state.businessStaffFilter.trim().toLowerCase();
   const filter = state.businessStaffStatus;
   const matching = businessRows(db.worker_profiles, comp).map(worker => {
@@ -233,7 +238,7 @@ function businessStaffRows(comp) {
     const id = inlineIdentifier(worker.worker_id);
     const key = businessStaffKey(worker.worker_id);
     const verified = comp.verification_status === "verified";
-    const canToggle = verified && (active || user?.can_business_unlock === true) && !state.isProduction;
+    const canToggle = verified && (active || user?.can_business_unlock === true);
     const kycLabel = { pending: "Chờ duyệt", verified: "Đã xác minh", rejected: "Bị từ chối", banned: "Bị cấm" };
     return `<article class="v3-kyc-row" data-staff-id="${escapeHtml(worker.worker_id)}">
       <img src="${escapeHtml(worker.avatar_url || "/assets/worker-lan.jpg")}" alt="" class="v3-kyc-avatar" style="object-fit:cover;">
@@ -270,7 +275,7 @@ export function renderScreen_4_2(container) {
     <div class="v3-svc-admin-header">
       <h1 class="v3-kyc-title">Đội ngũ Nhân viên Thợ (<span data-staff-count>${rows.count}</span>)</h1>
       <div class="v3-svc-admin-actions">
-        <input type="search" id="businessStaffSearchInput" class="v3-profile-input" style="height:42px; width:280px; background:#FFFFFF;"
+        <input type="search" id="businessStaffSearchInput" class="v3-profile-input" style="height:42px; width:280px; background:var(--color-surface);"
           value="${escapeHtml(state.businessStaffFilter)}" placeholder="Tìm theo tên, SĐT, CCCD…" aria-label="Tìm nhân viên"
           oninput="GDXApp.setBusinessStaffFilter(this.value)">
         <select class="select" aria-label="Lọc trạng thái nhân viên" onchange="GDXApp.setBusinessStaffStatus(this.value)">
@@ -279,7 +284,7 @@ export function renderScreen_4_2(container) {
         <button type="button" class="v3-svc-admin-btn-dark" onclick="GDXApp.openModal('4.4')">+ Thêm nhân viên Thợ</button>
       </div>
     </div>
-    ${comp.verification_status !== "verified" || state.isProduction ? `<p class="field-hint">${staffUnavailableMessage(comp)}</p>` : ""}
+    ${comp.verification_status !== "verified" ? `<p class="field-hint">${staffUnavailableMessage()}</p>` : ""}
     <div class="v3-kyc-list" data-staff-list>${rows.markup}</div>
   </div>`;
 }
@@ -304,10 +309,8 @@ export function setBusinessStaffStatus(val) {
   refreshStaffRows();
 }
 
-function staffUnavailableMessage(comp) {
-  return comp.verification_status !== "verified"
-    ? "Doanh nghiệp cần được xác minh để quản lý nhân viên."
-    : "Thao tác quản lý nhân viên trên Supabase đang chờ giao dịch lưu nhất quán.";
+function staffUnavailableMessage() {
+  return "Doanh nghiệp cần được xác minh để quản lý nhân viên.";
 }
 
 export function businessToggleWorkerBan(workerId, form) {
@@ -474,10 +477,10 @@ export function renderModal_4_4(el, { workerId } = {}) {
   const db = window.GDX_DB;
   const comp = getActiveBusinessProfile();
   if (!comp || state.bootstrapLoadStatus !== "loaded") return renderBusinessUnavailable(el, true);
-  const services = businessRows(db.services, comp);
+  const services = staffServices(db, comp);
   const key = businessStaffKey(workerId);
-  const canWrite = comp.verification_status === "verified" && !state.isProduction;
-  const blocked = canWrite ? "" : `<p class="field-hint">${staffUnavailableMessage(comp)}</p>`;
+  const canWrite = comp.verification_status === "verified";
+  const blocked = canWrite ? "" : `<p class="field-hint">${staffUnavailableMessage()}</p>`;
   if (workerId != null) {
     const worker = businessRows(db.worker_profiles, comp).find(row => sameId(row.worker_id, workerId));
     if (!worker) {
@@ -686,10 +689,11 @@ export function businessAddWorker(form) {
     verify: receipt => sameId(receipt.user?.user_id, receipt.worker_profile.user_id) &&
       Array.isArray(receipt.service_ids) && Array.isArray(receipt.ward_ids),
     confirm: ({ worker, user, links, areas }, receipt) => sameId(user.user_id, receipt.user.user_id) &&
-      worker.verification_status === "pending" && !worker.is_available_online && user.is_active === true &&
+      worker.verification_status === receipt.worker_profile.verification_status &&
+      worker.is_available_online === receipt.worker_profile.is_available_online && user.is_active === receipt.user.is_active &&
       matchingIds(links.map(row => row.service_id), receipt.service_ids) &&
       matchingIds(areas.map(row => row.ward_id), receipt.ward_ids),
-    message: "Đã tạo nhân viên. Hồ sơ đang chờ Admin xét duyệt."
+    message: state.isProduction ? "Đã lưu tài khoản nhân viên." : "Đã tạo nhân viên. Hồ sơ đang chờ Admin xét duyệt."
   });
 }
 

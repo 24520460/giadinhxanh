@@ -686,8 +686,9 @@ async function handleAuthRoutes(ctx) {
   // PUT /api/profile/customer
   if (method === "PUT" && (pathname === "/api/profile/customer" || pathname === "/api/customer/profile")) {
     const body = await parseBody(req);
-    const customerId = Number(body.customer_id);
-    const userId = body.user_id ? String(body.user_id) : null;
+    const rawCid = body.customer_id != null ? String(body.customer_id).trim() : "";
+    const customerId = rawCid && rawCid !== "undefined" && rawCid !== "null" ? rawCid : null;
+    const userId = body.user_id ? String(body.user_id).trim() : null;
 
     if (isProd) {
       if (!client) {
@@ -710,28 +711,51 @@ async function handleAuthRoutes(ctx) {
         updated_at: new Date().toISOString()
       };
 
-      let cpQuery = client.from("customer_profiles").update(updateData);
-      if (customerId && !isNaN(customerId)) {
-        cpQuery = cpQuery.eq("customer_id", customerId);
-      } else if (userId) {
-        cpQuery = cpQuery.eq("user_id", userId);
-      } else {
+      if (!customerId && !userId) {
         sendJson(res, 400, { ok: false, error: "Cần cung cấp customer_id hoặc user_id." });
         return true;
       }
 
-      const { data: cp, error: cpErr } = await cpQuery.select().single();
-      if (cpErr) {
-        sendJson(res, 500, { ok: false, error: cpErr.message });
+      let existingQuery = client.from("customer_profiles").select("customer_id");
+      existingQuery = customerId ? existingQuery.eq("customer_id", customerId) : existingQuery.eq("user_id", userId);
+      const { data: existingCp } = await existingQuery.maybeSingle();
+
+      if (existingCp) {
+        const { data: cp, error: cpErr } = await client
+          .from("customer_profiles")
+          .update(updateData)
+          .eq("customer_id", existingCp.customer_id)
+          .select()
+          .single();
+        if (cpErr) {
+          sendJson(res, 500, { ok: false, error: cpErr.message });
+          return true;
+        }
+        sendJson(res, 200, { ok: true, customer_profile: cp });
         return true;
       }
-      sendJson(res, 200, { ok: true, customer_profile: cp });
+
+      if (!userId) {
+        sendJson(res, 404, { ok: false, error: "Không tìm thấy hồ sơ khách hàng." });
+        return true;
+      }
+
+      const { data: insertedCp, error: insErr } = await client
+        .from("customer_profiles")
+        .insert([{ user_id: userId, ...updateData }])
+        .select()
+        .single();
+      if (insErr) {
+        sendJson(res, 500, { ok: false, error: insErr.message });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, customer_profile: insertedCp });
       return true;
     }
 
     let cp =
-      customerId && !isNaN(customerId)
-        ? db.customer_profiles.find((c) => c.customer_id === customerId)
+      customerId
+        ? db.customer_profiles.find((c) => String(c.customer_id) === customerId)
         : null;
     if (!cp && userId) {
       cp = db.customer_profiles.find((c) => c.user_id === userId);
