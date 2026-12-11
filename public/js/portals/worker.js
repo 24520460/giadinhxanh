@@ -5,6 +5,7 @@ import { getCurrentWorkerProfile, getWorkerCoordinates, isCurrentWorkerSession, 
 import { closeModal, openModal } from "../shared/modal.js";
 import { Icons, announcePending, isActionPending, isCurrentForm, restoreRequestFocus, setAccessibleError, showRequestError, showToast, updateWorkerOnlineWidget, withPendingAction } from "../shared/ui-utils.js";
 import { mountWorkerCalendar } from "./worker-calendar.js";
+import { buildWorkerAreaCatalog, workerAreaMatches, workerAreaSearchTerms } from "./worker-areas.js";
 
 const onlineGpsAction = "worker-online-gps";
 const workerConfigAction = () => `worker-config:${state.activeWorkerId}`;
@@ -1088,10 +1089,6 @@ function workerAreaLabel(wardIds) {
     : names.join(", ");
 }
 
-function areaSearchText(value) {
-  return String(value ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/đ/g, "d").trim();
-}
-
 let activeWorkerAreaMap = null;
 
 function mountWorkerAreaLeafletMap(container, prov, areaLabel) {
@@ -1183,6 +1180,7 @@ export function renderScreen_2_4(container) {
       wards.push({ ward_id: wardId, name: wardId });
     }
   }
+  const areaCatalog = buildWorkerAreaCatalog(provinces, wards);
 
   container.innerHTML = `
   <div class="v3-skills-page">
@@ -1196,7 +1194,7 @@ export function renderScreen_2_4(container) {
 
     <section class="panel worker-calendar" id="workerCalendar">
       <div class="worker-calendar-toolbar">
-        <div><h2 class="panel-title" data-week-range></h2><p class="field-hint">Giờ Việt Nam</p></div>
+        <h2 class="panel-title" data-week-range></h2>
         <div class="worker-calendar-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-week-move="-1">Tuần trước</button>
           <button type="button" class="btn btn-secondary btn-sm" data-week-move="current">Tuần này</button>
@@ -1284,16 +1282,17 @@ export function renderScreen_2_4(container) {
             <label for="workerAreaProvince">Tỉnh / Thành phố
               <select id="workerAreaProvince" class="input">
                 <option value="">Tất cả tỉnh/thành</option>
-                ${provinces.map((province) => `<option value="${escapeHtml(province.provinceId)}">${escapeHtml(province.name)}</option>`).join("")}
+                ${areaCatalog.provinces.map((province) => `<option value="${escapeHtml(province.id)}">${escapeHtml(province.name)}</option>`).join("")}
               </select>
             </label>
-            <label for="workerAreaDistrict">Quận / Huyện
+            <label for="workerAreaDistrict">Quận / Huyện trước sắp xếp
               <select id="workerAreaDistrict" class="input"></select>
             </label>
           </div>
           <label class="worker-all-day"><input type="checkbox" data-worker-selected-only> Chỉ hiện khu vực đã chọn</label>
           <p class="field-hint" data-worker-area-count aria-live="polite"></p>
           <div class="choice-grid-3" data-worker-ward-choices aria-label="Phường / Xã đăng ký hoạt động"></div>
+          <button type="button" class="btn btn-secondary btn-sm" data-worker-more-areas hidden>Hiện thêm khu vực</button>
         </div>
       </fieldset>
 
@@ -1322,44 +1321,41 @@ export function renderScreen_2_4(container) {
   const selectedOnly = form.querySelector("[data-worker-selected-only]");
   const wardChoices = form.querySelector("[data-worker-ward-choices]");
   const count = form.querySelector("[data-worker-area-count]");
-  const provinceNames = new Map(provinces.map((province) => [String(province.provinceId), province.name]));
-  const placeNames = wards.map((ward) => {
-    const district = ward.district_name || ward.districtName || ward.district?.name ||
-      (typeof ward.district === "string" ? ward.district : "") ||
-      (ward.name || "").split(/[,–—]/).map((part) => part.trim()).find((part) => /^(quận|huyện|thị xã|tx\.|q\.)\s/i.test(part)) || "";
-    const province = provinceNames.get(String(ward.provinceId)) || "";
-    const searchText = areaSearchText(`${ward.name} ${ward.ward_id} ${district} ${province}`);
-    return { ward, district, province, searchText, searchWords: searchText.split(/[^a-z0-9]+/) };
-  });
-  const forProvince = ({ ward }) => !provincePicker.value || String(ward.provinceId) === provincePicker.value;
+  const showMore = form.querySelector("[data-worker-more-areas]");
+  const pageSize = 120;
+  let limit = pageSize;
+  const forProvince = (place) => !provincePicker.value || place.provinceId === provincePicker.value;
   const renderDistricts = () => {
-    const districts = [...new Set(placeNames.filter(forProvince).map(({ district }) => district).filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b, "vi"));
-    districtPicker.innerHTML = `<option value="">${districts.length ? "Tất cả quận/huyện" : "Chưa có tên quận/huyện"}</option>` +
+    const districts = [...new Set(areaCatalog.places.filter(forProvince).flatMap(({ districts }) => districts))]
+      .sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+    districtPicker.innerHTML = `<option value="">${districts.length ? "Tất cả quận/huyện" : "Danh mục chưa có quận/huyện"}</option>` +
       districts.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
     districtPicker.disabled = !districts.length;
   };
   const renderWards = () => {
-    const terms = areaSearchText(search.value).split(/\s+/).filter(Boolean);
-    const visible = placeNames.filter((place) => forProvince(place) &&
-      (!districtPicker.value || place.district === districtPicker.value) &&
+    const terms = workerAreaSearchTerms(search.value);
+    const visible = areaCatalog.places.filter((place) => forProvince(place) &&
+      (!districtPicker.value || place.districts.includes(districtPicker.value)) &&
       (!selectedOnly.checked || formState.selectedWards.has(String(place.ward.ward_id))) &&
-      terms.every((term) => /^\d+$/.test(term) ? place.searchWords.includes(term) : place.searchText.includes(term)));
+      workerAreaMatches(place, terms));
     count.textContent = `Đã chọn ${formState.selectedWards.size} phường/xã` +
-      (visible.length > 120 ? ` · Hiện 120 trên ${visible.length} kết quả. Lọc thêm để thu hẹp.` : "");
-    wardChoices.innerHTML = visible.slice(0, 120).map(({ ward, district, province }) => `
+      (visible.length > limit ? ` · Hiện ${limit} trên ${visible.length} kết quả` : ` · ${visible.length} kết quả`);
+    showMore.hidden = visible.length <= limit;
+    wardChoices.innerHTML = visible.slice(0, limit).map(({ ward, districts, province }) => `
       <label class="choice-card">
         <input type="checkbox" name="wardIds" value="${escapeHtml(ward.ward_id)}" ${formState.selectedWards.has(String(ward.ward_id)) ? "checked" : ""}>
-        <span>${escapeHtml(ward.name)}<br><span class="field-hint">${escapeHtml([district, province].filter(Boolean).join(" · "))}</span></span>
+        <span>${escapeHtml(ward.name)}<br><span class="field-hint">${escapeHtml([...districts, province].filter(Boolean).join(" · "))}</span></span>
       </label>`).join("") || '<p class="field-hint">Không có phường/xã phù hợp bộ lọc.</p>';
   };
-  const firstSavedWard = wards.find((ward) => formState.selectedWards.has(String(ward.ward_id)));
-  provincePicker.value = String(firstSavedWard?.provinceId ?? "");
-  if (provincePicker.selectedIndex < 0) provincePicker.selectedIndex = 0;
-  provincePicker.addEventListener("change", () => { renderDistricts(); renderWards(); });
-  districtPicker.addEventListener("change", renderWards);
-  search.addEventListener("input", renderWards);
-  selectedOnly.addEventListener("change", renderWards);
+  const resetResults = () => {
+    limit = pageSize;
+    renderWards();
+  };
+  provincePicker.addEventListener("change", () => { renderDistricts(); resetResults(); });
+  districtPicker.addEventListener("change", resetResults);
+  search.addEventListener("input", resetResults);
+  selectedOnly.addEventListener("change", resetResults);
+  showMore.addEventListener("click", () => { limit += pageSize; renderWards(); });
   wardChoices.addEventListener("change", ({ target }) => {
     if (target.name !== "wardIds") return;
     if (target.checked) formState.selectedWards.add(target.value);

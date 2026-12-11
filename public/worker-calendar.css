@@ -1,6 +1,7 @@
 .worker-calendar[hidden],
 #workerAreasPanel[hidden],
-.worker-calendar [hidden] {
+.worker-calendar [hidden],
+[data-worker-more-areas][hidden] {
   display: none !important;
 }
 
@@ -211,4 +212,8 @@ label.worker-all-day {
   max-height: 420px;
   overflow: auto;
   padding: 2px;
+}
+
+[data-worker-more-areas] {
+  justify-self: start;
 }

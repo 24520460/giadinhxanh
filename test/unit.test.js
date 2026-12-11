@@ -27,6 +27,34 @@ function createMockRes() {
   };
 }
 
+test("Worker area search combines both HCM codes and finds modern wards by former districts", async () => {
+  const { buildWorkerAreaCatalog, workerAreaMatches, workerAreaSearchTerms } = await import(
+    pathToFileURL(path.resolve(__dirname, "../public/js/portals/worker-areas.js")).href
+  );
+  const catalog = buildWorkerAreaCatalog([
+    { provinceId: "79", name: "TP. Hồ Chí Minh" },
+    { provinceId: "29", name: "Thành phố Hồ Chí Minh" },
+    { provinceId: "01", name: "Thành phố Hà Nội" }
+  ], [
+    { ward_id: "27403", provinceId: "79", name: "Phường Tân Phú, Quận 7" },
+    { ward_id: "70101063", provinceId: "29", name: "Phường Sài Gòn" },
+    { ward_id: "70129104", provinceId: "29", name: "Phường Gia Định" },
+    { ward_id: "70115086", provinceId: "29", name: "Phường Bình Đông" },
+    { ward_id: "00112", provinceId: "01", name: "Phường Dịch Vọng Hậu" }
+  ]);
+  const search = (query) => {
+    const terms = workerAreaSearchTerms(query);
+    return catalog.places.filter((place) => workerAreaMatches(place, terms))
+      .map((place) => place.ward.ward_id);
+  };
+  assert.strictEqual(catalog.provinces.length, 2);
+  assert.strictEqual(catalog.places[0].provinceId, catalog.places[1].provinceId);
+  assert.deepStrictEqual(search("q.1 tphcm"), ["70101063"]);
+  assert.deepStrictEqual(search("quan binh thanh"), ["70129104"]);
+  assert.deepStrictEqual(search("huyen binh chanh"), ["70115086"]);
+  assert.deepStrictEqual(search("dich vong"), ["00112"]);
+});
+
 test("Worker can save and remove hourly and all-day breaks on the production schema", async () => {
   const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
   const breaks = [];
