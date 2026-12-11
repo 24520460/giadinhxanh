@@ -10,6 +10,13 @@ const { createInitialStore } = require("../shared/db-mock");
 let targetPort = 3000;
 let serverProcess = null;
 
+function mondayAtTenVietnam(daysFromNow) {
+  const date = new Date(Date.now() + daysFromNow * 86400000);
+  date.setUTCDate(date.getUTCDate() + (8 - date.getUTCDay()) % 7);
+  date.setUTCHours(3, 0, 0, 0);
+  return date.toISOString();
+}
+
 function pingServer(port) {
   return new Promise((resolve) => {
     const req = http.get(`http://127.0.0.1:${port}/api/status`, (res) => {
@@ -177,7 +184,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
   });
 
   test("INT-03 [SECURITY]: Backend must derive customer_id & worker_id from token, ignoring spoofed body IDs", async () => {
-    const future = new Date(Date.now() + 4 * 86400000).toISOString();
+    const future = mondayAtTenVietnam(35);
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
@@ -233,7 +240,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
   });
 
   test("INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]", async () => {
-    const future = new Date(Date.now() + 5 * 86400000).toISOString();
+    const future = mondayAtTenVietnam(42);
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
@@ -271,7 +278,7 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
   });
 
   test("INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-worker mutations", async () => {
-    const future = new Date(Date.now() + 6 * 86400000).toISOString();
+    const future = mondayAtTenVietnam(49);
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
@@ -466,13 +473,10 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       .map((area) => area.ward_id);
     assert.deepStrictEqual(savedWardIds, ["00112"]);
 
-    const scheduled = new Date(Date.now() + 14 * 86400000);
-    scheduled.setUTCDate(scheduled.getUTCDate() + (8 - scheduled.getUTCDay()) % 7);
-    scheduled.setUTCHours(3, 0, 0, 0);
     const bookingFields = {
       service_id: 301,
       ward_id: "00112",
-      scheduled_time: scheduled.toISOString()
+      scheduled_time: mondayAtTenVietnam(14)
     };
     const customerHeaders = { Authorization: `Bearer ${custToken}` };
     const matching = await makeRequest("GET", `/api/bookings/eligible-workers?${new URLSearchParams(bookingFields)}`, null, customerHeaders);
@@ -490,8 +494,65 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
     assert.ok(jobs.data.jobs.some((job) => job.booking_id === booking.data.booking.booking_id));
   });
 
+  test("Worker calendar hides and blocks orders that overlap a saved rest period", async () => {
+    const workerId = prov2Profile.worker_id;
+    const worker = { Authorization: `Bearer ${prov2Token}` };
+    const otherWorker = { Authorization: `Bearer ${prov1Token}` };
+    const customer = { Authorization: `Bearer ${custToken}` };
+    const scheduled = mondayAtTenVietnam(28);
+    const day = scheduled.slice(0, 10);
+    const calendarPath = "/api/worker/calendar";
+    const weekPath = `${calendarPath}?week=${day}`;
+    const ward = "27403";
+    const bookingData = {
+      service_id: 301, ward_id: ward, address: "Worker calendar test",
+      scheduled_time: scheduled
+    };
+    const areas = await makeRequest("PUT", "/api/worker/capabilities", { ward_ids: [ward] }, worker);
+    assert.strictEqual(areas.statusCode, 200);
+    const canBook = async (fields = bookingData) => {
+      const path = "/api/bookings/eligible-workers?" + new URLSearchParams(fields);
+      const result = await makeRequest("GET", path, null, customer);
+      return result.data.workers.some((item) => item.worker_id === workerId);
+    };
+    assert.ok(await canBook());
+    const broadcast = await makeRequest("POST", "/api/bookings", bookingData, customer);
+    assert.strictEqual(broadcast.statusCode, 201);
+    const broadcastId = broadcast.data.booking.booking_id;
+
+    const rest = await makeRequest("POST", calendarPath, {
+      date: day, start_time: "12:00", end_time: "14:00", reason: "Nghỉ trưa"
+    }, worker);
+    assert.strictEqual(rest.statusCode, 201);
+    const stored = await makeRequest("GET", weekPath, null, worker);
+    assert.ok(stored.data.exceptions.some((item) => item.id === rest.data.exception.id));
+    assert.strictEqual(await canBook(), false);
+    assert.strictEqual(await canBook({ ...bookingData, scheduled_time: `${day}T09:00:00+07:00` }), true);
+    const hiddenJobs = await makeRequest("GET", "/api/worker/jobs", null, worker);
+    assert.ok(!hiddenJobs.data.jobs.some((job) => job.booking_id === broadcastId));
+    assert.strictEqual((await makeRequest("POST", `/api/bookings/${broadcastId}/accept`, {}, worker)).statusCode, 403);
+    assert.strictEqual((await makeRequest("POST", "/api/bookings", { ...bookingData, worker_id: workerId }, customer)).statusCode, 409);
+
+    const deleteRest = `${calendarPath}?rest_id=${rest.data.exception.id}`;
+    await makeRequest("DELETE", deleteRest, null, otherWorker);
+    assert.strictEqual(await canBook(), false);
+    assert.strictEqual((await makeRequest("DELETE", deleteRest, null, worker)).statusCode, 200);
+    assert.ok(await canBook());
+    const direct = await makeRequest("POST", "/api/bookings", { ...bookingData, worker_id: workerId }, customer);
+    assert.strictEqual(direct.statusCode, 201);
+    const events = await makeRequest("GET", weekPath, null, worker);
+    const event = events.data.bookings.find((item) => item.id === direct.data.booking.booking_id);
+    assert.strictEqual(event.address, bookingData.address);
+    assert.strictEqual(event.end - event.start, 180 * 60000);
+    assert.strictEqual((await makeRequest("POST", calendarPath, { date: day }, worker)).statusCode, 409);
+  });
+
   test("INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token", async () => {
-    const future = new Date(Date.now() + 8 * 86400000).toISOString();
+    const future = mondayAtTenVietnam(21);
+    const online = await makeRequest("PATCH", "/api/worker/online-gps", { is_available_online: true }, {
+      Authorization: `Bearer ${prov1Token}`
+    });
+    assert.strictEqual(online.statusCode, 200);
     const createRes = await makeRequest(
       "POST",
       "/api/bookings",
@@ -526,7 +587,8 @@ describe("INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity
       { worker_id: prov1Profile.worker_id },
       { Authorization: `Bearer ${prov2Token}` }
     );
-    assert.strictEqual(wrongWorkerAccept.statusCode, 409);
+    assert.strictEqual(wrongWorkerAccept.statusCode, 403);
+    assert.strictEqual(wrongWorkerAccept.data.code, "NOT_ELIGIBLE_FOR_JOB");
 
     const accept = await makeRequest(
       "POST",

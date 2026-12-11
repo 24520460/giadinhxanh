@@ -3,6 +3,7 @@ const { normalizeId } = require("../utils/validators");
 const { requireAuthAsync } = require("../middleware/auth");
 const { resolveActorContext } = require("../services/bookingService");
 const { saveLocalDb } = require("../db/localStore");
+const { handleWorkerCalendar } = require("../services/workerCalendar");
 
 async function resolveTargetWorkerId(authUser, bodyWorkerId, { isProd, db, client, res }) {
   if (authUser.role === "worker") {
@@ -18,6 +19,14 @@ async function resolveTargetWorkerId(authUser, bodyWorkerId, { isProd, db, clien
 
 async function handleWorkerRoutes(ctx) {
   const { req, res, method, pathname, isProd, db, client } = ctx;
+
+  if (pathname === "/api/worker/calendar" && ["GET", "POST", "DELETE"].includes(method)) {
+    const authUser = await requireAuthAsync(req, res, client, ["worker"]);
+    if (!authUser) return true;
+    const workerId = await resolveTargetWorkerId(authUser, null, { isProd, db, client, res });
+    if (workerId) await handleWorkerCalendar(ctx, workerId);
+    return true;
+  }
 
   if (method === "PATCH" && pathname === "/api/worker/online-gps") {
     const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);

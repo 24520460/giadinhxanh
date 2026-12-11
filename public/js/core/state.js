@@ -529,7 +529,7 @@ export const USER_SCREEN_COPY = {
   },
   2.4: {
     title: "Lịch & khu vực hoạt động",
-    sub: "Xem lịch làm việc, lịch nghỉ và cập nhật phường/xã nhận việc.",
+    sub: "Xem lịch theo tuần, đánh dấu giờ nghỉ và cập nhật phường/xã nhận việc.",
   },
   2.6: {
     title: "Lịch làm việc & lịch nghỉ phép",
