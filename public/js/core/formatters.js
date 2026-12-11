@@ -81,7 +81,7 @@ export function escapeHtml(value) {
 }
 
 export function inlineIdentifier(value) {
-  return typeof value === "number" ? String(value) : `'${escapeQuotes(value)}'`;
+  return escapeHtml(JSON.stringify(value ?? null));
 }
 
 export function formatStatusLabel(st) {

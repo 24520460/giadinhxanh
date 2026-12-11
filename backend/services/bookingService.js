@@ -1,10 +1,120 @@
-const { saveLocalDb } = require("../db/localStore");
-const { dispatchNotification } = require("./auditService");
-const { sendJson } = require("../utils/http");
-const { authenticateWriteOrScopedRequest } = require("../middleware/auth");
-const { isUuid, validateBookingStatusTransition } = require("../utils/validators");
+const { saveLocalDb, commitLocalDb } = require("../db/localStore");
+const { createAuditRow, createNotification, dispatchNotification } = require("./auditService");
+const { isLocalWorkerEligible } = require("./dispatchService");
+const { parseBody, sendJson } = require("../utils/http");
+const { authenticateWriteOrScopedRequest, requireAuthAsync, requireCurrentAccount } = require("../middleware/auth");
+const { BOOKING_TRANSITIONS, isUuid, validateBookingStatusTransition } = require("../utils/validators");
 
 const inFlightAcceptLocks = new Set();
+
+function adminTransitionBlock(booking, status) {
+  if (status === "auto_cancelled") return "Trạng thái hết hạn do hệ thống xử lý.";
+  if (["confirmed", "in_progress", "completed"].includes(status) && booking.worker_id == null) {
+    return "Đơn phải có Worker được phân công.";
+  }
+  if (["cancelled", "rejected"].includes(status) && booking.payment_status !== "unpaid" && booking.payment_status != null) {
+    return "Cần xử lý thanh toán/hoàn tiền trước khi hủy hoặc từ chối đơn.";
+  }
+  return null;
+}
+
+function adminBookingActions(booking, useSupabase) {
+  return {
+    available: !useSupabase,
+    transitions: useSupabase ? [] : (BOOKING_TRANSITIONS[booking.status] || []).map((status) => ({
+      status, blocked_reason: adminTransitionBlock(booking, status)
+    }))
+  };
+}
+
+function completedNotice(userId, bookingId) {
+  return {
+    user_id: userId,
+    title: "Đơn hàng đã hoàn thành!",
+    body: `Đơn #${bookingId} đã được hoàn tất. Hãy dành 30 giây để đánh giá chất lượng thợ nhé!`,
+    type: "booking_completed",
+    link: `/bookings/${bookingId}/tracking`
+  };
+}
+
+async function adjustAdminBookingStatus(ctx, bookingId) {
+  const { req, res, isProd, db, client } = ctx;
+  const admin = await requireAuthAsync(req, res, client, ["admin"]);
+  if (!admin || !(await requireCurrentAccount(ctx, admin))) return true;
+  const fail = (status, code, error) => { sendJson(res, status, { ok: false, code, error }); return true; };
+  let body;
+  try {
+    body = await parseBody(req);
+  } catch {
+    return fail(400, "INVALID_INPUT", "Nội dung điều chỉnh đơn hàng không hợp lệ.");
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return fail(400, "INVALID_INPUT", "Nội dung điều chỉnh đơn hàng không hợp lệ.");
+  }
+  const legacy = bookingId == null;
+  const rawId = legacy ? body.booking_id : bookingId;
+  const id = typeof rawId === "string" || Number.isSafeInteger(rawId) ? String(rawId).trim() : "";
+  if (!/^[1-9]\d*$/.test(id) && !isUuid(id)) return fail(400, "INVALID_INPUT", "Mã đơn hàng không hợp lệ.");
+  if (["worker_id", "payment_status", "total_amount"].some(field => Object.hasOwn(body, field))) {
+    return fail(503, "ADMIN_ADJUSTMENT_CONTRACT_REQUIRED",
+      "Đổi Worker hoặc điều chỉnh tài chính cần quy trình được thống nhất trước khi lưu.");
+  }
+  const expectedStatus = body.expected_status;
+  const newStatus = legacy ? body.new_status ?? body.status : body.new_status;
+  const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+  if (!reason || reason.length > 500 || typeof newStatus !== "string" || !Object.hasOwn(BOOKING_TRANSITIONS, newStatus) ||
+    ((!legacy || expectedStatus !== undefined) &&
+     (typeof expectedStatus !== "string" || !Object.hasOwn(BOOKING_TRANSITIONS, expectedStatus)))) {
+    return fail(400, "INVALID_INPUT", "Cần trạng thái hợp lệ và lý do điều chỉnh từ 1 đến 500 ký tự.");
+  }
+  if (isProd || (client && isUuid(id))) {
+    return fail(503, "ADMIN_TRANSITION_TRANSACTION_REQUIRED", "Kho dữ liệu này chưa hỗ trợ lưu đồng thời trạng thái, lịch sử và nhật ký kiểm toán.");
+  }
+
+  const index = db.bookings.findIndex((row) => String(row.booking_id) === id);
+  const current = db.bookings[index];
+  if (!current) return fail(404, "NOT_FOUND", "Không tìm thấy đơn hàng.");
+  if (expectedStatus !== undefined && current.status !== expectedStatus) {
+    return fail(409, "CONFLICT", "Trạng thái đã thay đổi. Vui lòng tải lại đơn hàng.");
+  }
+  const valid = validateBookingStatusTransition(current.status, newStatus, admin.role);
+  if (!valid.ok) return fail(valid.statusCode, valid.code, valid.error);
+  const blocked = adminTransitionBlock(current, newStatus);
+  if (blocked) return fail(409, "TRANSITION_BLOCKED", blocked);
+  if (newStatus === "confirmed" && !isLocalWorkerEligible(db, current, current.worker_id)) {
+    return fail(409, "WORKER_UNAVAILABLE", "Worker chưa đủ điều kiện nhận đơn ở khung giờ đã đặt.");
+  }
+  const now = new Date().toISOString();
+  const booking = { ...current, status: newStatus, updated_at: now };
+  const history = db.booking_status_history || [];
+  const entry = {
+    history_id: history.reduce((max, row) => typeof row.history_id === "number" ? Math.max(max, row.history_id) : max, 0) + 1,
+    booking_id: current.booking_id, previous_status: current.status, new_status: newStatus,
+    changed_by: admin.user_id, reason, created_at: now
+  };
+  const audit = createAuditRow(db, {
+    actor_id: admin.user_id, action: "ADMIN_ADJUST_BOOKING_STATUS", target_entity: "bookings",
+    target_id: current.booking_id, details: { old_status: current.status, new_status: newStatus }, reason
+  });
+  const customer = newStatus === "completed" && (db.customer_profiles || []).find(
+    (profile) => String(profile.customer_id) === String(current.customer_id)
+  );
+  const changes = {
+    bookings: db.bookings.map((row, i) => i === index ? booking : row),
+    booking_status_history: [entry, ...history],
+    audit_logs: [audit, ...(db.audit_logs || [])]
+  };
+  if (customer?.user_id != null) {
+    changes.notifications = [createNotification(db, completedNotice(customer.user_id, id)), ...(db.notifications || [])];
+  }
+  try {
+    commitLocalDb(db, changes);
+  } catch {
+    return fail(500, "DB_ERROR", "Không thể lưu điều chỉnh đơn hàng.");
+  }
+  sendJson(res, 200, { ok: true, booking: normalizeBookingRecord(booking), history_entry: entry });
+  return true;
+}
 
 function normalizeBookingRecord(bk) {
   if (!bk || typeof bk !== "object") return bk;
@@ -70,6 +180,7 @@ async function transitionBookingLifecycle(
   const authResult = await authenticateWriteOrScopedRequest(req, res, { isProd, client, allowedRoles });
   if (authResult.halted) return true;
   const authUser = authResult.user;
+  if (authUser?.role === "worker" && !(await requireCurrentAccount(ctx, authUser))) return true;
 
   if (bookingId === null || bookingId === undefined || String(bookingId).trim() === "") {
     sendJson(res, 400, { ok: false, code: "INVALID_INPUT", error: "Thiếu mã đơn hàng (booking_id)." });
@@ -181,11 +292,7 @@ async function transitionBookingLifecycle(
         .maybeSingle();
       if (cp && cp.user_id) {
         await dispatchNotification(null, {
-          user_id: cp.user_id,
-          title: "Đơn hàng đã hoàn thành!",
-          body: `Đơn #${bookingId} đã được hoàn tất. Hãy dành 30 giây để đánh giá chất lượng thợ nhé!`,
-          type: "booking_completed",
-          link: `/bookings/${bookingId}/tracking`,
+          ...completedNotice(cp.user_id, bookingId),
           isProd: true,
           client
         });
@@ -219,11 +326,7 @@ async function transitionBookingLifecycle(
     const cp = (db.customer_profiles || []).find((c) => String(c.customer_id) === String(curBk.customer_id));
     if (cp && cp.user_id) {
       dispatchNotification(db, {
-        user_id: cp.user_id,
-        title: "Đơn hàng đã hoàn thành!",
-        body: `Đơn #${curBk.booking_id} đã được hoàn tất. Hãy dành 30 giây để đánh giá chất lượng thợ nhé!`,
-        type: "booking_completed",
-        link: `/bookings/${curBk.booking_id}/tracking`,
+        ...completedNotice(cp.user_id, curBk.booking_id),
         isProd: false
       });
     }
@@ -320,6 +423,8 @@ async function autoExpirePendingBookings(db, isProd, client, options = {}) {
 }
 
 module.exports = {
+  adjustAdminBookingStatus,
+  adminBookingActions,
   autoExpirePendingBookings,
   inFlightAcceptLocks,
   normalizeBookingRecord,

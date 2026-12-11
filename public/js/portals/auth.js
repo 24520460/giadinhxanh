@@ -1,14 +1,36 @@
-import { apiRequest, refreshCustomerBookings } from "../core/api.js";
+import { apiRequest, refreshCustomerBookings, syncWithBackend } from "../core/api.js";
 import { go, pushScreenUrl, renderUserTopbar, switchPortal } from "../core/router.js";
-import { getCurrentWorkerProfile, state } from "../core/state.js";
+import { getCurrentBusinessProfile, getCurrentWorkerProfile, sameId, state } from "../core/state.js";
+import { closeModal } from "../shared/modal.js";
 import { Icons, applyUserModeCleanups, initCustomerLocationPicker, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
 
 function clearPrivateSessionData() {
+  state.authSessionVersion++;
+  for (const filter of Object.keys(state.adminListFilters)) state.adminListFilters[filter] = "";
+  state.adminCrashlyticsData = null;
+  state.adminAnalyticsData = null;
+  state.adminTelemetryStatus = {};
+  const managementScope = ["business", "admin"].includes(state.bootstrapScope ?? state.currentUser?.role);
   state.activeCustomerId = null;
+  state.activeBusinessId = null;
+  state.bootstrapScope = null;
+  state.bootstrapLoadStatus = "loading";
+  state.businessStaffFilter = "";
+  state.businessStaffStatus = "";
+  state.businessServiceFilters = { query: "", category: "", activity: "" };
+  state.workerAssignedServices = null;
+  state.adminDispatchFilter = "all";
+  state.adminDispatchSearch = "";
+  if (state.activeModal) void closeModal();
   state.bookingAddressSelection = null;
   state.wizardWorkerMode = "broadcast";
   state.selectedWorkerId = null;
   if (!window.GDX_DB) return;
+  if (managementScope) {
+    for (const table of ["business_profiles", "worker_profiles", "worker_services", "services", "users", "support_tickets", "ticket_messages"]) {
+      window.GDX_DB[table] = [];
+    }
+  }
   window.GDX_DB.bookings = [];
   window.GDX_DB.booking_status_history = [];
   window.GDX_DB.favorites = [];
@@ -396,12 +418,8 @@ export async function handleLogin(form) {
       showToast("Đã đăng nhập: Đặng Thị Mai Lan (Đối tác Thợ)");
       switchPortal(2, "2.1");
     } else if (role === "business") {
-      state.activeBusinessId = 501;
-      showToast("Đã đăng nhập: Công ty TNHH An Bình Home Care");
       switchPortal(4, "4.1");
     } else if (role === "business_pending") {
-      state.activeBusinessId = 503;
-      showToast("Hồ sơ Công ty Mai Sáng đang chờ Admin xét duyệt");
       switchPortal(0, "0.4", { status: "pending" });
     } else if (role === "worker_rejected") {
       showToast("Tài khoản Ngô Minh Đức đang tạm khóa");
@@ -517,6 +535,7 @@ export async function handleLogin(form) {
     } else {
       switchPortal(1, "1.1");
     }
+    if (res.user.role === "business" || res.user.role === "admin") await syncWithBackend();
   } else {
     showToast(
       (res && res.error) ||
@@ -606,6 +625,7 @@ export async function handleRegister(form) {
 }
 
 export function handleLogout() {
+  const refreshPublicData = ["business", "admin"].includes(state.bootstrapScope ?? state.currentUser?.role);
   closeWorkerScheduleModal();
   clearPrivateSessionData();
   state.currentUser = null;
@@ -624,6 +644,7 @@ export function handleLogout() {
   showToast("Đã đăng xuất tài khoản.");
   renderUserTopbar();
   switchPortal(1, "1.1");
+  if (refreshPublicData) void syncWithBackend();
 }
 
 
@@ -990,7 +1011,7 @@ export async function handleBusinessOnboarding(form) {
     if (window.GDX_DB && Array.isArray(window.GDX_DB.business_profiles)) {
       const idx = window.GDX_DB.business_profiles.findIndex(
         (c) =>
-          Number(c.business_id) === Number(res.business_profile.business_id),
+          sameId(c.business_id, res.business_profile.business_id),
       );
       if (idx >= 0)
         window.GDX_DB.business_profiles[idx] = res.business_profile;
@@ -1018,25 +1039,18 @@ export function handleWorkerOnboarding(form) {
 export function renderScreen_0_4(container, params = {}) {
   const db = window.GDX_DB;
   const requestedStatus = params.status;
-  let comp = (db.business_profiles || []).find(
-    (c) => String(c.business_id) === String(state.activeBusinessId),
-  ) ||
-    (db.business_profiles || []).find(
-      (c) => c.verification_status === (requestedStatus || "pending"),
-    ) ||
-    (db.business_profiles || [])[2] ||
-    (db.business_profiles || [])[0] || {
-      business_id: 503,
-      business_name: "Công ty Vệ Sinh Mai Sáng",
-      tax_code: "0318554321",
-      phone_number: "0911223344",
-      address: "Quận 7, TP.HCM",
-      verification_status: "pending",
-      description: "Hồ sơ đang chờ xét duyệt",
-    };
+  const profiles = db.business_profiles || [];
+  const demoPreview = state.viewMode === "dev" && !state.isProduction && !state.currentUser;
+  const comp = demoPreview
+    ? profiles.find((profile) => profile.verification_status === (requestedStatus || "pending"))
+    : getCurrentBusinessProfile(profiles);
+  if (!comp) {
+    container.innerHTML = '<div class="panel empty-state-card">Chưa có hồ sơ doanh nghiệp cho tài khoản này.</div>';
+    return;
+  }
 
   const effStatus =
-    requestedStatus || comp.verification_status || "pending";
+    (demoPreview && requestedStatus) || comp.verification_status || "pending";
   const isPending = effStatus === "pending";
   const isVerified = effStatus === "verified";
 

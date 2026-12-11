@@ -4,8 +4,59 @@ const { sendJson } = require("../utils/http");
 const { fetchBootstrapData } = require("../db/bootstrap");
 const { resetLocalDb } = require("../db/localStore");
 const { reverseGeocode } = require("../services/geoService");
-const { resolveAuthUserAsync } = require("../middleware/auth");
+const { resolveAuthUserAsync, requireCurrentAccount } = require("../middleware/auth");
 const { resolveActorContext } = require("../services/bookingService");
+const { normalizeRole } = require("../utils/terminology");
+
+function scopeBusinessBootstrap(data, authUser, isProd) {
+  const userId = String(authUser.user_id);
+  const account = (data.users || []).find((user) => String(user.user_id) === userId);
+  if (!account || account.is_active === false || normalizeRole(account.role) !== "business") return null;
+
+  const profile = (data.business_profiles || []).find((item) => String(item.user_id) === userId);
+  const businessId = profile?.business_id == null ? null : String(profile.business_id);
+  const owned = (row) => businessId !== null && String(row.business_id) === businessId;
+  const staff = (data.worker_profiles || []).filter(owned);
+  const services = (data.services || []).filter(owned);
+  const workerIds = new Set(staff.map((worker) => String(worker.worker_id)));
+  const serviceIds = new Set(services.map((service) => String(service.service_id)));
+  const staffUserIds = new Set(staff.map((worker) => String(worker.user_id)));
+  const serviceOwners = new Map((data.services || []).map(row => [String(row.service_id), row.business_id]));
+  const workerOwners = new Map((data.worker_profiles || []).map(row => [String(row.worker_id), row.business_id]));
+  const bookings = (data.bookings || []).filter(booking => {
+    const owner = booking.business_id ?? serviceOwners.get(String(booking.service_id)) ?? workerOwners.get(String(booking.worker_id));
+    return owner != null && businessId === String(owner);
+  });
+  const bookingIds = new Set(bookings.map((booking) => String(booking.booking_id)));
+  const ownRows = (rows = []) => rows.filter((row) => String(row.user_id) === userId);
+  const tickets = ownRows(data.support_tickets);
+  const ticketIds = new Set(tickets.map((ticket) => String(ticket.ticket_id)));
+
+  return {
+    province: data.province || data.provinces || [],
+    ward: data.ward || data.wards || [],
+    service_categories: data.service_categories || [],
+    users: (data.users || [])
+      .filter((user) => String(user.user_id) === userId || staffUserIds.has(String(user.user_id)))
+      .map(({ user_id, full_name, phone_number, role, is_active, worker_lock_business_id }) =>
+        ({ user_id, full_name, phone_number, role, is_active,
+          can_business_unlock: !isProd && businessId !== null && worker_lock_business_id != null &&
+            String(worker_lock_business_id) === businessId })),
+    business_profiles: profile ? [profile] : [],
+    worker_profiles: staff,
+    services,
+    worker_areas: (data.worker_areas || []).filter((row) => workerIds.has(String(row.worker_id))),
+    worker_services: (data.worker_services || []).filter((row) =>
+      workerIds.has(String(row.worker_id)) && serviceIds.has(String(row.service_id))),
+    bookings,
+    booking_status_history: (data.booking_status_history || []).filter((row) =>
+      bookingIds.has(String(row.booking_id))),
+    notifications: ownRows(data.notifications),
+    support_tickets: tickets,
+    ticket_messages: (data.ticket_messages || []).filter((row) =>
+      ticketIds.has(String(row.ticket_id)) && row.visibility !== "internal"),
+  };
+}
 
 async function handleSystemRoutes(ctx) {
   const { req, res, method, pathname, searchParams, isProd, db, client, config } = ctx;
@@ -112,19 +163,42 @@ async function handleSystemRoutes(ctx) {
   }
 
   if (method === "GET" && pathname === "/api/bootstrap") {
-    const boot = await fetchBootstrapData(isProd);
+    const authUser = await resolveAuthUserAsync(req, client);
+    const scope = searchParams.get("scope");
+    const isBusiness = authUser?.role === "business";
+    const isAdmin = authUser?.role === "admin";
+    if (["business", "admin"].includes(scope) && authUser?.role !== scope) {
+      const roleLabel = scope === "admin" ? "Admin" : "doanh nghiệp";
+      sendJson(res, authUser ? 403 : 401, { ok: false, error: `Yêu cầu phiên đăng nhập ${roleLabel}.` });
+      return true;
+    }
+
+    if (isAdmin && !(await requireCurrentAccount(ctx, authUser))) return true;
+    const boot = await fetchBootstrapData(isProd, {
+      includeAllServices: isBusiness || isAdmin,
+      includeAllCategories: isBusiness || isAdmin,
+      paginateBusinessData: isBusiness
+    });
     if (isProd && !boot.ok) {
+      if (isBusiness) {
+        sendJson(res, 503, { ok: false, isProduction: true, error: "Không thể tải dữ liệu doanh nghiệp." });
+        return true;
+      }
       sendJson(res, 503, boot);
       return true;
     }
-    if (isProd && boot.data) {
+    if (isBusiness) {
+      boot.data = scopeBusinessBootstrap(boot.data, authUser, isProd);
+      if (!boot.data) {
+        sendJson(res, 403, { ok: false, error: "Tài khoản doanh nghiệp không có quyền truy cập." });
+        return true;
+      }
+    } else if (isProd && boot.data) {
       // Bootstrap contains public catalog data, never an unscoped dump of customer records.
-      const authUser = await resolveAuthUserAsync(req, client);
       const actor = authUser
         ? await resolveActorContext(authUser, { useSupabase: true, db: null, client })
         : null;
       const data = boot.data;
-      const isAdmin = authUser?.role === "admin";
       const bookings = Array.isArray(data.bookings) ? data.bookings : [];
       if (isAdmin) {
         // Admins are authorized to inspect all operational records.
@@ -132,8 +206,6 @@ async function handleSystemRoutes(ctx) {
         data.bookings = bookings.filter((b) => String(b.customer_id) === String(actor.customerId));
       } else if (authUser?.role === "worker" && actor?.workerId) {
         data.bookings = bookings.filter((b) => String(b.worker_id) === String(actor.workerId));
-      } else if (authUser?.role === "business" && actor?.businessId) {
-        data.bookings = bookings.filter((b) => String(b.business_id) === String(actor.businessId));
       } else {
         data.bookings = [];
       }
@@ -156,8 +228,15 @@ async function handleSystemRoutes(ctx) {
       const conversationIds = new Set(data.ai_conversations.map((c) => String(c.conversation_id)));
       data.ai_messages = conversationIds.size ? (data.ai_messages || []).filter((m) => conversationIds.has(String(m.conversation_id))) : [];
     }
+    if (!isAdmin && boot.data) {
+      boot.data.reviews = (boot.data.reviews || []).filter((row) => row.status !== "hidden");
+      boot.data.ticket_messages = (boot.data.ticket_messages || []).filter(
+        (row) => row.visibility == null || row.visibility === "public"
+      );
+    }
     const payloadJson = JSON.stringify({
       ok: true,
+      ...(isBusiness || isAdmin ? { scope: authUser.role } : {}),
       mode: boot.mode,
       isProduction: isProd,
       connected: boot.connected,

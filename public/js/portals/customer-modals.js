@@ -1,7 +1,7 @@
 import { apiRequest } from "../core/api.js";
 import { escapeHtml, formatDateTime, formatMoney, inlineIdentifier, shortCode } from "../core/formatters.js";
 import { go } from "../core/router.js";
-import { state } from "../core/state.js";
+import { sameId, state } from "../core/state.js";
 import { canReviewBooking, favoriteAction } from "./customer.js";
 import { closeModal, openModal } from "../shared/modal.js";
 import { Icons, isActionPending, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
@@ -792,27 +792,25 @@ export function renderModal_1_11(el, params = {}) {
   const db = window.GDX_DB;
   const ticketId = params.ticketId;
 
-  if (ticketId) {
+  if (ticketId != null) {
     const t = (db.support_tickets || []).find(
-      (x) => Number(x.ticket_id) === Number(ticketId),
-    ) || {
-      ticket_id: ticketId,
-      subject: "Phiếu hỗ trợ",
-      description: "",
-      status: "open",
-      priority: "medium",
-    };
+      (x) => sameId(x.ticket_id, ticketId) && sameId(x.user_id, state.currentUser?.user_id ?? state.activeUserId),
+    );
+    if (!t) {
+      el.innerHTML = '<div class="modal-body"><p role="alert">Không tìm thấy phiếu hỗ trợ.</p><button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Đóng</button></div>';
+      return;
+    }
     const messages = (db.ticket_messages || []).filter(
       (m) =>
-        Number(m.ticket_id) === Number(t.ticket_id) &&
+        sameId(m.ticket_id, t.ticket_id) &&
         m.visibility !== "internal",
     );
 
     el.innerHTML = `
     <div class="modal-header">
       <div>
-        <div class="modal-title">Phiếu hỗ trợ #${shortCode(t.ticket_id)}: ${t.subject}</div>
-        <div class="field-hint">Trạng thái: <strong>${t.status}</strong> · Mức độ: <strong>${t.priority}</strong> · Đơn #${t.booking_id || "N/A"}</div>
+        <div class="modal-title">Phiếu hỗ trợ #${escapeHtml(shortCode(t.ticket_id))} · ${escapeHtml(t.subject)}</div>
+        <div class="field-hint">Trạng thái: <strong>${escapeHtml(t.status)}</strong> · Mức độ: <strong>${escapeHtml(t.priority)}</strong> · Đơn #${escapeHtml(t.booking_id || "—")}</div>
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.openModal('1.11')">&larr; Tất cả phiếu</button>
@@ -822,8 +820,8 @@ export function renderModal_1_11(el, params = {}) {
     <div class="modal-body form-stack">
       <div class="panel-subtle">
         <strong style="font-size:14px;">Nội dung sự việc:</strong>
-        <p class="field-hint" style="margin-top:6px; font-size:13.5px; line-height:1.5;">${t.description || "Không có mô tả."}</p>
-        ${t.image_url ? `<div style="margin-top:10px;"><div class="field-hint" style="margin-bottom:4px;">Hình ảnh đính kèm:</div><img src="${t.image_url}" alt="Ảnh phiếu hỗ trợ" style="max-width:100%; max-height:220px; border-radius:8px; border:1px solid var(--color-border);"></div>` : ""}
+        <p class="field-hint" style="margin-top:6px; font-size:13.5px; line-height:1.5;">${escapeHtml(t.description || "Không có mô tả.")}</p>
+        ${t.image_url ? `<div style="margin-top:10px;"><div class="field-hint" style="margin-bottom:4px;">Hình ảnh đính kèm:</div><img src="${escapeHtml(t.image_url)}" alt="Ảnh phiếu hỗ trợ" style="max-width:100%; max-height:220px; border-radius:8px; border:1px solid var(--color-border);"></div>` : ""}
         <div class="field-hint" style="margin-top:8px; font-size:12px;">Ngày gửi: <strong>${formatDateTime(t.created_at || new Date().toISOString())}</strong></div>
       </div>
 
@@ -848,11 +846,11 @@ export function renderModal_1_11(el, params = {}) {
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                   <div style="display:flex; align-items:center; gap:8px;">
                     <strong style="font-size:13px; color:${isMine ? "var(--color-primary)" : "inherit"};">${senderName}</strong>
-                    <span class="badge ${isMine ? "badge-positive" : "badge-info"}" style="font-size:10.5px;">${m.sender_role || "user"}</span>
+                    <span class="badge ${isMine ? "badge-positive" : "badge-info"}" style="font-size:10.5px;">${escapeHtml(m.sender_role || "user")}</span>
                   </div>
                   <span class="field-hint" style="font-size:11px;">${formatDateTime(m.created_at)}</span>
                 </div>
-                <div style="font-size:13.5px; line-height:1.5; color:var(--color-text);">${m.message_body || m.content || ""}</div>
+                <div style="font-size:13.5px; line-height:1.5; color:var(--color-text);">${escapeHtml(m.message_body || m.content)}</div>
               </div>
             `;
                   })
@@ -863,7 +861,7 @@ export function renderModal_1_11(el, params = {}) {
 
       <div style="margin-top:12px; padding:12px; border-radius:10px; background:var(--color-bg-subtle, #f8fafc); border:1px solid var(--color-border);">
         <label for="ticketReplyContent" style="font-size:13px; margin-bottom:6px; display:block; font-weight:700;">Gửi thêm thông tin trao đổi:</label>
-        <form onsubmit="event.preventDefault(); GDXApp.sendTicketReply(${t.ticket_id}, this);">
+        <form onsubmit="event.preventDefault(); GDXApp.sendTicketReply(${inlineIdentifier(t.ticket_id)}, this);">
           <div class="field-group">
             <textarea id="ticketReplyContent" name="reply_content" class="textarea" rows="2" placeholder="Nhập nội dung cần hỗ trợ thêm hoặc câu hỏi phản hồi..." required></textarea>
             <p id="ticketReplyError" class="accessible-error" role="alert" data-validation-error></p>
@@ -881,17 +879,10 @@ export function renderModal_1_11(el, params = {}) {
     return;
   }
 
-  const myBookings = (db.bookings || []).filter(
-    (b) => b.customer_id === state.activeCustomerId,
-  );
-  const defaultBookingId =
-    params.bookingId || (myBookings[0] ? myBookings[0].booking_id : 1042);
-  const myTickets = (db.support_tickets || []).filter(
-    (t) =>
-      t.user_id === state.activeUserId ||
-      !t.user_id ||
-      state.userRole === "customer",
-  );
+  const myBookings = (db.bookings || []).filter(b => sameId(b.customer_id, state.activeCustomerId));
+  const defaultBookingId = params.bookingId == null ? myBookings[0]?.booking_id
+    : myBookings.find(b => sameId(b.booking_id, params.bookingId))?.booking_id;
+  const myTickets = (db.support_tickets || []).filter(t => sameId(t.user_id, state.activeUserId));
   const statusLabelVi = (st) =>
     ({
       open: "Đang mở",
@@ -927,10 +918,11 @@ export function renderModal_1_11(el, params = {}) {
           <div class="field-group">
             <label class="field-label" for="tkBookingId">Đơn hàng liên quan</label>
             <select id="tkBookingId" name="booking_id" class="select">
-              ${(db.bookings || [])
+              <option value="">Không liên kết đơn hàng</option>
+              ${myBookings
                 .map(
                   (b) =>
-                    `<option value="${b.booking_id}" ${b.booking_id === defaultBookingId ? "selected" : ""}>#${shortCode(b.booking_id)} · ${statusLabelVi(b.status)}</option>`,
+                    `<option value="${escapeHtml(b.booking_id)}" ${sameId(b.booking_id, defaultBookingId) ? "selected" : ""}>#${escapeHtml(shortCode(b.booking_id))} · ${statusLabelVi(b.status)}</option>`,
                 )
                 .join("")}
             </select>
@@ -981,16 +973,16 @@ export function renderModal_1_11(el, params = {}) {
       <div class="v3-ticket-card">
         <div style="min-width:0; flex:1;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span class="v3-ticket-code">#${shortCode(t.ticket_id)}</span>
-            <strong style="font-size:14px; color:#16201C;">${t.subject}</strong>
+            <span class="v3-ticket-code">#${escapeHtml(shortCode(t.ticket_id))}</span>
+            <strong style="font-size:14px; color:#16201C;">${escapeHtml(t.subject)}</strong>
           </div>
           <div class="field-hint" style="margin-top:6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span>Đơn #${shortCode(t.booking_id)}</span>
+            <span>Đơn #${escapeHtml(shortCode(t.booking_id))}</span>
             <span>·</span>
-            <span>${statusLabelVi(t.status)}</span>
+            <span>${escapeHtml(statusLabelVi(t.status))}</span>
           </div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;" onclick="GDXApp.openModal('1.11', { ticketId: '${t.ticket_id}' })">
+        <button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;" onclick="GDXApp.openModal('1.11', { ticketId: ${inlineIdentifier(t.ticket_id)} })">
           Xem trao đổi &rarr;
         </button>
       </div>`,
@@ -1034,31 +1026,29 @@ export function handleSupportImageSelect(input) {
 }
 
 export function submitSupportTicket(form) {
-  if (!isCurrentForm(form)) return;
+  if (!isCurrentForm(form) || !state.authToken) return;
+  const { authToken, authSessionVersion } = state;
   return withPendingAction(supportAction(), "Đang gửi phiếu hỗ trợ…", async () => {
     const feedback = form.querySelector("[data-validation-error]");
     setAccessibleError(feedback, "");
     const imageDraft = state.supportTicketImageDraft;
-    const newTicket = {
-      ticket_id: Date.now(),
-      user_id: state.activeUserId,
-      booking_id: Number(form.booking_id.value),
+    const payload = {
+      booking_id: form.booking_id.value || null,
       subject: form.subject.value,
       description: form.description.value,
       image_url: imageDraft || null,
       priority: form.priority.value,
-      status: "open",
-      created_at: new Date().toISOString(),
     };
     const res = await apiRequest("/api/support-tickets", {
       method: "POST",
-      body: JSON.stringify(newTicket),
+      body: JSON.stringify(payload),
     });
+    if (state.authToken !== authToken || state.authSessionVersion !== authSessionVersion) return;
     if (!res?.ok || !res.ticket) {
       showRequestError(feedback, res?.error || "Không thể gửi phiếu hỗ trợ. Vui lòng thử lại.");
       return;
     }
-    (window.GDX_DB.support_tickets ??= []).unshift({ ...newTicket, ...res.ticket });
+    (window.GDX_DB.support_tickets ??= []).unshift(res.ticket);
     if (state.supportTicketImageDraft === imageDraft) state.supportTicketImageDraft = null;
     if (form.isConnected && form.closest("dialog")?.open) closeModal();
     showToast("Đã gửi phiếu hỗ trợ tới bộ phận Quản trị!");

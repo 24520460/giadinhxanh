@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { randomUUID } = require("crypto");
 const { ROOT_DIR } = require("../config/env");
 const { migrateLocalTerminology } = require("../utils/terminology");
 const dbSeedModule = require(path.join(ROOT_DIR, "shared", "db-mock.js"));
@@ -73,15 +74,32 @@ function resetLocalDb() {
   return fresh;
 }
 
+function commitLocalDb(db, changes) {
+  const staged = { ...db, ...changes };
+  staged.worker_public_profiles = computeWorkerPublicProfiles(staged);
+  const tempPath = path.join(DATA_DIR, `local-db-${randomUUID()}.tmp`);
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(tempPath, JSON.stringify(staged, null, 2), { encoding: "utf8", flag: "wx" });
+    fs.renameSync(tempPath, LOCAL_DB_PATH);
+  } catch (error) {
+    try { fs.unlinkSync(tempPath); } catch (_) {}
+    throw error;
+  }
+  Object.assign(db, changes, { worker_public_profiles: staged.worker_public_profiles });
+  inMemoryDb = db;
+}
+
 /**
  * View: worker_public_profiles (ẩn id_card_number, chỉ trả về verified + is_active).
  */
 function computeWorkerPublicProfiles(db) {
   return (db.worker_profiles || [])
     .filter((pp) => {
-      const u = (db.users || []).find((x) => x.user_id === pp.user_id);
+      const u = (db.users || []).find((x) => String(x.user_id) === String(pp.user_id));
       const comp = (db.business_profiles || []).find((c) => String(c.business_id) === String(pp.business_id));
-      const compOk = !comp || comp.verification_status === "verified";
+      const companyUser = comp && (db.users || []).find((account) => String(account.user_id) === String(comp.user_id));
+      const compOk = pp.business_id == null || (comp?.verification_status === "verified" && companyUser?.is_active === true);
       return pp.verification_status === "verified" && u && u.is_active === true && compOk;
     })
     .map((pp) => {
@@ -108,7 +126,7 @@ function computeWorkerPublicProfiles(db) {
 function recomputeWorkerRating(db, workerId) {
   const provReviews = (db.reviews || []).filter((r) => {
     if (r.status === "hidden") return false;
-    if (r.worker_id !== undefined) return String(r.worker_id) === String(workerId);
+    if (r.worker_id != null) return String(r.worker_id) === String(workerId);
     const bk = (db.bookings || []).find((b) => String(b.booking_id) === String(r.booking_id));
     return bk && String(bk.worker_id) === String(workerId);
   });
@@ -128,6 +146,7 @@ module.exports = {
   createInitialDatabase,
   ensureLocalDb,
   saveLocalDb,
+  commitLocalDb,
   resetLocalDb,
   computeWorkerPublicProfiles,
   recomputeWorkerRating

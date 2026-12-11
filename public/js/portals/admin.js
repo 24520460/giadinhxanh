@@ -1,346 +1,274 @@
-import { apiRequest, refreshClientPublicWorkers } from "../core/api.js";
-import { formatDateTime, formatMoney, priorityBadge, shortCode, escapeHtml } from "../core/formatters.js";
+import { apiRequestWithResponse } from "../core/api.js";
+import { formatDateTime, formatMoney, formatStatusLabel, inlineIdentifier, priorityBadge, shortCode, escapeHtml } from "../core/formatters.js";
 import { go } from "../core/router.js";
-import { state } from "../core/state.js";
-import { businessToggleService } from "./business.js";
-import { closeModal } from "../shared/modal.js";
-import { reportClientError } from "../shared/telemetry.js";
-import { Icons, showToast } from "../shared/ui-utils.js";
-
-// =====================================================================
-// REVIEW MODERATION MODULE (FR-REV-005)
-// =====================================================================
-export async function moderateReview(reviewId, status, reason = "") {
-  const db = window.GDX_DB;
-  const rev = (db.reviews || []).find((r) => r.review_id === reviewId);
-  if (!rev) return;
-  rev.status = status;
-  rev.moderation_reason = reason;
-
-  await apiRequest(`/api/admin/reviews/${reviewId}/moderate`, {
-    method: "PATCH",
-    body: JSON.stringify({
-      status,
-      moderation_reason: reason,
-      actor_id: state.activeUserId,
-    }),
-  });
-
-  showToast(
-    status === "hidden"
-      ? `Đã ẩn bài đánh giá #${reviewId} (Lý do: ${reason})`
-      : `Đã mở lại bài đánh giá #${reviewId}`,
-  );
-  if (state.currentScreen === "3.4") go("3.4");
-}
-
-export function openModerateReviewDialog(reviewId) {
-  const reason = prompt(
-    "Nhập lý do ẩn nhận xét vi phạm (VD: Ngôn từ không phù hợp, nội dung sai sự thật):",
-    "Vi phạm quy tắc cộng đồng",
-  );
-  if (reason !== null && reason.trim()) {
-    moderateReview(reviewId, "hidden", reason.trim());
-  }
-}
-
-// =====================================================================
+import { canViewManagementPortal, sameId, state } from "../core/state.js";
+import { closeModal, openModal } from "../shared/modal.js";
+import { Icons, applyPendingActions, isCurrentForm, setAccessibleError, showRequestError, showToast, withPendingAction } from "../shared/ui-utils.js";
 
 // =====================================================================
 // SCREEN RENDERERS: PHÂN HỆ 3 (ADMIN PORTAL: 3.1 – 3.4)
 // =====================================================================
 
 // 3.1: Tổng quan Vận hành & Điều phối Đơn hàng
-export function renderScreen_3_1(container) {
-  const db = window.GDX_DB;
-  const totalRevenue = db.bookings
-    .filter((b) => b.payment_status === "paid")
-    .reduce((sum, b) => sum + b.total_amount + b.total_incidental, 0);
-  const pendingKycCount = db.worker_profiles.filter(
-    (p) => p.verification_status === "pending",
-  ).length;
-  const openTicketsCount = db.support_tickets.filter(
-    (t) => t.status !== "resolved" && t.status !== "closed",
-  ).length;
+const dispatchStatuses = ["pending", "confirmed", "in_progress", "completed", "cancelled", "rejected", "auto_cancelled"];
 
-  const filteredBookings =
-    state.adminDispatchFilter === "all"
-      ? db.bookings
-      : db.bookings.filter((b) => b.status === state.adminDispatchFilter);
-
-  const inProgressCount = db.bookings.filter(
-    (b) => b.status === "in_progress",
-  ).length;
-  const pendingCount = db.bookings.filter(
-    (b) => b.status === "pending",
-  ).length;
-
-  const miniBarsHtml = `
-  <div class="v3-kpi-bars" aria-hidden="true">
-    <span style="height:10px;"></span>
-    <span style="height:16px;"></span>
-    <span style="height:22px;"></span>
-    <span style="height:28px;"></span>
-    <span class="is-peak" style="height:36px;"></span>
-  </div>
-`;
-
-  const getAdminPill = (status) => {
-    switch (status) {
-      case "in_progress":
-        return { cls: "is-progress", dot: "●", text: "Đang thực hiện" };
-      case "confirmed":
-        return { cls: "is-progress", dot: "●", text: "Đã nhận việc" };
-      case "pending":
-        return { cls: "is-pending", dot: "●", text: "Chờ xác nhận" };
-      case "completed":
-        return { cls: "is-completed", dot: "✓", text: "Hoàn thành" };
-      case "cancelled":
-        return { cls: "is-cancelled", dot: "✕", text: "Đã hủy" };
-      default:
-        return { cls: "is-pending", dot: "●", text: status };
-    }
+function bookingParties(db, booking) {
+  const customer = db.customer_profiles.find((row) => sameId(row.customer_id, booking.customer_id));
+  const worker = db.worker_profiles.find((row) => sameId(row.worker_id, booking.worker_id));
+  const businessId = booking.business_id;
+  const business = db.business_profiles.find((row) => sameId(row.business_id, businessId));
+  const service = db.services.find((row) => sameId(row.service_id, booking.service_id));
+  const userName = (profile) => db.users.find((row) => sameId(row.user_id, profile?.user_id))?.full_name;
+  return {
+    customer: userName(customer) || (booking.customer_id != null ? `Khách #${booking.customer_id}` : "—"),
+    worker: userName(worker) || (booking.worker_id != null ? `Thợ #${booking.worker_id}` : "Chưa gán thợ"),
+    business: business?.business_name || (businessId != null ? `Công ty #${businessId}` : "—"),
+    service: service?.title || (booking.service_id != null ? `Dịch vụ #${booking.service_id}` : "—")
   };
-
-  container.innerHTML = `
-  <div class="v3-admin-page">
-    <h1 class="v3-admin-title">Trung tâm Điều phối &amp; Vận hành</h1>
-
-    <div class="v3-kpi-grid-4">
-      <div class="v3-kpi-card">
-        <div>
-          <div class="v3-kpi-label">Doanh thu đã thu</div>
-          <div class="v3-kpi-value num">${formatMoney(totalRevenue)}</div>
-          <div class="v3-kpi-sub">+18% tuần này</div>
-        </div>
-        ${miniBarsHtml}
-      </div>
-
-      <div class="v3-kpi-card">
-        <div>
-          <div class="v3-kpi-label">Tổng đơn đặt lịch</div>
-          <div class="v3-kpi-value num">${db.bookings.length} đơn</div>
-          <div class="v3-kpi-sub">${inProgressCount} đang làm &middot; ${pendingCount} chờ</div>
-        </div>
-        ${miniBarsHtml}
-      </div>
-
-      <div class="v3-kpi-card is-clickable" onclick="GDXApp.go('3.3')" title="Đi tới duyệt hồ sơ KYC">
-        <div>
-          <div class="v3-kpi-label">Hồ sơ chờ KYC</div>
-          <div class="v3-kpi-value num">${pendingKycCount} hồ sơ</div>
-          <div class="v3-kpi-sub">Cần duyệt hôm nay</div>
-        </div>
-        ${miniBarsHtml}
-      </div>
-
-      <div class="v3-kpi-card is-clickable" onclick="GDXApp.go('3.4')" title="Đi tới xử lý phiếu hỗ trợ">
-        <div>
-          <div class="v3-kpi-label">Phiếu hỗ trợ mở</div>
-          <div class="v3-kpi-value num">${openTicketsCount} phiếu</div>
-          <div class="v3-kpi-sub">SLA &lt; 15 phút</div>
-        </div>
-        ${miniBarsHtml}
-      </div>
-    </div>
-
-    <section class="v3-admin-dispatch-panel">
-      <div class="v3-admin-dispatch-head">
-        <h2 class="v3-admin-dispatch-title">Điều phối lịch hẹn thời gian thực</h2>
-        <div class="v3-appointments-filters">
-          <button type="button" class="v3-appt-filter-pill ${state.adminDispatchFilter === "all" ? "is-active" : ""}" onclick="GDXApp.setAdminDispatchFilter('all')">Tất cả</button>
-          <button type="button" class="v3-appt-filter-pill ${state.adminDispatchFilter === "pending" ? "is-active" : ""}" onclick="GDXApp.setAdminDispatchFilter('pending')">Chờ nhận</button>
-          <button type="button" class="v3-appt-filter-pill ${state.adminDispatchFilter === "in_progress" ? "is-active" : ""}" onclick="GDXApp.setAdminDispatchFilter('in_progress')">Đang làm</button>
-          <button type="button" class="v3-appt-filter-pill ${state.adminDispatchFilter === "completed" ? "is-active" : ""}" onclick="GDXApp.setAdminDispatchFilter('completed')">Hoàn thành</button>
-        </div>
-      </div>
-
-      <div class="v3-dispatch-list">
-        ${
-          filteredBookings.length === 0
-            ? `<div class="field-hint" style="text-align:center; padding:28px;">Không có đơn hàng nào trong trạng thái này.</div>`
-            : filteredBookings
-                .map((b) => {
-                  const cust = db.customer_profiles.find(
-                    (c) => c.customer_id === b.customer_id,
-                  );
-                  const custU = cust
-                    ? db.users.find((u) => u.user_id === cust.user_id)
-                    : null;
-                  const svc = db.services.find(
-                    (s) => s.service_id === b.service_id,
-                  );
-                  const prov = db.worker_public_profiles.find(
-                    (p) => p.worker_id === b.worker_id,
-                  );
-                  const pill = getAdminPill(b.status);
-
-                  return `
-                <div class="v3-dispatch-row">
-                  <div class="v3-dispatch-code num">#${shortCode(b.booking_id)}</div>
-
-                  <div class="v3-dispatch-info">
-                    <div class="v3-dispatch-svc">${svc ? svc.title : "Dịch vụ"}</div>
-                    <div class="v3-dispatch-meta">
-                      KH: ${custU ? custU.full_name : "Khách #" + b.customer_id} &middot;
-                      Thợ: ${prov ? prov.full_name : "Chưa gán thợ"}
-                    </div>
-                  </div>
-
-                  <div>
-                    <span class="v3-booking-pill ${pill.cls}">
-                      <span class="v3-booking-pill-icon" aria-hidden="true">${pill.dot}</span>
-                      <span>${pill.text}</span>
-                    </span>
-                  </div>
-
-                  <div class="v3-dispatch-amount num">${formatMoney(b.total_amount + b.total_incidental)}</div>
-
-                  <div>
-                    <button type="button" class="v3-dispatch-audit-btn" onclick="GDXApp.openModal('3.5', {bookingId: ${b.booking_id}})">
-                      Kiểm toán &rarr;
-                    </button>
-                  </div>
-                </div>`;
-                })
-                .join("")
-        }
-      </div>
-    </section>
-  </div>
-`;
 }
 
-export function setAdminDispatchFilter(f) {
-  state.adminDispatchFilter = f;
+function dispatchSearchValue(value) {
+  return String(value ?? "").toLocaleLowerCase("vi").normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/đ/g, "d").trim();
+}
+
+export function renderScreen_3_1(container) {
+  if (state.bootstrapLoadStatus !== "loaded") {
+    const failed = state.bootstrapLoadStatus === "error";
+    container.innerHTML = `<div class="panel empty-state-card" role="${failed ? "alert" : "status"}">${failed ? "Không thể tải dữ liệu điều phối. Vui lòng tải lại trang." : "Đang tải dữ liệu điều phối…"}</div>`;
+    return;
+  }
+  const db = window.GDX_DB;
+  const bookings = db.bookings;
+  const counts = new Map();
+  for (const booking of bookings) counts.set(booking.status, (counts.get(booking.status) || 0) + 1);
+  const totalRevenue = bookings.filter((row) => row.payment_status === "paid")
+    .reduce((sum, row) => sum + Number(row.total_amount || 0), 0);
+  const pendingKyc = [...db.worker_profiles, ...db.business_profiles].filter((row) => row.verification_status === "pending").length;
+  const openTickets = db.support_tickets.filter((row) => !["resolved", "closed"].includes(row.status)).length;
+
+  container.innerHTML = `
+    <div class="v3-admin-page">
+      <h1 class="v3-admin-title">Trung tâm Điều phối &amp; Vận hành</h1>
+      <div class="v3-kpi-grid-4">
+        <div class="v3-kpi-card"><div><div class="v3-kpi-label">Doanh thu đã thu</div><div class="v3-kpi-value num">${formatMoney(totalRevenue)}</div></div></div>
+        <div class="v3-kpi-card"><div><div class="v3-kpi-label">Tổng đơn đặt lịch</div><div class="v3-kpi-value num">${bookings.length} đơn</div></div></div>
+        <button type="button" class="v3-kpi-card is-clickable" onclick="GDXApp.go('3.3')"><span><span class="v3-kpi-label">Hồ sơ chờ KYC</span><span class="v3-kpi-value num" style="display:block">${pendingKyc} hồ sơ</span></span></button>
+        <button type="button" class="v3-kpi-card is-clickable" onclick="GDXApp.go('3.4')"><span><span class="v3-kpi-label">Phiếu hỗ trợ mở</span><span class="v3-kpi-value num" style="display:block">${openTickets} phiếu</span></span></button>
+      </div>
+      <section class="v3-admin-dispatch-panel">
+        <div class="v3-admin-dispatch-head" style="flex-wrap:wrap">
+          <h2 class="v3-admin-dispatch-title">Điều phối lịch hẹn</h2>
+          <input type="search" id="adminDispatchSearch" class="v3-profile-input" style="width:min(100%, 280px)" aria-label="Tìm đơn theo mã, khách, thợ, công ty hoặc dịch vụ" placeholder="Tìm đơn hàng" value="${escapeHtml(state.adminDispatchSearch)}" oninput="GDXApp.setAdminDispatchSearch(this)">
+          <div class="v3-appointments-filters" style="flex-wrap:wrap">
+            ${["all", ...dispatchStatuses].map((status) => {
+              const active = state.adminDispatchFilter === status;
+              const label = status === "all" ? "Tất cả" : formatStatusLabel(status);
+              return `<button type="button" class="v3-appt-filter-pill ${active ? "is-active" : ""}" aria-pressed="${active}" onclick="GDXApp.setAdminDispatchFilter('${status}')">${escapeHtml(label)} (${status === "all" ? bookings.length : counts.get(status) || 0})</button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="v3-dispatch-list">${renderAdminDispatchRows(db)}</div>
+      </section>
+    </div>`;
+}
+
+export function setAdminDispatchFilter(filter) {
+  if (filter !== "all" && !dispatchStatuses.includes(filter)) return;
+  state.adminDispatchFilter = filter;
   go("3.1");
 }
 
-// 3.2: Quản lý Danh mục Gốc & Giám sát Dịch vụ Công ty
-export function renderScreen_3_2(container) {
-  const db = window.GDX_DB;
-  const rootCats = db.service_categories.filter(
-    (c) => c.parent_id === null,
-  );
+function renderAdminDispatchRows(db) {
+  const query = dispatchSearchValue(state.adminDispatchSearch);
+  const rows = db.bookings.filter((booking) => state.adminDispatchFilter === "all" || booking.status === state.adminDispatchFilter)
+    .map((booking) => ({ booking, parties: bookingParties(db, booking) }))
+    .filter(({ booking, parties }) => !query || [booking.booking_id, shortCode(booking.booking_id), ...Object.values(parties)]
+      .some((value) => dispatchSearchValue(value).includes(query)));
+  return rows.map(({ booking, parties }) => {
+    const statusClass = { confirmed: "is-progress", in_progress: "is-progress", completed: "is-completed", pending: "is-pending" }[booking.status] || "is-cancelled";
+    return `<div class="v3-dispatch-row">
+      <div class="v3-dispatch-code num" title="${escapeHtml(booking.booking_id)}">#${escapeHtml(shortCode(booking.booking_id))}</div>
+      <div class="v3-dispatch-info">
+        <div class="v3-dispatch-svc">${escapeHtml(parties.service)}</div>
+        <div class="v3-dispatch-meta">KH ${escapeHtml(parties.customer)} &middot; Thợ ${escapeHtml(parties.worker)}</div>
+      </div>
+      <div><span class="v3-booking-pill ${statusClass}">${escapeHtml(formatStatusLabel(booking.status))}</span></div>
+      <div class="v3-dispatch-amount num">${booking.total_amount == null ? "—" : formatMoney(booking.total_amount)}</div>
+      <div><button type="button" class="v3-dispatch-audit-btn" onclick="GDXApp.openModal('3.5', {bookingId: ${inlineIdentifier(booking.booking_id)}})">Chi tiết &rarr;</button></div>
+    </div>`;
+  }).join("") || `<div class="field-hint" role="status" style="text-align:center; padding:28px;">${db.bookings.length ? "Không có đơn hàng phù hợp." : "Chưa có đơn hàng."}</div>`;
+}
 
-  container.innerHTML = `
-  <div class="v3-svc-admin-page">
+export function setAdminDispatchSearch(input) {
+  const list = input.closest(".v3-admin-dispatch-panel")?.querySelector(".v3-dispatch-list");
+  if (!list) return;
+  state.adminDispatchSearch = input.value;
+  list.innerHTML = renderAdminDispatchRows(window.GDX_DB);
+}
+
+// 3.2: Quản lý Danh mục Gốc & Giám sát Dịch vụ Công ty
+function adminLoadMessage(label) {
+  return state.bootstrapLoadStatus === "error"
+    ? `<div class="panel empty-state-card" role="alert">Không thể tải ${label}. Vui lòng tải lại trang.</div>`
+    : `<div class="panel empty-state-card" role="status">Đang tải ${label}…</div>`;
+}
+
+function categoryName(row) {
+  return row?.category_name || row?.name || "—";
+}
+
+function catalogTree(categories, parentId = null, seen = new Set()) {
+  const descendants = categories.filter((row) => {
+    if (seen.has(String(row.category_id))) return false;
+    if (parentId != null) return sameId(row.parent_id, parentId);
+    return row.parent_id == null || !categories.some((candidate) => sameId(candidate.category_id, row.parent_id));
+  });
+  return descendants.map((row) => {
+    seen.add(String(row.category_id));
+    return `<div class="panel-subtle" style="padding:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <strong>${escapeHtml(categoryName(row))}</strong>
+        <span class="field-hint">${row.status === false ? "Đã ẩn" : "Đang dùng"}</span>
+        <button type="button" class="btn btn-secondary btn-sm" data-edit-category="${escapeHtml(row.category_id)}"
+          onclick="GDXApp.openModal('3.6', {categoryId: ${inlineIdentifier(row.category_id)}})">Sửa</button>
+      </div>
+      ${catalogTree(categories, row.category_id, seen)}
+    </div>`;
+  }).join("");
+}
+
+function managementKey(group, id = "new") {
+  return `admin-${state.authSessionVersion}-${group}:${id ?? "new"}`;
+}
+
+function adminActionButton(key, label, onclick, style = "btn btn-secondary btn-sm") {
+  return `<button type="button" class="${style}" data-admin-write data-pending-action="${escapeHtml(key)}" onclick="${onclick}">${label}</button>`;
+}
+
+function renderCatalogList(db) {
+  const { catalogSearch, catalogCategory } = state.adminListFilters;
+  const query = dispatchSearchValue(catalogSearch);
+  return db.services.filter((service) => !catalogCategory || sameId(service.category_id, catalogCategory))
+    .filter((service) => !query || [service.title, service.description].some((text) => dispatchSearchValue(text).includes(query)))
+    .map((service) => {
+      const id = inlineIdentifier(service.service_id);
+      const key = managementKey("service", service.service_id);
+      const category = db.service_categories.find(row => sameId(row.category_id, service.category_id));
+      const business = db.business_profiles.find(row => sameId(row.business_id, service.business_id));
+      const owner = service.business_id == null ? "Hệ thống" : business?.business_name || "Business";
+      const unit = service.pricing_type === "hourly" ? "/giờ" : "/lần";
+      return `<article class="v3-svc-admin-row">
+        <img src="${escapeHtml(service.image_url || "/assets/service-cleaning.jpg")}" alt="" class="v3-svc-admin-thumb">
+        <div class="v3-svc-admin-info">
+          <div class="v3-svc-admin-name">${escapeHtml(service.title)}</div>
+          <div class="v3-svc-admin-price num">${formatMoney(service.price)}${unit} · ${escapeHtml(service.estimated_duration ?? service.duration_minutes)} phút</div>
+          <div class="field-hint">${escapeHtml(categoryName(category))} · ${escapeHtml(owner)} · ${service.is_active ? "Đang hiển thị" : "Đang ẩn"}</div>
+        </div>
+        <form class="v3-svc-admin-actions">
+          ${adminActionButton(key, service.is_active ? "Ẩn dịch vụ" : "Hiện lại", `GDXApp.toggleAdminServiceActive(${id}, this.form)`, "v3-svc-admin-edit-btn")}
+          ${service.business_id == null ? `
+            <button type="button" class="v3-svc-admin-edit-btn" onclick="GDXApp.openModal('3.7', {serviceId: ${id}})">Chỉnh sửa</button>
+            ${adminActionButton(key, "Xóa", `GDXApp.deleteAdminService(${id}, this.form)`, "v3-svc-admin-edit-btn")}` : ""}
+          ${adminFeedback(key)}
+        </form>
+      </article>`;
+    }).join("") || '<div class="panel empty-state-card">Không có dịch vụ phù hợp.</div>';
+}
+
+export function setAdminListFilter(name, input) {
+  if (!(name in state.adminListFilters)) return;
+  const list = input.closest("[data-admin-list-panel]")?.querySelector("[data-admin-list]");
+  if (!list) return;
+  state.adminListFilters[name] = input.value;
+  const renderers = { "3.2": renderCatalogList, tickets: renderTicketList, users: renderUserList };
+  const renderer = renderers[list.dataset.adminList];
+  if (renderer) {
+    list.innerHTML = renderer(window.GDX_DB);
+    applyPendingActions(list);
+  }
+}
+
+export function renderScreen_3_2(container) {
+  if (state.bootstrapLoadStatus !== "loaded") {
+    container.innerHTML = adminLoadMessage("danh mục dịch vụ");
+    return;
+  }
+  const db = window.GDX_DB;
+  const { catalogSearch, catalogCategory } = state.adminListFilters;
+  container.innerHTML = `<div class="v3-svc-admin-page" data-admin-list-panel>
     <div class="v3-svc-admin-header">
       <h1 class="v3-svc-admin-title">Danh mục dịch vụ &amp; Cấu hình biểu giá</h1>
       <div class="v3-svc-admin-actions">
-        <button type="button" class="v3-svc-admin-btn-light" onclick="GDXApp.openModal('3.6')">
-          + Thêm danh mục
-        </button>
-        <button type="button" class="v3-svc-admin-btn-dark" onclick="GDXApp.openModal('3.7')">
-          + Thêm dịch vụ
-        </button>
+        <button type="button" class="v3-svc-admin-btn-light" onclick="GDXApp.openModal('3.6')">+ Thêm danh mục</button>
+        <button type="button" class="v3-svc-admin-btn-dark" onclick="GDXApp.openModal('3.7')">+ Thêm dịch vụ</button>
       </div>
     </div>
-
-    <div class="v3-svc-admin-list">
-      ${db.services
-        .map((s) => {
-          const unit = s.pricing_type === "hourly" ? "/giờ" : "/lần";
-          return `
-          <article class="v3-svc-admin-row">
-            <img src="${s.image_url || "/assets/service-cleaning.jpg"}" alt="${s.title}" class="v3-svc-admin-thumb">
-            <div class="v3-svc-admin-info">
-              <div class="v3-svc-admin-name">${s.title}</div>
-              <div class="v3-svc-admin-price num">Đơn giá niêm yết: ${formatMoney(s.price)}${unit}</div>
-              <div class="field-hint">${s.is_active ? "Đang hiển thị cho khách" : "Đang ẩn với khách"}</div>
-            </div>
-            <button type="button" class="v3-svc-admin-edit-btn" onclick="GDXApp.toggleAdminServiceActive(${s.service_id})">${s.is_active ? "Ẩn dịch vụ" : "Hiện lại"}</button>
-            <button type="button" class="v3-svc-admin-edit-btn" onclick="GDXApp.openModal('3.7', {serviceId: ${s.service_id}})">
-              Chỉnh sửa
-            </button>
-            <button type="button" class="v3-svc-admin-edit-btn" onclick="GDXApp.deleteAdminService(${s.service_id})">Xóa</button>
-          </article>`;
-        })
-        .join("")}
+    <div class="form-row-2">
+      <input type="search" class="input" aria-label="Tìm dịch vụ" placeholder="Tìm dịch vụ" value="${escapeHtml(catalogSearch)}" oninput="GDXApp.setAdminListFilter('catalogSearch', this)">
+      <select class="select" aria-label="Lọc danh mục" onchange="GDXApp.setAdminListFilter('catalogCategory', this)">
+        <option value="">Mọi danh mục</option>
+        ${db.service_categories.map(row => `<option value="${escapeHtml(row.category_id)}" ${sameId(row.category_id, catalogCategory) ? "selected" : ""}>${escapeHtml(categoryName(row))}</option>`).join("")}
+      </select>
     </div>
-
-    <div>
-      <button type="button" class="v3-prov-expand-btn" onclick="document.getElementById('v3AdminCatTree').classList.toggle('is-open')">
-        Xem cây danh mục gốc (${rootCats.length}) &darr;
-      </button>
-      <div id="v3AdminCatTree" class="v3-skills-config-panel form-stack" style="margin-top:12px;">
-        ${rootCats
-          .map((rc) => {
-            const children = db.service_categories.filter(
-              (c) => c.parent_id === rc.category_id,
-            );
-            return `
-            <div class="panel-subtle" style="padding:12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <strong>${rc.name}</strong>
-                <span class="field-hint num">ID #${shortCode(rc.category_id)}</span>
-              </div>
-              ${
-                children.length > 0
-                  ? `<div style="margin-top:8px; padding-left:12px; border-left:2px solid var(--accent); display:flex; flex-direction:column; gap:6px;">
-                      ${children
-                        .map(
-                          (ch) => `
-                        <div style="display:flex; justify-content:space-between; font-size:13px;">
-                          <span>&#8627; ${ch.name}</span>
-                          <span class="field-hint num">#${shortCode(ch.category_id)}</span>
-                        </div>`,
-                        )
-                        .join("")}
-                    </div>`
-                  : ""
-              }
-            </div>`;
-          })
-          .join("")}
-      </div>
-    </div>
-  </div>
-`;
+    <div class="v3-svc-admin-list" data-admin-list="3.2">${renderCatalogList(db)}</div>
+    <details class="panel">
+      <summary>Cây danh mục (${db.service_categories.length})</summary>
+      ${catalogTree(db.service_categories) || '<p class="field-hint">Chưa có danh mục.</p>'}
+    </details>
+  </div>`;
 }
 
-export function toggleServiceActive(serviceId) {
-  return businessToggleService(serviceId);
+export function toggleServiceActive(serviceId, form) {
+  return toggleAdminServiceActive(serviceId, form);
 }
 
-export async function toggleAdminServiceActive(serviceId) {
-  const db = window.GDX_DB;
-  const service = (db.services || []).find((item) => String(item.service_id) === String(serviceId));
+export function toggleAdminServiceActive(serviceId, form) {
+  const service = window.GDX_DB.services.find(row => sameId(row.service_id, serviceId));
   if (!service) return;
-  const result = await apiRequest(`/api/admin/services/${serviceId}/toggle`, { method: "PATCH" });
-  if (!result?.ok) {
-    showToast(result?.error || "Không thể cập nhật trạng thái dịch vụ.");
-    return;
-  }
-  service.is_active = result.is_active;
-  showToast(result.is_active ? "Dịch vụ đã hiển thị cho khách." : "Dịch vụ đã được ẩn khỏi khám phá và đặt lịch.");
-  go("3.2");
+  const active = !service.is_active;
+  return saveAdminListRecord({
+    table: "services", idField: "service_id", id: serviceId, receipt: "service",
+    form, key: managementKey("service", serviceId), screen: "3.2",
+    path: `/api/admin/services/${encodeURIComponent(serviceId)}/toggle`,
+    payload: { expected_is_active: service.is_active, is_active: active }, matches: row => row.is_active === active,
+    message: active ? "Đã hiện lại dịch vụ." : "Đã ẩn dịch vụ."
+  });
 }
 
-export async function deleteAdminService(serviceId) {
-  const service = (window.GDX_DB.services || []).find((item) => String(item.service_id) === String(serviceId));
-  if (!service || !confirm(`Xóa dịch vụ “${service.title}”? Dịch vụ đã có booking sẽ được yêu cầu ẩn thay vì xóa.`)) return;
-  const result = await apiRequest(`/api/admin/services/${serviceId}`, { method: "DELETE" });
-  if (!result?.ok) {
-    showToast(result?.error || "Không thể xóa dịch vụ.");
-    return;
-  }
-  window.GDX_DB.services = window.GDX_DB.services.filter((item) => String(item.service_id) !== String(serviceId));
-  showToast("Đã xóa dịch vụ.");
-  go("3.2");
+export function deleteAdminService(serviceId, form) {
+  const service = window.GDX_DB.services.find(row => sameId(row.service_id, serviceId));
+  if (!service || form?.dataset.confirmOnly ||
+      !window.confirm(`Xóa dịch vụ “${service.title}”? Dịch vụ có liên kết chỉ có thể ẩn.`)) return;
+  return saveAdminListRecord({
+    table: "services", idField: "service_id", id: serviceId, remove: true,
+    form, key: managementKey("service", serviceId), screen: "3.2",
+    method: "DELETE", path: `/api/admin/services/${encodeURIComponent(serviceId)}`,
+    message: "Đã xóa dịch vụ."
+  });
 }
+
 
 // 3.3: Xét duyệt Hồ sơ Công ty Đối tác (Business Verification)
 export function renderScreen_3_3(container) {
+  if (state.bootstrapLoadStatus !== "loaded") {
+    const message = state.bootstrapLoadStatus === "error"
+      ? "Không thể tải danh sách hồ sơ KYC. Vui lòng tải lại trang."
+      : "Đang tải hồ sơ KYC…";
+    container.innerHTML = `<div class="panel empty-state-card" role="status">${message}</div>`;
+    return;
+  }
   const db = window.GDX_DB;
+  const workers = db.worker_profiles || [];
   const businesses = db.business_profiles || [];
   const pendingCount = businesses.filter(
     (c) => c.verification_status === "pending",
   ).length;
 
   const getKycPill = (status, isActive) => {
-    if (!isActive)
+    if (isActive === false)
       return { cls: "is-cancelled", dot: "✕", text: "Đã khóa tài khoản" };
+    if (status === "banned")
+      return { cls: "is-cancelled", dot: "✕", text: "Hồ sơ bị cấm" };
     if (status === "verified")
       return { cls: "is-completed", dot: "✓", text: "Đã xác minh" };
     if (status === "pending")
@@ -359,11 +287,47 @@ export function renderScreen_3_3(container) {
       .toUpperCase();
   };
 
+  const workersSelected = state.adminKycTab === "worker";
+  const tabs = `
+    <div class="v3-seg-tabs">
+      <button type="button" class="v3-seg-tab ${workersSelected ? "" : "is-active"}" aria-pressed="${!workersSelected}" onclick="GDXApp.setAdminKycTab('business')">Công ty (${businesses.length})</button>
+      <button type="button" class="v3-seg-tab ${workersSelected ? "is-active" : ""}" aria-pressed="${workersSelected}" onclick="GDXApp.setAdminKycTab('worker')">Nhân viên Thợ (${workers.length})</button>
+    </div>`;
+  if (workersSelected) {
+    container.innerHTML = `
+      <div class="v3-kyc-page">
+        <div class="v3-kyc-header"><h1 class="v3-kyc-title">Hồ sơ xét duyệt Nhân viên Thợ</h1></div>
+        ${tabs}
+        <div class="v3-kyc-list">
+          ${workers.map((worker) => {
+            const user = (db.users || []).find((item) => sameId(item.user_id, worker.user_id));
+            const business = businesses.find((item) => sameId(item.business_id, worker.business_id));
+            const name = user?.full_name || `Thợ #${shortCode(worker.worker_id)}`;
+            const pill = getKycPill(worker.verification_status, user?.is_active !== false);
+            return `
+              <article class="v3-kyc-row">
+                <div class="v3-kyc-avatar" aria-hidden="true">${escapeHtml(getInitials(name))}</div>
+                <div class="v3-kyc-info">
+                  <div class="v3-kyc-name">${escapeHtml(name)}</div>
+                  <div class="v3-kyc-meta">${escapeHtml(business?.business_name || "Thợ độc lập")}</div>
+                </div>
+                <span class="v3-booking-pill ${pill.cls}">
+                  <span aria-hidden="true">${pill.dot}</span> ${pill.text}
+                </span>
+                <button type="button" class="v3-kyc-btn-light" onclick="GDXApp.openModal('3.8', {workerId: ${inlineIdentifier(worker.worker_id)}})">Xem hồ sơ</button>
+              </article>`;
+          }).join("") || '<div class="panel empty-state-card">Chưa có hồ sơ Nhân viên Thợ.</div>'}
+        </div>
+      </div>`;
+    return;
+  }
+
   container.innerHTML = `
   <div class="v3-kyc-page">
     <div class="v3-kyc-header">
-      <h1 class="v3-kyc-title">Hàng chờ xét duyệt hồ sơ Công ty Đối tác (${pendingCount > 0 ? pendingCount : businesses.length})</h1>
+      <h1 class="v3-kyc-title">Hồ sơ Công ty Đối tác (${pendingCount} chờ duyệt)</h1>
     </div>
+    ${tabs}
 
     <div class="v3-kyc-list">
       ${businesses
@@ -372,25 +336,26 @@ export function renderScreen_3_3(container) {
             (x) => String(x.user_id) === String(c.user_id),
           );
           const staffCount = (db.worker_profiles || []).filter(
-            (p) => Number(p.business_id) === Number(c.business_id),
+            (p) => sameId(p.business_id, c.business_id),
           ).length;
           const svcCount = (db.services || []).filter(
-            (s) => Number(s.business_id) === Number(c.business_id),
+            (s) => sameId(s.business_id, c.business_id),
           ).length;
-          const isActive = u ? u.is_active !== false : true;
+          const isActive = u?.is_active;
           const pill = getKycPill(c.verification_status, isActive);
+          const key = kycKey("business", c.business_id);
 
           return `
           <article class="v3-kyc-row">
-            <div class="v3-kyc-avatar" aria-hidden="true">${getInitials(c.business_name)}</div>
+            <div class="v3-kyc-avatar" aria-hidden="true">${escapeHtml(getInitials(c.business_name))}</div>
 
             <div class="v3-kyc-info">
               <div class="v3-kyc-name">
-                ${c.business_name} &middot; <span class="num">MST: ${c.tax_code}</span>
+                ${escapeHtml(c.business_name)} &middot; <span class="num">MST: ${escapeHtml(c.tax_code)}</span>
               </div>
               <div class="v3-kyc-meta">
-                ${c.address || "Chưa cập nhật địa chỉ"} &middot;
-                SĐT: <span class="num">${c.phone_number || (u ? u.phone_number : "—")}</span> &middot;
+                ${escapeHtml(c.address || "Chưa cập nhật địa chỉ")} &middot;
+                SĐT: <span class="num">${escapeHtml(c.phone_number || u?.phone_number || "—")}</span> &middot;
                 ${staffCount} thợ &middot; ${svcCount} dịch vụ
               </div>
             </div>
@@ -402,299 +367,383 @@ export function renderScreen_3_3(container) {
               </span>
             </div>
 
-            <div class="v3-kyc-actions">
+            <form class="v3-kyc-actions" onsubmit="event.preventDefault()">
+              <button type="button" class="v3-kyc-btn-light" onclick="GDXApp.openModal('3.8', {businessId: ${inlineIdentifier(c.business_id)}})">Xem hồ sơ</button>
               ${
                 c.verification_status !== "verified"
-                  ? `<button type="button" class="v3-kyc-btn-primary" onclick="GDXApp.verifyBusinessKyc(${c.business_id}, 'verified')">Phê duyệt</button>`
+                  ? `<button type="button" class="v3-kyc-btn-primary" data-admin-write data-pending-action="${escapeHtml(key)}" onclick="GDXApp.verifyBusinessKyc(${inlineIdentifier(c.business_id)}, 'verified', this.form)">Phê duyệt</button>`
                   : ""
               }
               ${
                 c.verification_status !== "rejected"
-                  ? `<button type="button" class="v3-kyc-btn-danger" onclick="GDXApp.verifyBusinessKyc(${c.business_id}, 'rejected')">Từ chối</button>`
+                  ? `<button type="button" class="v3-kyc-btn-danger" data-admin-write data-pending-action="${escapeHtml(key)}" onclick="GDXApp.verifyBusinessKyc(${inlineIdentifier(c.business_id)}, 'rejected', this.form)">Từ chối</button>`
                   : ""
               }
-              <button type="button" class="v3-kyc-btn-light" onclick="GDXApp.toggleBusinessActive(${c.business_id})">
-                ${isActive ? "Khóa" : "Mở khóa"}
-              </button>
-            </div>
+              ${typeof isActive === "boolean"
+                ? `<button type="button" class="v3-kyc-btn-light" data-admin-write data-pending-action="${escapeHtml(key)}" onclick="GDXApp.toggleBusinessActive(${inlineIdentifier(c.business_id)}, this.form)">${isActive ? "Khóa" : "Mở khóa"}</button>`
+                : '<span class="field-hint">Thiếu tài khoản liên kết</span>'}
+              ${adminFeedback(key)}
+            </form>
           </article>`;
         })
-        .join("")}
+        .join("") || '<div class="panel empty-state-card">Chưa có hồ sơ Công ty.</div>'}
     </div>
   </div>
 `;
 }
 
-
-export async function verifyBusinessKyc(businessId, newStatus) {
-  const db = window.GDX_DB;
-  const comp = (db.business_profiles || []).find(
-    (c) => Number(c.business_id) === Number(businessId),
-  );
-  if (!comp) return;
-  comp.verification_status = newStatus;
-  refreshClientPublicWorkers();
-  await apiRequest(`/api/admin/businesses/${businessId}/verify`, {
-    method: "PATCH",
-    body: JSON.stringify({ verification_status: newStatus }),
-  });
-  showToast(
-    `Đã cập nhật Công ty #${businessId} (${comp.business_name}) sang trạng thái: ${newStatus}`,
-  );
-  if (state.currentScreen === "3.3") go("3.3");
+export function setAdminKycTab(tab) {
+  state.adminKycTab = tab === "worker" ? "worker" : "business";
+  go("3.3");
 }
 
-export async function toggleBusinessActive(businessId) {
-  const db = window.GDX_DB;
-  const comp = (db.business_profiles || []).find(
-    (c) => Number(c.business_id) === Number(businessId),
-  );
-  if (!comp) return;
-  const u = (db.users || []).find(
-    (x) => String(x.user_id) === String(comp.user_id),
-  );
-  if (u) {
-    u.is_active = !u.is_active;
-  }
-  refreshClientPublicWorkers();
-  await apiRequest(`/api/admin/businesses/${businessId}/toggle-active`, {
-    method: "PATCH",
-  });
-  showToast(
-    `Công ty ${comp.business_name}: ${!u || u.is_active ? "Đã mở khóa" : "Đã tạm khóa"}`,
-  );
-  if (state.currentScreen === "3.3") go("3.3");
+
+function adminSession() {
+  return {
+    token: state.authToken, user: state.currentUser, userId: state.activeUserId,
+    version: state.authSessionVersion, mode: state.isProduction
+  };
 }
 
-export function updateWorkerKyc(workerId, newStatus) {
-  const db = window.GDX_DB;
-  const prov = db.worker_profiles.find(
-    (p) => p.worker_id === workerId,
-  );
-  if (!prov) return;
-  prov.verification_status = newStatus;
-  refreshClientPublicWorkers();
-  apiRequest(`/api/admin/kyc/${workerId}`, {
-    method: "PATCH",
-    body: JSON.stringify({ verification_status: newStatus }),
-  });
-  showToast(
-    `Đã cập nhật hồ sơ #${workerId} sang trạng thái: ${newStatus}`,
-  );
-  closeModal();
-  if (state.currentScreen === "3.3") go("3.3");
+function isCurrentAdminSession(session) {
+  return session.token && session.token === state.authToken && session.user === state.currentUser &&
+    session.userId === state.activeUserId && session.version === state.authSessionVersion &&
+    session.mode === state.isProduction && (state.currentUser?.role || state.userRole) === "admin";
 }
+
+function adminFeedback(key) {
+  return `<p class="field-hint" data-admin-error role="alert"></p>
+    <button type="button" class="btn btn-secondary btn-sm" data-admin-retry data-pending-action="${escapeHtml(key)}" hidden>Tải lại để xác nhận</button>`;
+}
+
+async function runAdminMutation({ key, form, path, method = "PATCH", payload, matchesWrite, confirm, afterConfirm, message }) {
+  const session = adminSession();
+  if (!isCurrentAdminSession(session) || !isCurrentForm(form) || form.dataset.confirmOnly) return;
+
+  const feedback = form.querySelector("[data-admin-error]");
+  return withPendingAction(key, "Đang xử lý…", async () => {
+    setAccessibleError(feedback, "");
+    const { response, data } = await apiRequestWithResponse(path, { method, body: JSON.stringify(payload) });
+    if (!isCurrentAdminSession(session)) return;
+    const validWrite = response?.ok && data?.ok === true;
+    if (!validWrite && data?.write_applied !== true) {
+      showRequestError(feedback, data?.error || "Không thể lưu thay đổi.");
+      return;
+    }
+
+    // Any acknowledged write changes this form into a read-only retry.
+    form.dataset.confirmOnly = "true";
+    const retry = form.querySelector("[data-admin-retry]");
+    const writeButtons = form.querySelectorAll("[data-admin-write]");
+    const auditWarning = !validWrite ? data.error : "";
+    const invalidReceipt = validWrite && !matchesWrite(data);
+    const receiptWarning = invalidReceipt ? "Máy chủ trả biên nhận lưu không hợp lệ." : "";
+    const readBack = async () => {
+      const result = await confirm(data);
+      if (!isCurrentAdminSession(session)) return;
+      if (!result.ok) {
+        if (isCurrentForm(form)) retry.hidden = false;
+        showRequestError(feedback, [auditWarning || receiptWarning, "Máy chủ đã báo lưu nhưng chưa xác nhận được dữ liệu.", result.error].filter(Boolean).join(" "));
+        return;
+      }
+      afterConfirm(result.data, Boolean(auditWarning || receiptWarning));
+      if (auditWarning || receiptWarning) {
+        if (isCurrentForm(form)) showRequestError(feedback, auditWarning || receiptWarning);
+        else showToast(auditWarning || receiptWarning, { error: true });
+      }
+      else showToast(message);
+    };
+    retry.onclick = () => withPendingAction(key, "Đang xác nhận…", readBack);
+    try {
+      await readBack();
+    } finally {
+      // Pending guards restore previous disabled states in their finally block.
+      for (const button of writeButtons) {
+        button.hidden = true;
+      }
+    }
+  });
+}
+
+function kycKey(kind, id) {
+  return `admin-kyc:${state.authSessionVersion}:${kind}:${id}`;
+}
+
+function updateStoredRecord(table, key, data) {
+  const rows = window.GDX_DB[table];
+  const index = rows.findIndex((item) => sameId(item[key], data[key]));
+  if (index < 0) rows.push(data);
+  else rows[index] = data;
+}
+
+async function readAdminSnapshot() {
+  const { response, data } = await apiRequestWithResponse("/api/bootstrap?scope=admin", { cache: "no-store" });
+  return response?.ok && data?.ok === true && data.scope === "admin" && data.db
+    ? { ok: true, data: data.db }
+    : { ok: false, error: data?.error || "Không thể tải lại dữ liệu quản trị." };
+}
+
+function saveAdminListRecord(options) {
+  const { table, idField, id, receipt, remove, matchReceipt, matches = () => true, screen, close, form } = options;
+  const savedId = result => id ?? result[receipt]?.[idField];
+  return runAdminMutation({
+    ...options,
+    matchesWrite: result => {
+      if (matchReceipt) return matchReceipt(result);
+      if (remove) return sameId(result[idField], id);
+      const row = result[receipt];
+      return row?.[idField] != null && sameId(row[idField], savedId(result)) && matches(row);
+    },
+    confirm: async result => {
+      const snapshot = await readAdminSnapshot();
+      if (!snapshot.ok) return snapshot;
+      const target = savedId(result);
+      const rows = snapshot.data[table];
+      const row = rows?.find(candidate => sameId(candidate[idField], target));
+      if (!Array.isArray(rows) || target == null || (remove ? row : !row || !matches(row))) {
+        return { ok: false, error: "Dữ liệu đọc lại chưa khớp với thao tác." };
+      }
+      return { ok: true, data: { row, target, snapshot: snapshot.data } };
+    },
+    afterConfirm: ({ row, target, snapshot }, warning) => {
+      const db = window.GDX_DB;
+      if (remove) db[table] = db[table].filter(candidate => !sameId(candidate[idField], target));
+      else updateStoredRecord(table, idField, row);
+      if (Array.isArray(snapshot.audit_logs)) db.audit_logs = snapshot.audit_logs;
+      if (["users", "reviews"].includes(table)) {
+        if (Array.isArray(snapshot.worker_profiles)) db.worker_profiles = snapshot.worker_profiles;
+        if (Array.isArray(snapshot.worker_public_profiles)) db.worker_public_profiles = snapshot.worker_public_profiles;
+      }
+      if (warning && isCurrentForm(form)) return;
+      if (close && isCurrentForm(form)) void closeModal();
+      if (state.currentScreen === screen) go(screen);
+    }
+  });
+}
+
+
+function runKycAction({ kind, id, form, newStatus, isActive }) {
+  const db = window.GDX_DB;
+  const idField = `${kind}_id`;
+  const table = `${kind}_profiles`;
+  const profile = db[table].find((row) => sameId(row[idField], id));
+  if (!profile) return;
+  const lock = typeof isActive === "boolean";
+  const owner = db.users.find((row) => sameId(row.user_id, profile.user_id));
+  if (lock && typeof owner?.is_active !== "boolean") return;
+  const base = kind === "business" ? "/api/admin/businesses" : "/api/admin/kyc";
+  const path = `${base}/${encodeURIComponent(id)}${lock ? "/toggle-active" : kind === "business" ? "/verify" : ""}`;
+  const payload = lock
+    ? { expected_is_active: owner.is_active, is_active: isActive }
+    : { expected_status: profile.verification_status, verification_status: newStatus, reason: form?.elements.reason?.value || "" };
+  const modal = form?.closest("#modalInnerContent");
+  return runAdminMutation({
+    key: kycKey(kind, id), form, path, payload,
+    matchesWrite: (data) => {
+      const updated = data[`${kind}_profile`];
+      return sameId(updated?.[idField], id) && (lock ? data.is_active === isActive : updated.verification_status === newStatus);
+    },
+    confirm: async () => {
+      const { response, data } = await apiRequestWithResponse("/api/bootstrap?scope=admin", { cache: "no-store" });
+      const updated = data?.db?.[table]?.find((row) => sameId(row[idField], id));
+      const account = data?.db?.users?.find((row) => sameId(row.user_id, updated?.user_id));
+      const confirmed = response?.ok && data?.ok === true && data.scope === "admin" && updated &&
+        (lock ? sameId(account?.user_id, owner.user_id) && account.is_active === isActive : updated.verification_status === newStatus);
+      return confirmed
+        ? { ok: true, data: { updated, account, publicWorkers: data.db.worker_public_profiles, audit: data.db.audit_logs } }
+        : { ok: false, error: data?.error || "Hồ sơ đọc lại chưa khớp với thay đổi." };
+    },
+    afterConfirm: ({ updated, account, publicWorkers, audit }, warning) => {
+      updateStoredRecord(table, idField, updated);
+      if (account) updateStoredRecord("users", "user_id", account);
+      if (Array.isArray(publicWorkers)) window.GDX_DB.worker_public_profiles = publicWorkers;
+      if (Array.isArray(audit)) window.GDX_DB.audit_logs = audit;
+      if (warning && isCurrentForm(form)) return;
+      const reopen = modal && isCurrentForm(form);
+      if (state.currentScreen === "3.3") go("3.3");
+      if (reopen) openModal("3.8", kind === "worker" ? { workerId: id } : { businessId: id });
+    },
+    message: lock ? (isActive ? "Đã mở khóa tài khoản Công ty." : "Đã khóa tài khoản Công ty.")
+      : "Đã xác nhận trạng thái KYC từ máy chủ."
+  });
+}
+
+export function verifyBusinessKyc(businessId, newStatus, form) {
+  return runKycAction({ kind: "business", id: businessId, form, newStatus });
+}
+
+export function toggleBusinessActive(businessId, form) {
+  const profile = window.GDX_DB.business_profiles.find((row) => sameId(row.business_id, businessId));
+  const owner = window.GDX_DB.users.find((row) => sameId(row.user_id, profile?.user_id));
+  if (typeof owner?.is_active !== "boolean") return;
+  return runKycAction({ kind: "business", id: businessId, form, isActive: !owner.is_active });
+}
+
+export function updateWorkerKyc(workerId, newStatus, form) {
+  return runKycAction({ kind: "worker", id: workerId, form, newStatus });
+}
+
 
 // 3.4: Quản lý Người dùng, Khiếu nại & Đánh giá
+const ticketStatuses = {
+  open: "Mới tiếp nhận", in_progress: "Đang xử lý", waiting_customer: "Chờ khách phản hồi",
+  resolved: "Đã giải quyết", closed: "Đã đóng"
+};
+const ticketPriorities = { low: "Thấp", medium: "Trung bình", high: "Cao", urgent: "Khẩn cấp" };
+const adminUserRoles = { customer: "Customer", worker: "Worker", business: "Business", admin: "Admin" };
+
+function filterControls(kind, label, filters, filterLabel, options) {
+  const search = `${kind}Search`;
+  return `<div class="form-row-2">
+    <input type="search" class="input" aria-label="${label}" placeholder="${label}" value="${escapeHtml(state.adminListFilters[search])}" oninput="GDXApp.setAdminListFilter('${search}', this)">
+    <select class="select" aria-label="${filterLabel}" onchange="GDXApp.setAdminListFilter('${filters}', this)">
+      <option value="">Tất cả</option>
+      ${selectOptions(options, state.adminListFilters[filters])}
+    </select>
+  </div>`;
+}
+
+function selectOptions(options, current) {
+  return Object.entries(options).map(([value, label]) =>
+    `<option value="${escapeHtml(value)}" ${value === current ? "selected" : ""}>${escapeHtml(label)}</option>`
+  ).join("");
+}
+
+function renderTicketList(db) {
+  const { ticketSearch, ticketStatus } = state.adminListFilters;
+  const query = dispatchSearchValue(ticketSearch);
+  return db.support_tickets.filter(ticket => !ticketStatus || ticket.status === ticketStatus).map(ticket => ({
+    ticket, user: db.users.find(row => sameId(row.user_id, ticket.user_id))
+  })).filter(({ ticket, user }) => [ticket.ticket_id, shortCode(ticket.ticket_id), ticket.subject, user?.full_name]
+    .some(text => dispatchSearchValue(text).includes(query)))
+    .map(({ ticket, user }) => `<article class="v3-ticket-admin-row">
+      <div class="v3-ticket-admin-info">
+        <div class="v3-ticket-admin-title">#${escapeHtml(shortCode(ticket.ticket_id))} · ${escapeHtml(ticket.subject)}</div>
+        <div class="v3-ticket-admin-meta">${escapeHtml(user?.full_name || "Người dùng")}</div>
+      </div>
+      <div><span class="v3-booking-pill">${escapeHtml(ticketStatuses[ticket.status] || ticket.status)}</span> ${priorityBadge(ticket.priority)}</div>
+      <div><button type="button" class="v3-ticket-admin-btn" onclick="GDXApp.openModal('3.9', {ticketId: ${inlineIdentifier(ticket.ticket_id)}})">Xử lý phiếu &rarr;</button></div>
+    </article>`).join("") || '<div class="panel empty-state-card">Không có phiếu hỗ trợ phù hợp.</div>';
+}
+
+function renderUserList(db) {
+  const { userSearch, userRole } = state.adminListFilters;
+  const query = dispatchSearchValue(userSearch);
+  return db.users.filter(row => !userRole || row.role === userRole)
+    .filter(row => [row.user_id, shortCode(row.user_id), row.full_name, row.email, row.phone_number]
+      .some(text => dispatchSearchValue(text).includes(query)))
+    .map(row => {
+      const key = managementKey("account", row.user_id);
+      const self = sameId(row.user_id, state.currentUser?.user_id ?? state.activeUserId);
+      return `<tr>
+        <td class="num" title="${escapeHtml(row.user_id)}">#${escapeHtml(shortCode(row.user_id))}</td>
+        <td><strong>${escapeHtml(row.full_name)}</strong><div class="field-hint">${escapeHtml(row.email)}</div></td>
+        <td class="num">${escapeHtml(row.phone_number || "—")}</td>
+        <td><span class="badge badge-info">${escapeHtml(adminUserRoles[row.role] || row.role)}</span></td>
+        <td><form>
+          <span class="field-hint">${row.is_active ? "Hoạt động" : "Đã khóa"}</span>
+          ${self ? '<span class="field-hint"> · Phiên hiện tại</span>' : adminActionButton(key,
+            row.is_active ? "Khóa" : "Mở khóa", `GDXApp.toggleUserActive(${inlineIdentifier(row.user_id)}, this.form)`)}
+          ${adminFeedback(key)}
+        </form></td>
+      </tr>`;
+    }).join("") || '<tr><td colspan="5" class="empty-cell">Không có tài khoản phù hợp.</td></tr>';
+}
+
+function renderReviews(db) {
+  return `<div class="panel form-stack">
+    <h2 class="panel-title">Kiểm duyệt đánh giá</h2>
+    ${db.reviews.map(row => {
+      const hidden = row.status === "hidden";
+      const id = inlineIdentifier(row.review_id);
+      const key = managementKey("review", row.review_id);
+      return `<div class="panel-subtle" style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px;">
+        <div>
+          ${Icons.starRow(row.rating)}
+          <span class="field-hint num">Đơn #${escapeHtml(shortCode(row.booking_id))} · Thợ #${escapeHtml(shortCode(row.worker_id))}</span>
+          <span class="badge ${hidden ? "badge-negative" : "badge-positive"}">${hidden ? "Đã ẩn" : "Đang hiển thị"}</span>
+          <p style="white-space:pre-wrap">${escapeHtml(row.comment || "—")}</p>
+          ${row.moderation_reason ? `<p class="field-hint">${escapeHtml(row.moderation_reason)}</p>` : ""}
+        </div>
+        ${hidden
+          ? `<form>${adminActionButton(key, "Khôi phục", `GDXApp.moderateReview(${id}, 'published', this.form)`)}${adminFeedback(key)}</form>`
+          : `<div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.openModerateReviewDialog(${id})">Ẩn đánh giá</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="GDXApp.deleteReview(${id})">Gỡ đánh giá</button>
+            </div>`}
+      </div>`;
+    }).join("") || '<div class="field-hint">Chưa có đánh giá.</div>'}
+  </div>`;
+}
+
+function renderAuditTable(db) {
+  const audit = db.audit_logs || [];
+  return `<div class="panel form-stack">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 class="panel-title">Nhật ký quản trị</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.refreshAdminAudit()">Làm mới</button>
+    </div>
+    <div class="table-wrap"><table class="data-table">
+      <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Hành động</th><th>Đối tượng</th><th>Chi tiết</th></tr></thead>
+      <tbody>${audit.slice(0, 15).map(row => {
+        const actor = db.users.find(user => sameId(user.user_id, row.actor_id));
+        const details = typeof row.details === "object" ? JSON.stringify(row.details) : row.details;
+        return `<tr><td>${formatDateTime(row.created_at)}</td><td>${escapeHtml(actor?.full_name || shortCode(row.actor_id))}</td>
+          <td><code>${escapeHtml(row.action)}</code></td>
+          <td>${escapeHtml(row.target_entity)} ${escapeHtml(shortCode(row.target_id))}</td>
+          <td>${escapeHtml(details)} ${escapeHtml(row.reason)}</td></tr>`;
+      }).join("") || '<tr><td colspan="5" class="empty-cell">Chưa có nhật ký ghi nhận.</td></tr>'}</tbody>
+    </table></div>
+  </div>`;
+}
+
 export function renderScreen_3_4(container) {
   const db = window.GDX_DB;
-  state.admin34Tab = state.admin34Tab || "tickets";
-  const activeTab = state.admin34Tab;
-
-  const getTicketPill = (status) => {
-    if (status === "resolved" || status === "closed") {
-      return { cls: "is-completed", dot: "✓", text: "Đã giải quyết" };
-    }
-    if (status === "in_progress") {
-      return { cls: "is-progress", dot: "●", text: "Đang xử lý" };
-    }
-    return { cls: "is-progress", dot: "●", text: "Đang xử lý" };
+  const tab = state.admin34Tab || "tickets";
+  const tabs = {
+    tickets: "Phiếu hỗ trợ", users: "Tài khoản", reviews: "Đánh giá và nhật ký",
+    crashlytics: "Crashlytics", analytics: "Analytics"
   };
-
-  container.innerHTML = `
-  <div class="v3-admin-users-page">
+  let content;
+  if (tab === "crashlytics") content = renderAdminCrashlyticsTab();
+  else if (tab === "analytics") content = renderAdminAnalyticsTab();
+  else if (state.bootstrapLoadStatus !== "loaded") content = adminLoadMessage("dữ liệu quản trị");
+  else if (tab === "tickets") {
+    content = `${filterControls("ticket", "Tìm phiếu hỗ trợ", "ticketStatus", "Lọc trạng thái phiếu", ticketStatuses)}
+      <div class="v3-ticket-admin-list" data-admin-list="tickets">${renderTicketList(db)}</div>`;
+  } else if (tab === "users") {
+    content = `<div class="panel form-stack">
+      ${filterControls("user", "Tìm tài khoản", "userRole", "Lọc vai trò", adminUserRoles)}
+      <div class="table-wrap"><table class="data-table">
+        <thead><tr><th>ID</th><th>Họ và tên</th><th>Số điện thoại</th><th>Vai trò</th><th>Quyền truy cập</th></tr></thead>
+        <tbody data-admin-list="users">${renderUserList(db)}</tbody>
+      </table></div></div>`;
+  } else content = `<div class="form-stack">${renderReviews(db)}${renderAuditTable(db)}</div>`;
+  container.innerHTML = `<div class="v3-admin-users-page" data-admin-list-panel>
     <div class="v3-admin-users-header">
-      <h1 class="v3-admin-users-title">Quản lý Người dùng &amp; Phiếu khiếu nại</h1>
-      <div class="v3-seg-tabs" role="tablist" aria-label="Phân mục quản trị">
-        <button type="button" class="v3-seg-tab ${activeTab === "tickets" ? "is-active" : ""}" onclick="GDXApp.setAdmin34Tab('tickets')">
-          Phiếu khiếu nại (${db.support_tickets.length})
-        </button>
-        <button type="button" class="v3-seg-tab ${activeTab === "users" ? "is-active" : ""}" onclick="GDXApp.setAdmin34Tab('users')">
-          Tài khoản (${db.users.length})
-        </button>
-        <button type="button" class="v3-seg-tab ${activeTab === "reviews" ? "is-active" : ""}" onclick="GDXApp.setAdmin34Tab('reviews')">
-          Đánh giá &amp; Nhật ký
-        </button>
-        <button type="button" class="v3-seg-tab ${activeTab === "crashlytics" ? "is-active" : ""}" onclick="GDXApp.setAdmin34Tab('crashlytics')">
-          Quản lý lỗi (Crashlytics)
-        </button>
-        <button type="button" class="v3-seg-tab ${activeTab === "analytics" ? "is-active" : ""}" onclick="GDXApp.setAdmin34Tab('analytics')">
-          Phân tích (Analytics)
-        </button>
+      <h1 class="v3-admin-users-title">Quản lý người dùng và hỗ trợ</h1>
+      <div class="v3-seg-tabs" aria-label="Phân mục quản trị">
+        ${Object.entries(tabs).map(([id, label]) => `<button type="button" class="v3-seg-tab ${tab === id ? "is-active" : ""}"
+          aria-pressed="${tab === id}" onclick="GDXApp.setAdmin34Tab('${id}')">${label}</button>`).join("")}
       </div>
     </div>
-
-    ${
-      activeTab === "tickets"
-        ? `
-      <div class="v3-ticket-admin-list">
-        ${
-          db.support_tickets.length === 0
-            ? `<div class="panel" style="text-align:center; padding:42px 24px; border-radius:20px;">Hiện chưa có phiếu khiếu nại nào.</div>`
-            : db.support_tickets
-                .map((t) => {
-                  const u = db.users.find((x) => x.user_id === t.user_id);
-                  const pill = getTicketPill(t.status);
-                  return `
-                <article class="v3-ticket-admin-row">
-                  <div class="v3-ticket-admin-info">
-                    <div class="v3-ticket-admin-title">
-                      Phiếu <span class="num">#${shortCode(t.ticket_id)}</span> &middot; ${t.subject}
-                    </div>
-                    <div class="v3-ticket-admin-meta">
-                      Khách: ${u ? u.full_name : "Người dùng"}
-                      ${t.booking_id ? ` &middot; Đơn <span class="num">#${shortCode(t.booking_id)}</span>` : ""}
-                    </div>
-                  </div>
-
-                  <div>
-                    <span class="v3-booking-pill ${pill.cls}">
-                      <span class="v3-booking-pill-icon" aria-hidden="true">${pill.dot}</span>
-                      <span>${pill.text}</span>
-                    </span>
-                  </div>
-
-                  <div>
-                    <button type="button" class="v3-ticket-admin-btn" onclick="GDXApp.openModal('3.9', {ticketId: ${t.ticket_id}})">
-                      Xử lý phiếu &rarr;
-                    </button>
-                  </div>
-                </article>`;
-                })
-                .join("")
-        }
-      </div>`
-        : activeTab === "users"
-          ? `
-      <div class="panel form-stack" style="border-radius:24px;">
-        <h2 class="panel-title">Danh sách Tài khoản hệ thống (users)</h2>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Họ và tên</th>
-                <th>Số điện thoại</th>
-                <th>Vai trò</th>
-                <th>Quyền truy cập (is_active)</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${db.users
-                .map(
-                  (u) => `
-                <tr>
-                  <td class="num">#${shortCode(u.user_id)}</td>
-                  <td><strong>${u.full_name}</strong></td>
-                  <td class="num">${u.phone_number}</td>
-                  <td><span class="badge badge-info">${u.role}</span></td>
-                  <td>
-                    <label class="toggle-switch">
-                      <input type="checkbox" ${u.is_active ? "checked" : ""} onchange="GDXApp.toggleUserActive('${u.user_id}')">
-                      <span>${u.is_active ? "Hoạt động" : "Đang khóa"}</span>
-                    </label>
-                  </td>
-                </tr>`,
-                )
-                .join("")}
-            </tbody>
-          </table>
-        </div>
-      </div>`
-          : activeTab === "crashlytics"
-            ? renderAdminCrashlyticsTab(db)
-          : activeTab === "analytics"
-            ? renderAdminAnalyticsTab(db)
-          : `
-      <div class="form-stack">
-        <div class="panel form-stack" style="border-radius:24px;">
-          <h2 class="panel-title">Kiểm duyệt Nhận xét &amp; Đánh giá (reviews)</h2>
-          ${db.reviews
-            .map((r) => {
-              const isHidden = r.status === "hidden";
-              return `
-            <div class="panel-subtle" style="display:flex; justify-content:space-between; align-items:center; gap:12px; opacity:${isHidden ? "0.75" : "1"}; border-left: 3px solid ${isHidden ? "var(--color-danger, #ef4444)" : "var(--color-success, #10b981)"};">
-              <div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  ${Icons.starRow(r.rating)}
-                  <span class="field-hint num">Đơn #${shortCode(r.booking_id)} &middot; Thợ #${shortCode(r.worker_id)}</span>
-                  ${
-                    isHidden
-                      ? `<span class="badge badge-negative" style="font-size:11px;">Đã ẩn (${r.moderation_reason || "Vi phạm"})</span>`
-                      : `<span class="badge badge-positive" style="font-size:11px;">Đang hiển thị</span>`
-                  }
-                </div>
-                <div style="margin-top:4px; font-size:13.5px;">"${r.comment}"</div>
-              </div>
-              <div style="display:flex; gap:6px;">
-                ${
-                  isHidden
-                    ? `<button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.moderateReview(${r.review_id}, 'published')">Mở lại</button>`
-                    : `<button type="button" class="btn btn-danger btn-sm" onclick="GDXApp.openModerateReviewDialog(${r.review_id})">Ẩn vi phạm</button>`
-                }
-              </div>
-            </div>`;
-            })
-            .join("")}
-        </div>
-
-        <div class="panel form-stack" style="border-radius:24px;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <h2 class="panel-title">Nhật ký Hệ thống &amp; Thao tác Quản trị (audit_logs)</h2>
-              <p class="field-hint" style="margin-top:2px;">Ghi nhận minh bạch mọi hành động nhạy cảm</p>
-            </div>
-            <span class="badge badge-info">${(db.audit_logs || []).length} bản ghi</span>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Thời gian</th>
-                  <th>Người thực hiện</th>
-                  <th>Hành động</th>
-                  <th>Đối tượng</th>
-                  <th>Chi tiết</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${(db.audit_logs || [])
-                  .slice(0, 15)
-                  .map((al) => {
-                    const actor = (db.users || []).find(
-                      (u) =>
-                        u.user_id === al.actor_id ||
-                        String(u.user_id) === String(al.actor_id),
-                    );
-                    const actorName = actor
-                      ? actor.full_name
-                      : `#${shortCode(al.actor_id)}`;
-                    const detailsStr =
-                      typeof al.details === "object"
-                        ? JSON.stringify(al.details)
-                        : String(al.details || "");
-                    return `
-                    <tr>
-                      <td class="num" style="white-space:nowrap; font-size:12px;">${formatDateTime(al.created_at)}</td>
-                      <td><strong>${actorName}</strong></td>
-                      <td><code>${al.action}</code></td>
-                      <td><span class="badge badge-subtle">${al.target_entity} ${al.target_id ? `#${shortCode(al.target_id)}` : ""}</span></td>
-                      <td style="font-size:12px; color:var(--color-muted); max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${detailsStr}">
-                        ${detailsStr}
-                      </td>
-                    </tr>`;
-                  })
-                  .join("")}
-                ${!db.audit_logs || db.audit_logs.length === 0 ? `<tr><td colspan="5" class="empty-cell">Chưa có nhật ký ghi nhận</td></tr>` : ""}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>`
-    }
-  </div>
-`;
+    ${content}
+  </div>`;
 }
+
+export async function refreshAdminAudit() {
+  const session = adminSession();
+  if (!isCurrentAdminSession(session)) return;
+  const { response, data } = await apiRequestWithResponse("/api/admin/audit-logs", { cache: "no-store" });
+  if (!isCurrentAdminSession(session)) return;
+  if (!response?.ok || data?.ok !== true || !Array.isArray(data.audit_logs)) {
+    showToast(data?.error || "Không thể tải nhật ký quản trị.", { error: true });
+    return;
+  }
+  window.GDX_DB.audit_logs = data.audit_logs;
+  if (state.currentScreen === "3.4" && state.admin34Tab === "reviews") go("3.4");
+}
+
 
 export function setAdmin34Tab(tab) {
   state.admin34Tab = tab;
@@ -704,56 +753,41 @@ export function setAdmin34Tab(tab) {
   go("3.4");
 }
 
-function renderAdminCrashlyticsTab(db) {
-  const remote = state.adminCrashlyticsData;
-  const errors = remote?.errors || db.error_logs || [];
-  const summary = remote?.summary || {
-    total: errors.length,
-    open: errors.filter((e) => e.status !== "resolved").length,
-    resolved: errors.filter((e) => e.status === "resolved").length,
-    fatal: errors.filter((e) => e.severity === "fatal" || e.severity === "error").length,
-    crash_free_rate: 96.8
-  };
-  const envLabel = state.environment || "development";
+function telemetryPlaceholder(tab, label) {
+  const status = state.adminTelemetryStatus?.[tab];
+  return `<div class="panel empty-state-card">
+    <p role="${status?.error ? "alert" : "status"}">${escapeHtml(status?.error || `Đang tải ${label}…`)}</p>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.refreshAdminTelemetry('${tab}')"
+      ${status?.loading ? "disabled aria-busy=\"true\"" : ""}>Tải lại</button>
+  </div>`;
+}
 
-  return `
-    <div style="display:flex; flex-direction:column; gap:18px;">
-      <div class="v3-kpi-grid-4">
-        <div class="v3-kpi-card">
-          <div>
-            <div class="v3-kpi-label">Tỉ lệ không lỗi (Crash-free)</div>
-            <div class="v3-kpi-value num">${summary.crash_free_rate}%</div>
-            <div class="v3-kpi-sub">Môi trường: ${escapeHtml(envLabel)}</div>
-          </div>
-        </div>
-        <div class="v3-kpi-card">
-          <div>
-            <div class="v3-kpi-label">Tổng lỗi ghi nhận</div>
-            <div class="v3-kpi-value num">${summary.total}</div>
-            <div class="v3-kpi-sub">${summary.fatal} mức error/fatal</div>
-          </div>
-        </div>
-        <div class="v3-kpi-card">
-          <div>
-            <div class="v3-kpi-label">Đang mở (Open)</div>
-            <div class="v3-kpi-value num">${summary.open}</div>
-            <div class="v3-kpi-sub">Cần kiểm tra &amp; xử lý</div>
-          </div>
-        </div>
-        <div class="v3-kpi-card">
-          <div>
-            <div class="v3-kpi-label">Đã khắc phục (Resolved)</div>
-            <div class="v3-kpi-value num">${summary.resolved}</div>
-            <div class="v3-kpi-sub">Đã xác minh sửa lỗi</div>
-          </div>
-        </div>
-      </div>
+function telemetrySource(data) {
+  return data.source === "supabase" ? "Nguồn Supabase · Môi trường production" : "Nguồn Local Store cô lập";
+}
+
+function renderAdminCrashlyticsTab() {
+  const remote = state.adminCrashlyticsData;
+  if (!remote) return telemetryPlaceholder("crashlytics", "nhật ký lỗi");
+  const { errors, summary } = remote;
+  const demoKey = managementKey("demo-error");
+  return `<div class="form-stack">
+    <p class="field-hint">${telemetrySource(remote)} · KPI tính trên lỗi thu thập</p>
+    <div class="v3-kpi-grid-4">
+      <div class="v3-kpi-card"><div><div class="v3-kpi-label">Lỗi ghi nhận</div><div class="v3-kpi-value num">${summary.total}</div></div></div>
+      <div class="v3-kpi-card"><div><div class="v3-kpi-label">Đang mở</div><div class="v3-kpi-value num">${summary.open}</div></div></div>
+      <div class="v3-kpi-card"><div><div class="v3-kpi-label">Đã xử lý</div><div class="v3-kpi-value num">${summary.resolved}</div></div></div>
+      <div class="v3-kpi-card"><div><div class="v3-kpi-label">Mức error/fatal</div><div class="v3-kpi-value num">${summary.fatal}</div></div></div>
+    </div>
 
       <div class="v3-admin-table-card">
         <div class="v3-admin-table-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <h3>Crashlytics &amp; Nhật ký lỗi hệ thống (${errors.length})</h3>
           <div style="display:flex; gap:8px;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.simulateCrashEvent()">+ Mô phỏng lỗi (Demo)</button>
+            ${state.isProduction ? "" : `<form>
+              ${adminActionButton(demoKey, "+ Mô phỏng lỗi", "GDXApp.simulateCrashEvent(this.form)")}
+              ${adminFeedback(demoKey)}
+            </form>`}
             <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.refreshAdminTelemetry('crashlytics')">Làm mới</button>
           </div>
         </div>
@@ -773,6 +807,8 @@ function renderAdminCrashlyticsTab(db) {
               ${errors
                 .map((err) => {
                   const isResolved = err.status === "resolved";
+                  const kind = { demo: "Demo", simulated: "Mô phỏng", fixture: "Dữ liệu mẫu", collected: "Thu thập" }[err.record_kind];
+                  const key = managementKey("monitoring", err.error_id);
                   const sevCls = err.severity === "fatal" || err.severity === "error" ? "badge-danger" : "badge-warning";
                   return `
                   <tr>
@@ -780,6 +816,7 @@ function renderAdminCrashlyticsTab(db) {
                     <td style="font-size:12px;">
                       <strong>${escapeHtml(err.source || "frontend")}</strong><br>
                       <span class="badge badge-subtle">${escapeHtml(err.environment || "development")}</span>
+                      <span class="badge badge-subtle">${escapeHtml(kind || "—")}</span>
                       ${err.screen ? `<span class="badge badge-subtle">UI ${escapeHtml(err.screen)}</span>` : ""}
                     </td>
                     <td style="max-width:360px;">
@@ -789,9 +826,11 @@ function renderAdminCrashlyticsTab(db) {
                     <td class="num"><strong>${Number(err.occurrences || 1)}</strong></td>
                     <td><span class="v3-status-pill ${isResolved ? "is-completed" : "is-pending"}">${isResolved ? "Resolved" : "Open"}</span></td>
                     <td>
-                      <button type="button" class="btn btn-secondary btn-sm" onclick="GDXApp.resolveMonitoringError('${escapeHtml(err.error_id)}', '${isResolved ? "open" : "resolved"}')">
-                        ${isResolved ? "Mở lại" : "Đánh dấu Resolved"}
-                      </button>
+                      <form>
+                        ${adminActionButton(key, isResolved ? "Mở lại" : "Đánh dấu đã xử lý",
+                          `GDXApp.resolveMonitoringError(${inlineIdentifier(err.error_id)}, '${isResolved ? "open" : "resolved"}', this.form)`)}
+                        ${adminFeedback(key)}
+                      </form>
                     </td>
                   </tr>`;
                 })
@@ -805,40 +844,28 @@ function renderAdminCrashlyticsTab(db) {
   `;
 }
 
-function renderAdminAnalyticsTab(db) {
+function renderAdminAnalyticsTab() {
   const remote = state.adminAnalyticsData;
-  const fallbackEvents = db.analytics_events || [];
-  const summary = remote || {
-    total_events: fallbackEvents.length,
-    unique_sessions: new Set(fallbackEvents.map((e) => e.session_id).filter(Boolean)).size,
-    active_users: new Set(fallbackEvents.map((e) => e.user_id).filter(Boolean)).size,
-    funnel: [
-      { step: "page_view", label: "Truy cập trang", count: fallbackEvents.filter((e) => e.event_name === "page_view").length, rate: 100 },
-      { step: "booking_wizard_start", label: "Mở đặt lịch (1.2)", count: fallbackEvents.filter((e) => e.event_name === "booking_wizard_start").length, rate: 40 },
-      { step: "booking_created", label: "Tạo đơn thành công", count: fallbackEvents.filter((e) => e.event_name === "booking_created").length, rate: 40 },
-      { step: "payment_confirmed", label: "Thanh toán VietQR", count: fallbackEvents.filter((e) => e.event_name === "payment_confirmed").length, rate: 20 }
-    ],
-    top_screens: [],
-    recent_events: fallbackEvents.slice(0, 12)
-  };
+  if (!remote) return telemetryPlaceholder("analytics", "dữ liệu Analytics");
+  const { summary } = remote;
+
   const lastStep = summary.funnel?.[summary.funnel.length - 1];
   const convRate = lastStep ? lastStep.rate : 0;
 
   return `
     <div style="display:flex; flex-direction:column; gap:18px;">
+      <p class="field-hint">${telemetrySource(remote)} · Thống kê sự kiện thu thập trong tập đang đọc</p>
       <div class="v3-kpi-grid-4">
         <div class="v3-kpi-card">
           <div>
             <div class="v3-kpi-label">Tổng sự kiện hành vi</div>
             <div class="v3-kpi-value num">${summary.total_events}</div>
-            <div class="v3-kpi-sub">Theo dõi thời gian thực</div>
           </div>
         </div>
         <div class="v3-kpi-card">
           <div>
             <div class="v3-kpi-label">Phiên truy cập (Sessions)</div>
             <div class="v3-kpi-value num">${summary.unique_sessions}</div>
-            <div class="v3-kpi-sub">Tích hợp GA4 / nội bộ</div>
           </div>
         </div>
         <div class="v3-kpi-card">
@@ -852,7 +879,7 @@ function renderAdminAnalyticsTab(db) {
           <div>
             <div class="v3-kpi-label">Tỉ lệ chuyển đổi thanh toán</div>
             <div class="v3-kpi-value num">${convRate}%</div>
-            <div class="v3-kpi-sub">Page view &rarr; VietQR</div>
+            <div class="v3-kpi-sub">Phiên có đủ các bước từ truy cập đến thanh toán</div>
           </div>
         </div>
       </div>
@@ -869,7 +896,7 @@ function renderAdminAnalyticsTab(db) {
             <div class="v3-funnel-row">
               <div><strong>${escapeHtml(f.label)}</strong></div>
               <div class="v3-funnel-track">
-                <div class="v3-funnel-fill" style="width:${Math.min(100, Math.max(4, f.rate))}%;"></div>
+                <div class="v3-funnel-fill" style="width:${Math.min(100, Math.max(0, Number(f.rate) || 0))}%;"></div>
               </div>
               <div class="num" style="text-align:right;">${f.count} (${f.rate}%)</div>
             </div>`
@@ -916,317 +943,442 @@ function renderAdminAnalyticsTab(db) {
   `;
 }
 
+const telemetryEndpoints = {
+  crashlytics: "/api/admin/monitoring/errors", analytics: "/api/admin/analytics/summary"
+};
+
+async function readAdminTelemetry(tab) {
+  const { response, data } = await apiRequestWithResponse(telemetryEndpoints[tab], { cache: "no-store" });
+  const valid = response?.ok && data?.ok === true && data.summary &&
+    (tab === "crashlytics" ? Array.isArray(data.errors) : Array.isArray(data.summary.funnel));
+  return valid ? { ok: true, data } : { ok: false, error: data?.error || "Không thể tải dữ liệu giám sát." };
+}
+
+function storeTelemetry(tab, data) {
+  if (tab === "crashlytics") state.adminCrashlyticsData = data;
+  else state.adminAnalyticsData = data;
+}
+
+function renderTelemetryTab(tab) {
+  if (state.currentScreen === "3.4" && state.admin34Tab === tab) go("3.4");
+}
+
 export async function refreshAdminTelemetry(tab = state.admin34Tab) {
-  if (tab === "crashlytics") {
-    const res = await apiRequest("/api/admin/monitoring/errors");
-    if (res?.ok) {
-      state.adminCrashlyticsData = res;
-      if (state.currentScreen === "3.4" && state.admin34Tab === "crashlytics") go("3.4");
+  const session = adminSession();
+  const statuses = state.adminTelemetryStatus;
+  if (!Object.hasOwn(telemetryEndpoints, tab) || !isCurrentAdminSession(session) || statuses[tab]?.loading) return;
+  const request = { loading: true };
+  statuses[tab] = request;
+  storeTelemetry(tab, null);
+  renderTelemetryTab(tab);
+  const result = await readAdminTelemetry(tab);
+  if (!isCurrentAdminSession(session) || statuses[tab] !== request) return;
+  statuses[tab] = result.ok ? {} : { error: result.error };
+  if (result.ok) storeTelemetry(tab, result.data);
+  renderTelemetryTab(tab);
+}
+
+function changeTelemetry({ key, form, path, method, payload, matches, message }) {
+  return runAdminMutation({
+    key, form, path, method, payload, message, matchesWrite: data => data.error_log?.error_id != null,
+    confirm: async receipt => {
+      const result = await readAdminTelemetry("crashlytics");
+      if (!result.ok) return result;
+      return result.data.errors.some(row => matches(row, receipt))
+        ? result : { ok: false, error: "Bản ghi đọc lại chưa khớp với thao tác." };
+    },
+    afterConfirm: (data, warning) => {
+      state.adminTelemetryStatus.crashlytics = {};
+      storeTelemetry("crashlytics", data);
+      if (!warning || !isCurrentForm(form)) renderTelemetryTab("crashlytics");
     }
-  } else if (tab === "analytics") {
-    const res = await apiRequest("/api/admin/analytics/summary");
-    if (res?.ok && res.summary) {
-      state.adminAnalyticsData = res.summary;
-      if (state.currentScreen === "3.4" && state.admin34Tab === "analytics") go("3.4");
-    }
-  }
+  });
 }
 
-export async function resolveMonitoringError(errorId, status = "resolved") {
-  const res = await apiRequest(`/api/admin/monitoring/errors/${encodeURIComponent(errorId)}/resolve`, {
-    method: "PATCH",
-    body: JSON.stringify({ status })
+export function resolveMonitoringError(errorId, status, form) {
+  const current = state.adminCrashlyticsData?.errors.find(row => sameId(row.error_id, errorId));
+  if (!current) return;
+  return changeTelemetry({
+    key: managementKey("monitoring", errorId), form,
+    path: `/api/admin/monitoring/errors/${encodeURIComponent(errorId)}/resolve`,
+    payload: { status, expected_status: current.status },
+    matches: row => sameId(row.error_id, errorId) && row.status === status,
+    message: status === "resolved" ? "Đã đánh dấu lỗi đã xử lý." : "Đã mở lại lỗi."
   });
-  if (res?.ok) {
-    showToast(status === "resolved" ? "Đã đánh dấu lỗi là Resolved." : "Đã mở lại bản ghi lỗi.");
-    await refreshAdminTelemetry("crashlytics");
-  }
 }
 
-export async function simulateCrashEvent() {
-  const res = await reportClientError({
-    severity: "error",
-    message: "Demo Crashlytics: Lỗi mô phỏng kiểm thử luồng báo lỗi từ Admin Portal",
-    stack: "at simulateCrashEvent (public/js/portals/admin.js:simulate)",
-    screen: "3.4",
-    metadata: { demo: true }
+export function simulateCrashEvent(form) {
+  if (state.isProduction) return;
+  return changeTelemetry({
+    key: managementKey("demo-error"), form, method: "POST", path: "/api/monitoring/errors",
+    payload: { severity: "error", message: "Lỗi kiểm thử từ Admin", screen: "3.4", metadata: { demo: true } },
+    matches: (row, receipt) => sameId(row.error_id, receipt.error_log?.error_id) && row.record_kind === "demo",
+    message: "Đã ghi nhận bản ghi mô phỏng."
   });
-  if (res?.ok) {
-    showToast("Đã ghi nhận lỗi mô phỏng vào Crashlytics!");
-    await refreshAdminTelemetry("crashlytics");
-  }
 }
 
-export function toggleUserActive(userId) {
-  const u = window.GDX_DB.users.find(
-    (x) => String(x.user_id) === String(userId),
-  );
-  if (!u) return;
-  u.is_active = !u.is_active;
-  refreshClientPublicWorkers();
-  apiRequest(`/api/admin/users/${userId}/toggle-active`, {
-    method: "PATCH",
+
+export function toggleUserActive(userId, form) {
+  const user = window.GDX_DB.users.find(row => sameId(row.user_id, userId));
+  if (!user) return;
+  const active = !user.is_active;
+  return saveAdminListRecord({
+    table: "users", idField: "user_id", id: userId, form, key: managementKey("account", userId), screen: "3.4",
+    path: `/api/admin/users/${encodeURIComponent(userId)}/toggle-active`,
+    payload: { expected_is_active: user.is_active, is_active: active },
+    matchReceipt: data => sameId(data.user_id, userId) && data.is_active === active,
+    matches: row => row.is_active === active, message: active ? "Đã mở khóa tài khoản." : "Đã khóa tài khoản."
   });
-  showToast(
-    `Tài khoản ${u.full_name}: ${u.is_active ? "Đã mở khóa" : "Đã tạm khóa"}`,
-  );
-  go("3.4");
+}
+
+export function openModerateReviewDialog(reviewId, remove = false) {
+  openModal("ADMIN_REVIEW", { reviewId, remove });
 }
 
 export function deleteReview(reviewId) {
-  const db = window.GDX_DB;
-  db.reviews = db.reviews.filter((r) => r.review_id !== reviewId);
-  apiRequest(`/api/admin/reviews/${reviewId}`, { method: "DELETE" });
-  showToast(
-    `Đã gỡ đánh giá #${reviewId} và cập nhật lại điểm trung bình thợ`,
-  );
-  go("3.4");
+  openModerateReviewDialog(reviewId, true);
+}
+
+export function renderAdminReviewModal(el, { reviewId, remove = false } = {}) {
+  const review = window.GDX_DB.reviews.find(row => sameId(row.review_id, reviewId));
+  if (!review) return renderMissingAdminRecord(el);
+  const key = managementKey("review", reviewId);
+  el.innerHTML = `${adminEditHeading(remove ? "Gỡ đánh giá" : "Ẩn đánh giá")}
+    <form onsubmit="event.preventDefault(); GDXApp.moderateReview(${inlineIdentifier(reviewId)}, 'hidden', this, ${remove});">
+      <div class="modal-body form-stack">
+        <p style="white-space:pre-wrap">${escapeHtml(review.comment)}</p>
+        <label class="field-label">Lý do
+          <textarea class="textarea" name="reason" maxlength="500" rows="3" required></textarea>
+        </label>
+        ${adminFeedback(key)}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-danger" data-admin-write data-pending-action="${escapeHtml(key)}">${remove ? "Gỡ đánh giá" : "Ẩn đánh giá"}</button>
+      </div>
+    </form>`;
+}
+
+export function moderateReview(reviewId, status, form, remove = false) {
+  const review = window.GDX_DB.reviews.find(row => sameId(row.review_id, reviewId));
+  if (!review || !isCurrentForm(form)) return;
+  const reason = form.elements.reason?.value.trim() || "";
+  if (status === "hidden" && !reason) {
+    setAccessibleError(form.querySelector("[data-admin-error]"), "Vui lòng nhập lý do kiểm duyệt.");
+    return;
+  }
+  return saveAdminListRecord({
+    table: "reviews", idField: "review_id", id: reviewId, receipt: "review", form,
+    key: managementKey("review", reviewId), screen: "3.4", close: status === "hidden",
+    method: remove ? "DELETE" : "PATCH",
+    path: `/api/admin/reviews/${encodeURIComponent(reviewId)}${remove ? "" : "/moderate"}`,
+    payload: { status, expected_status: review.status, moderation_reason: reason },
+    matches: row => row.status === status && (row.moderation_reason || "") === reason,
+    message: status === "published" ? "Đã khôi phục đánh giá." : remove ? "Đã gỡ đánh giá khỏi phần hiển thị." : "Đã ẩn đánh giá."
+  });
 }
 
 
 // 3.5: Chi tiết Đơn hàng & Nhật ký trạng thái (Admin Drawer)
-export function renderModal_3_5(el, params = {}) {
+function renderMissingAdminRecord(el) {
+  el.innerHTML = '<div class="modal-body"><p>Không tìm thấy bản ghi đã chọn.</p><button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Đóng</button></div>';
+}
+
+function bookingActionKey(id) {
+  return `admin-booking-status:${state.authSessionVersion}:${id}`;
+}
+
+async function readAdminBooking(id) {
+  const { response, data } = await apiRequestWithResponse(`/api/bookings/${encodeURIComponent(id)}`, { cache: "no-store" });
+  const valid = response?.ok && data?.ok === true && sameId(data.booking?.booking_id, id) &&
+    Array.isArray(data.history) && data.history.every((row) => sameId(row.booking_id, id)) &&
+    Array.isArray(data.admin_actions?.transitions);
+  return valid ? { ok: true, data } : { ok: false, error: data?.error || "Máy chủ trả chi tiết đơn hàng không hợp lệ." };
+}
+
+function adminBookingHeader(label) {
+  return `<div class="v3-prov-drawer-head" style="align-items:center">
+    <h2 class="v3-prov-name" id="appModalTitle" tabindex="-1" style="font-size:19px">${escapeHtml(label)}</h2>
+    <button type="button" class="v3-prov-icon-btn" onclick="GDXApp.closeModal()" aria-label="Đóng">&times;</button>
+  </div>`;
+}
+
+export async function renderModal_3_5(el, { bookingId } = {}) {
+  if (bookingId == null) return renderMissingAdminRecord(el);
+  const session = adminSession();
+  if (!isCurrentAdminSession(session)) {
+    el.innerHTML = `<div class="v3-prov-drawer">${adminBookingHeader("Chi tiết đơn hàng")}
+      <div class="v3-prov-drawer-body" role="alert">Yêu cầu phiên đăng nhập Admin.</div></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="v3-prov-drawer">${adminBookingHeader("Chi tiết đơn hàng")}
+    <div class="v3-prov-drawer-body" role="status">Đang tải chi tiết đơn hàng…</div></div>`;
+  const loading = el.firstElementChild;
+  const result = await readAdminBooking(bookingId);
+  if (!isCurrentForm(loading) || !isCurrentAdminSession(session)) return;
+  const focusTitle = document.activeElement === loading.querySelector("#appModalTitle");
+  if (result.ok) {
+    renderBookingDetail(el, result.data);
+    applyPendingActions(el);
+  } else {
+    el.innerHTML = `<div class="v3-prov-drawer">${adminBookingHeader("Chi tiết đơn hàng")}
+      <div class="v3-prov-drawer-body"><p role="alert">${escapeHtml(result.error)}</p>
+      <button type="button" class="btn btn-secondary" onclick="GDXApp.openModal('3.5', {bookingId: ${inlineIdentifier(bookingId)}})">Tải lại chi tiết</button>
+      </div></div>`;
+  }
+  if (focusTitle) el.querySelector("#appModalTitle")?.focus({ preventScroll: true });
+}
+
+function renderBookingDetail(el, { booking, history, admin_actions: actions }) {
   const db = window.GDX_DB;
-  const bk =
-    db.bookings.find((b) => b.booking_id === (params.bookingId || 1042)) ||
-    db.bookings[0];
-  const history = db.booking_status_history.filter(
-    (h) => h.booking_id === bk.booking_id,
-  );
+  const parties = bookingParties(db, booking);
+  const key = bookingActionKey(booking.booking_id);
+  const options = actions.transitions.filter((row) => !row.blocked_reason);
+  const describe = (status) => escapeHtml(status ? formatStatusLabel(status) : "—");
 
-  el.innerHTML = `
-  <div class="v3-prov-drawer">
-    <div class="v3-prov-drawer-head" style="align-items:center;">
-      <h2 class="v3-prov-name" style="font-size:19px;">Chi tiết đơn #${shortCode(bk.booking_id)} &amp; Audit Log</h2>
-      <button type="button" class="v3-prov-icon-btn" onclick="GDXApp.closeModal()" aria-label="Đóng">&times;</button>
+  el.innerHTML = `<div class="v3-prov-drawer">
+    ${adminBookingHeader(`Chi tiết đơn #${booking.booking_id}`)}
+    <div class="v3-prov-drawer-body" style="gap:20px">
+      <div class="panel-subtle form-stack" style="gap:6px">
+        <div><strong>Khách hàng</strong> ${escapeHtml(parties.customer)}</div>
+        <div><strong>Worker</strong> ${escapeHtml(parties.worker)}</div>
+        <div><strong>Business</strong> ${escapeHtml(parties.business)}</div>
+        <div><strong>Dịch vụ</strong> ${escapeHtml(parties.service)}</div>
+        <div><strong>Lịch hẹn</strong> ${escapeHtml(formatDateTime(booking.scheduled_time))}</div>
+        <div><strong>Địa chỉ</strong> ${escapeHtml(booking.address || "—")}</div>
+        <div><strong>Tổng thanh toán</strong> ${booking.total_amount == null ? "—" : formatMoney(booking.total_amount)}</div>
+        <div><strong>Phát sinh</strong> ${formatMoney(booking.total_incidental)}</div>
+        <div><strong>Thanh toán</strong> ${describe(booking.payment_status)}</div>
+        <div><strong>Trạng thái đơn</strong> ${describe(booking.status)}</div>
+        <div><strong>Ghi chú</strong> ${escapeHtml(booking.notes || "—")}</div>
+      </div>
+      ${actions.available ? "" : '<p class="field-hint">Kho dữ liệu này chưa hỗ trợ lưu điều chỉnh trạng thái cùng lịch sử và audit.</p>'}
+      ${actions.transitions.filter((row) => row.blocked_reason).map((row) => `<p class="field-hint">${describe(row.status)} · ${escapeHtml(row.blocked_reason)}</p>`).join("")}
+      ${options.length ? `
+        <form class="form-stack" data-expected-status="${escapeHtml(booking.status)}" onsubmit="event.preventDefault(); GDXApp.adminForceStatus(${inlineIdentifier(booking.booking_id)}, this);">
+          <div class="v3-profile-field">
+            <label for="admStatusSelect">Trạng thái mới</label>
+            <select id="admStatusSelect" name="status" class="v3-profile-input" required>
+              <option value="">Chọn trạng thái</option>
+              ${options.map(({ status }) => `<option value="${escapeHtml(status)}">${describe(status)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="v3-profile-field">
+            <label for="admReason">Lý do điều chỉnh</label>
+            <input type="text" id="admReason" name="reason" class="v3-profile-input" required maxlength="500">
+          </div>
+          <button type="submit" class="v3-prov-cta-btn" data-admin-write data-pending-action="${escapeHtml(key)}">Lưu &amp; Xác nhận</button>
+          ${adminFeedback(key)}
+        </form>` : ""}
+      <section class="audit-timeline">
+        <h3>Lịch sử trạng thái (${history.length})</h3>
+        ${history.map((row) => {
+          const actor = db.users.find((user) => sameId(user.user_id, row.changed_by));
+          const actorLabel = actor?.full_name ? `${actor.full_name} (${actor.role})` : row.changed_by;
+          return `<div class="audit-item">
+            <div><strong>${describe(row.previous_status || row.old_status)} &rarr; ${describe(row.new_status)}</strong>
+              <span class="field-hint num">${escapeHtml(formatDateTime(row.created_at || row.changed_at))}</span></div>
+            <div class="field-hint">Người thực hiện ${escapeHtml(actorLabel || "—")}</div>
+            <div class="field-hint">Lý do ${escapeHtml(row.reason || "—")}</div>
+          </div>`;
+        }).join("") || '<p class="field-hint">Chưa có lịch sử trạng thái.</p>'}
+      </section>
     </div>
-
-    <form class="v3-prov-drawer-body" style="gap:20px;" onsubmit="event.preventDefault(); GDXApp.adminForceStatus(${bk.booking_id}, this);">
-      <div class="v3-profile-field">
-        <label for="admReason">Ghi chú / Thông tin</label>
-        <input type="text" id="admReason" name="reason" class="v3-profile-input" style="background:#FFFFFF;" placeholder="Nhập nội dung cập nhật..." required>
-      </div>
-
-      <div class="v3-profile-field">
-        <label for="admStatusSelect">Trạng thái đơn hàng</label>
-        <select id="admStatusSelect" name="status" class="v3-profile-input" style="background:#FFFFFF;">
-          <option value="pending" ${bk.status === "pending" ? "selected" : ""}>Chờ nhận (pending)</option>
-          <option value="confirmed" ${bk.status === "confirmed" ? "selected" : ""}>Đã xác nhận (confirmed)</option>
-          <option value="in_progress" ${bk.status === "in_progress" ? "selected" : ""}>Đang thực hiện (in_progress)</option>
-          <option value="completed" ${bk.status === "completed" ? "selected" : ""}>Hoàn thành (completed)</option>
-          <option value="cancelled" ${bk.status === "cancelled" ? "selected" : ""}>Hủy đơn (cancelled)</option>
-        </select>
-      </div>
-
-      <button type="submit" class="v3-prov-cta-btn" style="margin-top:8px;">
-        Lưu &amp; Xác nhận
-      </button>
-
-      <button type="button" class="v3-prov-expand-btn" onclick="document.getElementById('v3AdminAuditExtra').classList.toggle('is-open')">
-        Xem chi tiết đơn &amp; lịch sử (${history.length}) &darr;
-      </button>
-
-      <div id="v3AdminAuditExtra" class="v3-prov-extra">
-        <div class="panel-subtle form-stack" style="gap:6px;">
-          <div><strong>Địa chỉ:</strong> ${bk.address}</div>
-          <div><strong>Tổng thanh toán:</strong> <span class="num">${formatMoney(bk.total_amount + bk.total_incidental)}</span></div>
-          <div><strong>Ghi chú khách:</strong> ${bk.notes || "Không có"}</div>
-        </div>
-        <div class="audit-timeline">
-          ${history
-            .map(
-              (h) => `
-            <div class="audit-item">
-              <div><strong>${h.old_status || h.previous_status || "Mới"} &rarr; ${h.new_status}</strong> &middot; <span class="field-hint num">${formatDateTime(h.changed_at || h.created_at)}</span></div>
-              <div class="field-hint">${h.reason}</div>
-            </div>`,
-            )
-            .join("")}
-        </div>
-      </div>
-    </form>
-  </div>
-`;
+  </div>`;
 }
 
 export function adminForceStatus(bookingId, form) {
-  const db = window.GDX_DB;
-  const bk = db.bookings.find((b) => b.booking_id === bookingId);
-  const nowIso = new Date().toISOString();
-  const adminUserId =
-    typeof state.activeUserId === "string" &&
-    /^[0-9a-f-]{36}$/i.test(state.activeUserId)
-      ? state.activeUserId
-      : "c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99";
-  if (bk) {
-    const oldStatus = bk.status;
-    bk.status = form.status.value;
-    db.booking_status_history.unshift({
-      history_id: Date.now(),
-      booking_id: bookingId,
-      previous_status: oldStatus,
-      old_status: oldStatus,
-      new_status: form.status.value,
-      changed_by: adminUserId,
-      reason: form.reason.value,
-      created_at: nowIso,
-      changed_at: nowIso,
-    });
+  if (!isCurrentForm(form) || form.dataset.confirmOnly) return;
+  const reason = form.elements.reason.value.trim();
+  if (!reason) {
+    setAccessibleError(form.querySelector("[data-admin-error]"), "Vui lòng nhập lý do điều chỉnh.");
+    form.elements.reason.focus();
+    return;
   }
-  closeModal();
-  showToast(`Đã cập nhật trạng thái đơn #${bookingId}`);
-  if (state.currentScreen === "3.1") go("3.1");
+  const actor = state.currentUser?.user_id ?? state.activeUserId;
+  const expected = form.dataset.expectedStatus;
+  const next = form.elements.status.value;
+  const modal = form.closest("#modalInnerContent");
+  const matchesEntry = (entry) => sameId(entry?.booking_id, bookingId) && sameId(entry.changed_by, actor) &&
+    entry.previous_status === expected && entry.new_status === next && entry.reason === reason;
+  return runAdminMutation({
+    key: bookingActionKey(bookingId), form,
+    path: `/api/admin/bookings/${encodeURIComponent(bookingId)}/status`,
+    payload: { expected_status: expected, new_status: next, reason },
+    matchesWrite: (data) => sameId(data.booking?.booking_id, bookingId) && data.booking.status === next && matchesEntry(data.history_entry),
+    confirm: async (receipt) => {
+      const result = await readAdminBooking(bookingId);
+      if (!result.ok) return result;
+      const historyId = receipt.history_entry?.history_id;
+      return result.data.booking.status === next &&
+        result.data.history.some((entry) => matchesEntry(entry) && (historyId == null || sameId(entry.history_id, historyId)))
+        ? result : { ok: false, error: "Trạng thái hoặc lịch sử đọc lại chưa khớp với thay đổi." };
+    },
+    afterConfirm: (data, warning) => {
+      updateStoredRecord("bookings", "booking_id", data.booking);
+      const db = window.GDX_DB;
+      db.booking_status_history = [...data.history, ...db.booking_status_history.filter((row) => !sameId(row.booking_id, bookingId))];
+      if (state.currentScreen === "3.1") go("3.1");
+      if (!warning && modal && isCurrentForm(form)) {
+        renderBookingDetail(modal, data);
+        modal.querySelector("#appModalTitle")?.focus({ preventScroll: true });
+      }
+    },
+    message: "Đã xác nhận trạng thái và lịch sử đơn hàng từ máy chủ."
+  });
 }
+
 
 // 3.6: Thêm / Sửa Danh mục Dịch vụ
-export function renderModal_3_6(el) {
-  const rootCats = window.GDX_DB.service_categories.filter(
-    (c) => c.parent_id === null,
-  );
-  el.innerHTML = `
-  <div class="modal-header">
-    <div>
-      <div class="modal-title">3.6. Thêm Danh mục Dịch vụ mới</div>
-      <div class="field-hint">Bảng: service_categories (name, description, parent_id)</div>
-    </div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
-  </div>
-  <form onsubmit="event.preventDefault(); GDXApp.saveCategoryModal(this);">
-    <div class="modal-body form-stack">
-      <div class="field-group">
-        <label class="field-label" for="catName">Tên danh mục (service_categories.name)</label>
-        <input type="text" id="catName" name="name" class="input" required placeholder="Ví dụ: Chăm sóc cây cảnh ban công">
-      </div>
-      <div class="field-group">
-        <label class="field-label" for="catParent">Danh mục cha (parent_id)</label>
-        <select id="catParent" name="parent_id" class="select">
-          <option value="">-- Danh mục gốc (Cấp 1) --</option>
-          ${rootCats.map((c) => `<option value="${c.category_id}">${c.name}</option>`).join("")}
-        </select>
-      </div>
-      <div class="field-group">
-        <label class="field-label" for="catDesc">Mô tả danh mục (description)</label>
-        <textarea id="catDesc" name="description" class="textarea" rows="2" required>Dịch vụ cắt tỉa, thay đất và chăm sóc cây xanh tại căn hộ gia đình.</textarea>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
-      <button type="submit" class="btn btn-primary">Lưu danh mục</button>
-    </div>
-  </form>
-`;
+function adminEditHeading(label) {
+  return `<div class="modal-header"><h2 class="modal-title" id="appModalTitle" tabindex="-1">${escapeHtml(label)}</h2>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng">✕</button></div>`;
 }
 
-export function saveCategoryModal(form) {
-  const db = window.GDX_DB;
-  db.service_categories.push({
-    category_id:
-      Math.max(...db.service_categories.map((c) => c.category_id)) + 1,
-    name: form.name.value,
-    description: form.description.value,
-    parent_id: form.parent_id.value ? Number(form.parent_id.value) : null,
+function categoryOptions(categories, selected) {
+  return categories.map(row =>
+    `<option value="${escapeHtml(row.category_id)}" ${sameId(row.category_id, selected) ? "selected" : ""}>${escapeHtml(categoryName(row))}</option>`
+  ).join("");
+}
+
+export function renderModal_3_6(el, { categoryId } = {}) {
+  const categories = window.GDX_DB.service_categories;
+  const existing = categories.find(row => sameId(row.category_id, categoryId));
+  if (categoryId != null && !existing) return renderMissingAdminRecord(el);
+  const key = managementKey("category", categoryId);
+  el.innerHTML = `${adminEditHeading(existing ? "Chỉnh sửa danh mục" : "Thêm danh mục dịch vụ")}
+    <form onsubmit="event.preventDefault(); GDXApp.saveCategoryModal(this, ${inlineIdentifier(categoryId)});">
+      <div class="modal-body form-stack">
+        <label class="field-label">Tên danh mục
+          <input type="text" name="category_name" class="input" required maxlength="160" value="${escapeHtml(existing?.category_name || existing?.name)}">
+        </label>
+        <label class="field-label">Danh mục cha
+          <select name="parent_id" class="select">
+            <option value="">Danh mục gốc</option>
+            ${categoryOptions(categories.filter(row => !sameId(row.category_id, categoryId)), existing?.parent_id)}
+          </select>
+        </label>
+        <label class="field-label">Mô tả
+          <textarea name="description" class="textarea" rows="2">${escapeHtml(existing?.description)}</textarea>
+        </label>
+        <label><input type="checkbox" name="active" ${existing?.status === false ? "" : "checked"}> Hiển thị danh mục</label>
+        ${adminFeedback(key)}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary" data-admin-write data-pending-action="${escapeHtml(key)}">Lưu danh mục</button>
+      </div>
+    </form>`;
+}
+
+export function saveCategoryModal(form, id) {
+  const elements = form.elements;
+  const payload = {
+    category_name: elements.category_name.value.trim(), description: elements.description.value.trim(),
+    parent_id: elements.parent_id.value || null, status: elements.active.checked
+  };
+  return saveAdminListRecord({
+    table: "service_categories", idField: "category_id", id, receipt: "category",
+    form, key: managementKey("category", id ?? undefined), screen: "3.2", close: true,
+    method: id == null ? "POST" : "PATCH", path: id == null ? "/api/admin/categories" : `/api/admin/categories/${encodeURIComponent(id)}`,
+    payload, matches: row => categoryName(row) === payload.category_name &&
+      (payload.parent_id == null ? row.parent_id == null : sameId(row.parent_id, payload.parent_id)) &&
+      row.status === payload.status && (row.description || "") === payload.description,
+    message: "Đã lưu danh mục."
   });
-  closeModal();
-  showToast("Đã thêm danh mục dịch vụ mới!");
-  if (state.currentScreen === "3.2") go("3.2");
 }
 
-// 3.7: Thêm / Sửa Gói Dịch vụ & Giá
-export function renderModal_3_7(el, params = {}) {
+export function renderModal_3_7(el, { serviceId } = {}) {
   const db = window.GDX_DB;
-  const existing = params.serviceId
-    ? db.services.find((s) => s.service_id === params.serviceId)
-    : null;
-
-  el.innerHTML = `
-  <div class="modal-header">
-    <div>
-      <div class="modal-title">3.7. ${existing ? `Cập nhật Gói dịch vụ #${shortCode(existing.service_id)}` : "Thêm Gói Dịch vụ & Niêm yết giá"}</div>
-      <div class="field-hint">Bảng: services (category_id, title, pricing_type, price, estimated_duration)</div>
-    </div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
-  </div>
-  <form onsubmit="event.preventDefault(); GDXApp.saveServiceModal(this, ${existing ? existing.service_id : "null"});">
-    <div class="modal-body form-stack">
-      <div class="field-group">
-        <label class="field-label" for="svcTitle">Tên gói dịch vụ (services.title)</label>
-        <input type="text" id="svcTitle" name="title" class="input" value="${existing ? existing.title : "Vệ sinh máy giặt lồng ngang tại nhà"}" required>
+  const existing = db.services.find(row => sameId(row.service_id, serviceId));
+  if (serviceId != null && (!existing || existing.business_id != null)) return renderMissingAdminRecord(el);
+  const key = managementKey("service", serviceId);
+  el.innerHTML = `${adminEditHeading(existing ? "Chỉnh sửa dịch vụ và biểu giá" : "Thêm dịch vụ và biểu giá")}
+    <form onsubmit="event.preventDefault(); GDXApp.saveServiceModal(this, ${inlineIdentifier(serviceId)});">
+      <div class="modal-body form-stack">
+        <label class="field-label">Tên dịch vụ
+          <input type="text" name="title" class="input" required maxlength="200" value="${escapeHtml(existing?.title)}">
+        </label>
+        <label class="field-label">Mô tả
+          <textarea name="description" class="textarea" rows="2">${escapeHtml(existing?.description)}</textarea>
+        </label>
+        <div class="form-row-2">
+          <label class="field-label">Danh mục
+            <select name="category_id" class="select" required>
+              <option value="">Chọn danh mục</option>
+              ${categoryOptions(db.service_categories, existing?.category_id)}
+            </select>
+          </label>
+          <label class="field-label">Cách tính giá
+            <select name="pricing_type" class="select">
+              <option value="fixed">Trọn gói</option>
+              <option value="hourly" ${existing?.pricing_type === "hourly" ? "selected" : ""}>Theo giờ</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row-2">
+          <label class="field-label">Đơn giá (VNĐ)
+            <input type="number" name="price" class="input num" min="0" step="0.01" required value="${escapeHtml(String(existing?.price ?? ""))}">
+          </label>
+          <label class="field-label">Thời lượng (phút)
+            <input type="number" name="estimated_duration" class="input num" min="1" step="1" required value="${escapeHtml(existing?.estimated_duration ?? existing?.duration_minutes ?? "")}">
+          </label>
+        </div>
+        ${adminFeedback(key)}
       </div>
-      <div class="form-row-2">
-        <div class="field-group">
-          <label class="field-label" for="svcCat">Thuộc danh mục (category_id)</label>
-          <select id="svcCat" name="category_id" class="select">
-            ${db.service_categories
-              .map(
-                (c) =>
-                  `<option value="${c.category_id}" ${existing && existing.category_id === c.category_id ? "selected" : ""}>${c.name}</option>`,
-              )
-              .join("")}
-          </select>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="svcType">Cách tính phí (pricing_type)</label>
-          <select id="svcType" name="pricing_type" class="select">
-            <option value="fixed" ${existing && existing.pricing_type === "fixed" ? "selected" : ""}>Trọn gói cố định (fixed)</option>
-            <option value="hourly" ${existing && existing.pricing_type === "hourly" ? "selected" : ""}>Tính theo giờ (hourly)</option>
-          </select>
-        </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary" data-admin-write data-pending-action="${escapeHtml(key)}">Lưu dịch vụ</button>
       </div>
-      <div class="form-row-2">
-        <div class="field-group">
-          <label class="field-label" for="svcPrice">Đơn giá niêm yết (VNĐ - price)</label>
-          <input type="number" id="svcPrice" name="price" class="input num" value="${existing ? existing.price : 250000}" min="10000" step="5000" required>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="svcDur">Thời lượng ước tính (phút - estimated_duration)</label>
-          <input type="number" id="svcDur" name="estimated_duration" class="input num" value="${existing ? existing.estimated_duration : 90}" min="15" step="15" required>
-        </div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Hủy</button>
-      <button type="submit" class="btn btn-primary">Lưu gói dịch vụ</button>
-    </div>
-  </form>
-`;
+    </form>`;
 }
 
-export function saveServiceModal(form, existingId) {
-  const db = window.GDX_DB;
-  if (existingId) {
-    const s = db.services.find((x) => x.service_id === existingId);
-    if (s) {
-      s.title = form.title.value;
-      s.category_id = Number(form.category_id.value);
-      s.pricing_type = form.pricing_type.value;
-      s.price = Number(form.price.value);
-      s.estimated_duration = Number(form.estimated_duration.value);
-    }
-  } else {
-    db.services.push({
-      service_id: Math.max(...db.services.map((x) => x.service_id)) + 1,
-      category_id: Number(form.category_id.value),
-      title: form.title.value,
-      image_url: "/assets/service-laundry.jpg",
-      pricing_type: form.pricing_type.value,
-      price: Number(form.price.value),
-      estimated_duration: Number(form.estimated_duration.value),
-      is_active: true,
-    });
-  }
-  closeModal();
-  showToast("Đã lưu thông tin gói dịch vụ!");
-  if (state.currentScreen === "3.2") go("3.2");
+export function saveServiceModal(form, id) {
+  const field = form.elements;
+  const payload = { title: field.title.value.trim(), description: field.description.value.trim(),
+    category_id: field.category_id.value, pricing_type: field.pricing_type.value,
+    price: field.price.value, estimated_duration: field.estimated_duration.value };
+  return saveAdminListRecord({
+    table: "services", idField: "service_id", id, receipt: "service",
+    form, key: managementKey("service", id ?? undefined), screen: "3.2", close: true,
+    method: id == null ? "POST" : "PATCH", path: id == null ? "/api/admin/services" : `/api/admin/services/${encodeURIComponent(id)}`,
+    payload, matches: row => row.title === payload.title && sameId(row.category_id, payload.category_id) &&
+      row.pricing_type === payload.pricing_type && Number(row.price) === Number(payload.price) &&
+      Number(row.estimated_duration) === Number(payload.estimated_duration) && row.description === payload.description,
+    message: "Đã lưu dịch vụ."
+  });
 }
+
 
 // 3.8: Chi tiết Hồ sơ KYC & Duyệt Thợ
 export function renderModal_3_8(el, params = {}) {
   const db = window.GDX_DB;
-  const p =
-    db.worker_profiles.find(
-      (x) => x.worker_id === (params.workerId || 204),
-    ) || db.worker_profiles[3];
-  const u = db.users.find((x) => x.user_id === p.user_id);
+  const worker = canViewManagementPortal(3) && (db.worker_profiles || []).find((item) => sameId(item.worker_id, params.workerId));
+  const business = canViewManagementPortal(3) && (db.business_profiles || []).find((item) => sameId(item.business_id, params.businessId));
+  const profile = business || worker;
+  const u = (db.users || []).find((item) => sameId(item.user_id, profile?.user_id));
+  if (!profile || state.bootstrapLoadStatus !== "loaded") {
+    return renderMissingAdminRecord(el);
+  }
+  if (business) {
+    el.innerHTML = `
+      <div class="modal-header">
+        <h2 class="modal-title">Hồ sơ Công ty Đối tác</h2>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body form-stack">
+        <strong>${escapeHtml(business.business_name)}</strong>
+        <div class="field-hint">Mã số thuế ${escapeHtml(business.tax_code || "—")}</div>
+        <div class="field-hint">Địa chỉ ${escapeHtml(business.address || "—")}</div>
+        <div class="field-hint">SĐT ${escapeHtml(business.phone_number || u?.phone_number || "—")}</div>
+        <div class="field-hint">Trạng thái KYC ${escapeHtml(formatStatusLabel(business.verification_status) || "—")}</div>
+        <div class="field-hint">Tài khoản ${u?.is_active === true ? "Đang hoạt động" : u?.is_active === false ? "Đã khóa" : "Thiếu tài khoản liên kết"}</div>
+        <p>${escapeHtml(business.description || "")}</p>
+      </div>
+      ${kycReviewForm("business", business.business_id, business.verification_status)}`;
+    return;
+  }
+  const p = worker;
 
   el.innerHTML = `
   <div class="modal-header">
@@ -1238,168 +1390,223 @@ export function renderModal_3_8(el, params = {}) {
   </div>
   <div class="modal-body form-stack">
     <div style="display:flex; align-items:center; gap:14px;">
-      <img src="${p.avatar_url}" alt="Avatar" class="worker-avatar-lg">
+      <img src="${escapeHtml(p.avatar_url || "/assets/worker-lan.jpg")}" alt="Avatar" class="worker-avatar-lg">
       <div>
-        <strong style="font-size:17px;">${u ? u.full_name : ""}</strong>
-        <div class="field-hint num">Số CCCD: <strong>${p.id_card_number}</strong> · SĐT: ${u ? u.phone_number : ""}</div>
+        <strong style="font-size:17px;">${escapeHtml(u?.full_name || `Thợ #${shortCode(p.worker_id)}`)}</strong>
+        <div class="field-hint num">Số CCCD: <strong>${escapeHtml(p.id_card_number || "—")}</strong> · SĐT: ${escapeHtml(u?.phone_number || "—")}</div>
+        <div class="field-hint">Trạng thái KYC ${escapeHtml(formatStatusLabel(p.verification_status) || "—")}</div>
       </div>
     </div>
     <div class="panel-subtle">
       <strong>Kinh nghiệm chuyên môn khai báo:</strong>
-      <p class="field-hint" style="margin-top:4px;">${p.info}</p>
+      <p class="field-hint" style="margin-top:4px;">${escapeHtml(p.info || "Chưa khai báo.")}</p>
     </div>
   </div>
-  <div class="modal-footer">
-    <button type="button" class="btn btn-danger" onclick="GDXApp.updateWorkerKyc(${p.worker_id}, 'rejected')">Từ chối hồ sơ (rejected)</button>
-    <button type="button" class="btn btn-primary" onclick="GDXApp.updateWorkerKyc(${p.worker_id}, 'verified')">Phê duyệt chính thức (verified) &rarr;</button>
-  </div>
+  ${kycReviewForm("worker", p.worker_id, p.verification_status)}
 `;
+}
+
+function kycReviewForm(kind, id, status) {
+  const key = kycKey(kind, id);
+  const handler = kind === "worker" ? "updateWorkerKyc" : "verifyBusinessKyc";
+  const button = (target, label, style) => target === status ? "" : `
+    <button type="button" class="btn ${style}" data-admin-write data-pending-action="${escapeHtml(key)}" onclick="GDXApp.${handler}(${inlineIdentifier(id)}, '${target}', this.form)">${label}</button>`;
+  return `<form onsubmit="event.preventDefault()">
+    <div class="modal-body form-stack">
+      <div class="v3-profile-field">
+        <label for="adminKycReason">Lý do xét duyệt (không bắt buộc)</label>
+        <input id="adminKycReason" name="reason" class="v3-profile-input" maxlength="500">
+      </div>
+      ${adminFeedback(key)}
+    </div>
+    <div class="modal-footer">
+      ${button("rejected", "Từ chối hồ sơ", "btn-danger")}
+      ${button("verified", "Phê duyệt hồ sơ", "btn-primary")}
+    </div>
+  </form>`;
 }
 
 // 3.9: Xử lý Phiếu Hỗ trợ (Support Ticket Detail)
-export function renderModal_3_9(el, params = {}) {
+function ticketPaths(ticketId, part = "messages") {
+  return `/api/tickets/${encodeURIComponent(ticketId)}/${part}`;
+}
+
+async function readAdminTicket(ticketId) {
+  const { response, data } = await apiRequestWithResponse(ticketPaths(ticketId), { cache: "no-store" });
+  if (!response?.ok || data?.ok !== true || !sameId(data.ticket?.ticket_id, ticketId) ||
+      !Array.isArray(data.messages) || !data.messages.every(row => sameId(row.ticket_id, ticketId))) {
+    return { ok: false, error: data?.error || "Không thể đọc phiếu hỗ trợ." };
+  }
+  return { ok: true, data };
+}
+
+function storeAdminThread({ ticket, messages }) {
+  updateStoredRecord("support_tickets", "ticket_id", ticket);
   const db = window.GDX_DB;
-  const ticketId = params.ticketId || 701;
-  const t = (db.support_tickets || []).find(
-    (x) => Number(x.ticket_id) === Number(ticketId),
-  ) ||
-    db.support_tickets[0] || {
-      ticket_id: ticketId,
-      subject: "Phiếu hỗ trợ",
-      description: "",
-      status: "open",
-      priority: "medium",
-    };
-  const messages = (db.ticket_messages || []).filter(
-    (m) => Number(m.ticket_id) === Number(t.ticket_id),
-  );
+  db.ticket_messages = [...db.ticket_messages.filter(row => !sameId(row.ticket_id, ticket.ticket_id)), ...messages];
+}
 
-  el.innerHTML = `
-  <div class="modal-header">
-    <div>
-      <div class="modal-title">3.9. Xử lý Phiếu Hỗ trợ #${shortCode(t.ticket_id)}</div>
-      <div class="field-hint">Cập nhật support_tickets &amp; Trao đổi đối soát (ticket_messages)</div>
-    </div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="GDXApp.closeModal()">✕</button>
-  </div>
-  <div class="modal-body form-stack">
-    <div class="panel-subtle">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <strong>${t.subject}</strong>
-        ${priorityBadge(t.priority)}
-      </div>
-      <p class="field-hint" style="margin-top:6px; font-size:13.5px; line-height:1.5;">${t.description || "Không có mô tả chi tiết."}</p>
-      ${t.image_url ? `<div style="margin-top:10px;"><div class="field-hint" style="margin-bottom:4px;">Hình ảnh đính kèm:</div><img src="${t.image_url}" alt="Ảnh phiếu hỗ trợ" style="max-width:100%; max-height:220px; border-radius:8px; border:1px solid var(--color-border);"></div>` : ""}
-      <div class="field-hint" style="margin-top:8px; font-size:12px;">Đơn hàng: <strong>#${t.booking_id ? shortCode(t.booking_id) : "N/A"}</strong> · Ngày tạo: <strong>${formatDateTime(t.created_at || new Date().toISOString())}</strong></div>
-    </div>
+function currentTicketDraft(el) {
+  const ticket = el.querySelector("[data-ticket-status]")?.elements;
+  const reply = el.querySelector("[data-ticket-reply]")?.elements;
+  return { status: ticket?.status.value, priority: ticket?.priority.value,
+    content: reply?.reply_content.value, internal: reply?.is_internal.checked };
+}
 
-    <form onsubmit="event.preventDefault(); GDXApp.updateSupportTicket(${t.ticket_id}, this);">
-      <div class="form-row-2">
-        <div class="field-group">
-          <label class="field-label" for="admTkStatus">Trạng thái xử lý (ticket_status)</label>
-          <select id="admTkStatus" name="status" class="select">
-            <option value="open" ${t.status === "open" ? "selected" : ""}>Mới tiếp nhận (open)</option>
-            <option value="in_progress" ${t.status === "in_progress" ? "selected" : ""}>Đang xử lý (in_progress)</option>
-            <option value="resolved" ${t.status === "resolved" ? "selected" : ""}>Đã giải quyết (resolved)</option>
-            <option value="closed" ${t.status === "closed" ? "selected" : ""}>Đóng phiếu (closed)</option>
-          </select>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="admTkPrio">Mức độ ưu tiên (ticket_priority)</label>
-          <select id="admTkPrio" name="priority" class="select">
-            <option value="low" ${t.priority === "low" ? "selected" : ""}>Thấp (low)</option>
-            <option value="medium" ${t.priority === "medium" ? "selected" : ""}>Trung bình (medium)</option>
-            <option value="high" ${t.priority === "high" ? "selected" : ""}>Cao (high)</option>
-            <option value="urgent" ${t.priority === "urgent" ? "selected" : ""}>Khẩn cấp (urgent)</option>
-          </select>
-        </div>
-      </div>
-      <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-        <button type="submit" class="btn btn-secondary btn-sm">Cập nhật trạng thái</button>
-      </div>
-    </form>
+export async function renderModal_3_9(el, { ticketId, draft = {} } = {}) {
+  const session = adminSession();
+  if (ticketId == null || !isCurrentAdminSession(session)) return renderMissingAdminRecord(el);
+  el.innerHTML = `<div>${adminEditHeading("Phiếu hỗ trợ")}<div class="modal-body" role="status">Đang tải phiếu hỗ trợ…</div></div>`;
+  const loading = el.firstElementChild;
+  const result = await readAdminTicket(ticketId);
+  if (!isCurrentAdminSession(session) || !isCurrentForm(loading)) return;
+  if (result.ok) {
+    storeAdminThread(result.data);
+    renderTicketThread(el, result.data, draft);
+    return;
+  }
+  el.innerHTML = `${adminEditHeading("Phiếu hỗ trợ")}<div class="modal-body">
+    <p role="alert">${escapeHtml(result.error)}</p>
+    <button type="button" class="btn btn-secondary" onclick="GDXApp.openModal('3.9', {ticketId: ${inlineIdentifier(ticketId)}})">Tải lại phiếu</button>
+  </div>`;
+}
 
-    <div style="margin-top:12px;">
-      <strong style="font-size:14px; font-family:var(--font-heading);">Lịch sử trao đổi &amp; Ghi chú nội bộ (${messages.length}):</strong>
-      <div class="ticket-thread" style="margin-top:8px; display:flex; flex-direction:column; gap:10px;">
-        ${
-          messages.length === 0
-            ? '<div class="field-hint">Chưa có tin nhắn nào trong phiếu này.</div>'
-            : messages
-                .map((m) => {
-                  const isInternal = m.visibility === "internal";
-                  const sender = (db.users || []).find(
-                    (u) =>
-                      u.user_id === m.sender_id ||
-                      String(u.user_id) === String(m.sender_id),
-                  );
-                  const senderName = sender
-                    ? sender.full_name
-                    : m.sender_role === "admin"
-                      ? "Điều phối viên"
-                      : m.sender_role === "worker"
-                        ? "Đối tác thợ"
-                        : "Khách hàng";
-                  return `
-            <div class="ticket-msg-card ${isInternal ? "is-internal" : ""}" style="padding:10px 14px; border-radius:10px; border:1px solid ${isInternal ? "#fcd34d" : "var(--color-border)"}; background:${isInternal ? "#fffbeb" : "var(--color-surface)"};">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong style="font-size:13px;">${senderName}</strong>
-                  <span class="badge ${m.sender_role === "admin" ? "badge-info" : "badge-subtle"}" style="font-size:10.5px;">${m.sender_role || "user"}</span>
-                  ${isInternal ? '<span class="badge-internal-note" style="font-size:11px; font-weight:600; color:#b45309; background:#fef3c7; padding:2px 6px; border-radius:4px;">🔒 Ghi chú nội bộ</span>' : ""}
-                </div>
-                <span class="field-hint" style="font-size:11px;">${formatDateTime(m.created_at)}</span>
-              </div>
-              <div style="font-size:13.5px; line-height:1.5; color:var(--color-text);">${m.message_body || m.content || ""}</div>
-            </div>
-          `;
-                })
-                .join("")
-        }
+function renderTicketThread(el, { ticket, messages }, draft = {}) {
+  const db = window.GDX_DB;
+  const id = inlineIdentifier(ticket.ticket_id);
+  const key = managementKey("ticket", ticket.ticket_id);
+  const image = /^(?:https?:\/\/|\/(?!\/)|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(ticket.image_url || "")
+    ? ticket.image_url : "";
+  el.innerHTML = `${adminEditHeading(`Phiếu hỗ trợ #${shortCode(ticket.ticket_id)}`)}
+    <div class="modal-body form-stack">
+      <div class="panel-subtle">
+        <strong>${escapeHtml(ticket.subject)}</strong> ${priorityBadge(ticket.priority)}
+        <p style="white-space:pre-wrap">${escapeHtml(ticket.description || "—")}</p>
+        ${image ? `<img src="${escapeHtml(image)}" alt="Ảnh phiếu hỗ trợ" style="max-width:100%;max-height:220px;">` : ""}
+        <p class="field-hint">${escapeHtml(formatDateTime(ticket.created_at))}</p>
       </div>
-    </div>
-
-    <div style="margin-top:12px; padding:12px; border-radius:10px; background:var(--color-bg-subtle, #f8fafc); border:1px solid var(--color-border);">
-      <strong style="font-size:13px; margin-bottom:6px; display:block;">Gửi phản hồi hoặc thêm ghi chú nội bộ:</strong>
-      <form onsubmit="event.preventDefault(); GDXApp.sendTicketReply(${t.ticket_id}, this);">
-        <div class="field-group">
-          <textarea name="reply_content" class="textarea" rows="2" placeholder="Nhập câu trả lời gửi khách hàng hoặc ghi chú đối soát nội bộ..." required></textarea>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-          <label style="font-size:12.5px; display:flex; align-items:center; gap:6px; cursor:pointer; user-select:none;">
-            <input type="checkbox" name="is_internal" value="1">
-            <span>🔒 Đánh dấu <strong>Ghi chú nội bộ</strong> (Khách không nhìn thấy)</span>
+      <form data-ticket-status data-status="${escapeHtml(ticket.status)}" data-priority="${escapeHtml(ticket.priority)}"
+        onsubmit="event.preventDefault(); GDXApp.updateSupportTicket(${id}, this);">
+        <div class="form-row-2">
+          <label class="field-label">Trạng thái
+            <select name="status" class="select">${selectOptions(ticketStatuses, draft.status || ticket.status)}</select>
           </label>
-          <button type="submit" class="btn btn-primary btn-sm">Gửi phản hồi &rarr;</button>
+          <label class="field-label">Mức độ ưu tiên
+            <select name="priority" class="select">${selectOptions(ticketPriorities, draft.priority || ticket.priority)}</select>
+          </label>
         </div>
+        <button type="submit" class="btn btn-secondary btn-sm" data-admin-write data-pending-action="${escapeHtml(key)}">Cập nhật trạng thái</button>
+        ${adminFeedback(key)}
+      </form>
+      <section>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3>Lịch sử trao đổi (${messages.length})</h3>
+          <button type="button" class="btn btn-ghost btn-sm" data-pending-action="${escapeHtml(key)}" onclick="GDXApp.refreshAdminTicket(${id}, this)">Làm mới</button>
+        </div>
+        <div class="ticket-thread form-stack">
+          ${messages.map(row => {
+            const user = db.users.find(candidate => sameId(candidate.user_id, row.sender_id));
+            const internal = row.visibility === "internal";
+            return `<div class="ticket-msg-card panel-subtle ${internal ? "is-internal" : ""}">
+              <div><strong>${escapeHtml(user?.full_name || row.sender_role || "Người dùng")}</strong>
+                ${internal ? '<span class="badge badge-warning">Ghi chú nội bộ</span>' : ""}
+                <span class="field-hint">${escapeHtml(formatDateTime(row.created_at))}</span>
+              </div>
+              <p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(row.content || row.message_body)}</p>
+            </div>`;
+          }).join("") || '<p class="field-hint">Chưa có tin nhắn.</p>'}
+        </div>
+      </section>
+      <form class="panel-subtle form-stack" data-ticket-reply onsubmit="event.preventDefault(); GDXApp.sendAdminTicketReply(${id}, this);">
+        <label class="field-label">Phản hồi hỗ trợ
+          <textarea name="reply_content" class="textarea" rows="3" maxlength="5000" required>${escapeHtml(draft.content)}</textarea>
+        </label>
+        <label><input type="checkbox" name="is_internal" ${draft.internal ? "checked" : ""}> Ghi chú nội bộ</label>
+        <button type="submit" class="btn btn-primary btn-sm" data-admin-write data-pending-action="${escapeHtml(key)}">Gửi phản hồi</button>
+        ${adminFeedback(key)}
       </form>
     </div>
-  </div>
-  <div class="modal-footer">
-    <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Đóng</button>
-  </div>
-`;
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Đóng</button></div>`;
+  applyPendingActions(el);
 }
 
-export async function updateSupportTicket(ticketId, form) {
-  const status = form.status ? form.status.value : null;
-  const priority = form.priority ? form.priority.value : null;
-  const t = window.GDX_DB.support_tickets.find(
-    (x) => Number(x.ticket_id) === Number(ticketId),
-  );
-  if (t) {
-    if (status) t.status = status;
-    if (priority) t.priority = priority;
+export function refreshAdminTicket(ticketId, button) {
+  const el = button.closest("#modalInnerContent");
+  if (!isCurrentForm(button) || !el) return;
+  const session = adminSession();
+  if (!isCurrentAdminSession(session)) return;
+  const confirmationPending = el.querySelector("form[data-confirm-only]");
+  if (confirmationPending) {
+    showRequestError(confirmationPending.querySelector("[data-admin-error]"), "Dùng nút tải lại để xác nhận thay đổi đã lưu.");
+    return;
   }
-  await apiRequest(`/api/tickets/${ticketId}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({
-      status,
-      priority,
-      actor_id: state.activeUserId,
-    }),
+  return withPendingAction(managementKey("ticket", ticketId), "Đang tải trao đổi…", async () => {
+    const result = await readAdminTicket(ticketId);
+    if (!isCurrentAdminSession(session) || !isCurrentForm(button)) return;
+    if (!result.ok) {
+      showRequestError(el.querySelector("[data-ticket-reply] [data-admin-error]"), result.error);
+      return;
+    }
+    storeAdminThread(result.data);
+    renderTicketThread(el, result.data, currentTicketDraft(el));
   });
-  showToast(`Đã cập nhật phiếu hỗ trợ #${ticketId}`);
-  if (state.currentScreen === "3.4") go("3.4");
 }
 
+function saveTicketChange(ticketId, form, { part, method, payload, verified, confirmed, message, reply }) {
+  const el = form?.closest("#modalInnerContent");
+  return runAdminMutation({
+    form, key: managementKey("ticket", ticketId), method, path: ticketPaths(ticketId, part),
+    payload, matchesWrite: verified, message,
+    confirm: async receipt => {
+      const result = await readAdminTicket(ticketId);
+      if (!result.ok) return result;
+      return confirmed(result.data, receipt) ? result : { ok: false, error: "Nội dung phiếu đọc lại chưa khớp thay đổi." };
+    },
+    afterConfirm: (data, warning) => {
+      storeAdminThread(data);
+      if (warning && isCurrentForm(form)) return;
+      if (state.currentScreen === "3.4") go("3.4");
+      if (!el || !isCurrentForm(form)) return;
+      const draft = currentTicketDraft(el);
+      if (reply) {
+        if (draft.content?.trim() === payload.content && draft.internal === (payload.visibility === "internal")) {
+          draft.content = "";
+          draft.internal = false;
+        }
+      } else {
+        draft.status = undefined;
+        draft.priority = undefined;
+      }
+      renderTicketThread(el, data, draft);
+    }
+  });
+}
+
+export function updateSupportTicket(ticketId, form) {
+  const { elements, dataset } = form;
+  const payload = { status: elements.status.value, priority: elements.priority.value,
+    expected_status: dataset.status, expected_priority: dataset.priority };
+  const matches = ticket => sameId(ticket?.ticket_id, ticketId) && ticket.status === payload.status && ticket.priority === payload.priority;
+  return saveTicketChange(ticketId, form, {
+    part: "status", method: "PATCH", payload, verified: data => matches(data.ticket),
+    confirmed: data => matches(data.ticket), message: "Đã cập nhật phiếu hỗ trợ."
+  });
+}
+
+export function sendAdminTicketReply(ticketId, form) {
+  const content = form.elements.reply_content.value.trim();
+  if (!content) {
+    setAccessibleError(form.querySelector("[data-admin-error]"), "Vui lòng nhập nội dung phản hồi.");
+    return;
+  }
+  const visibility = form.elements.is_internal.checked ? "internal" : "public";
+  const actor = state.currentUser?.user_id ?? state.activeUserId;
+  const matches = row => row?.message_id != null && sameId(row.ticket_id, ticketId) &&
+    sameId(row.sender_id, actor) && row.content === content && row.visibility === visibility;
+  return saveTicketChange(ticketId, form, {
+    part: "messages", method: "POST", payload: { content, visibility },
+    verified: data => matches(data.message),
+    confirmed: (data, receipt) => data.messages.some(row => matches(row) && sameId(row.message_id, receipt.message?.message_id)),
+    message: visibility === "internal" ? "Đã lưu ghi chú nội bộ." : "Đã gửi phản hồi.", reply: true
+  });
+}

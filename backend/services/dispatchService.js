@@ -38,12 +38,17 @@ function hasLocalAvailability(db, workerId, booking) {
 
 function isLocalWorkerEligible(db, booking, workerId) {
   if (booking.worker_id != null && String(booking.worker_id) !== String(workerId)) return false;
+  const service = (db.services || []).find(row => String(row.service_id) === String(booking.service_id));
+  if (!service || service.is_active !== true) return false;
   const worker = (db.worker_profiles || []).find((row) => String(row.worker_id) === String(workerId));
   if (!worker || worker.is_available_online !== true || worker.verification_status !== "verified") return false;
   const user = (db.users || []).find((row) => String(row.user_id) === String(worker.user_id));
   if (!user || user.is_active === false) return false;
   const business = (db.business_profiles || []).find((row) => String(row.business_id) === String(worker.business_id));
-  if (business && business.verification_status !== "verified") return false;
+  if (worker.business_id != null) {
+    const account = business && (db.users || []).find((row) => String(row.user_id) === String(business.user_id));
+    if (business?.verification_status !== "verified" || account?.is_active !== true) return false;
+  }
   if (!(db.worker_services || []).some((row) =>
     String(row.worker_id) === String(workerId) && String(row.service_id) === String(booking.service_id))) return false;
   if (!(db.worker_areas || []).some((row) =>
@@ -53,18 +58,24 @@ function isLocalWorkerEligible(db, booking, workerId) {
 
 async function isSupabaseWorkerEligible(client, booking, workerId) {
   if (booking.worker_id != null && String(booking.worker_id) !== String(workerId)) return false;
-  const [{ data: worker }, { data: capability }, { data: area }] = await Promise.all([
+  const [{ data: worker }, { data: capability }, { data: area }, { data: service, error: serviceError }] = await Promise.all([
     client.from("worker_profiles").select("worker_id, user_id, business_id, verification_status, is_available_online").eq("worker_id", workerId).maybeSingle(),
     client.from("worker_services").select("worker_id").eq("worker_id", workerId).eq("service_id", booking.service_id).maybeSingle(),
-    client.from("worker_areas").select("worker_id").eq("worker_id", workerId).eq("ward_id", booking.ward_id).maybeSingle()
+    client.from("worker_areas").select("worker_id").eq("worker_id", workerId).eq("ward_id", booking.ward_id).maybeSingle(),
+    client.from("services").select("is_active").eq("service_id", booking.service_id).maybeSingle()
   ]);
-  if (!worker || worker.is_available_online !== true || worker.verification_status !== "verified" || !capability || !area) return false;
+  if (serviceError || service?.is_active !== true || !worker || worker.is_available_online !== true ||
+      worker.verification_status !== "verified" || !capability || !area) return false;
 
   const [{ data: user }, { data: business }] = await Promise.all([
     client.from("users").select("is_active").eq("user_id", worker.user_id).maybeSingle(),
-    worker.business_id == null ? Promise.resolve({ data: null }) : client.from("business_profiles").select("verification_status").eq("business_id", worker.business_id).maybeSingle()
+    worker.business_id == null ? Promise.resolve({ data: null }) : client.from("business_profiles").select("verification_status, user_id").eq("business_id", worker.business_id).maybeSingle()
   ]);
   if (!user || user.is_active === false || (worker.business_id != null && business?.verification_status !== "verified")) return false;
+  if (business) {
+    const { data: account, error } = await client.from("users").select("is_active").eq("user_id", business.user_id).maybeSingle();
+    if (error || account?.is_active !== true) return false;
+  }
 
   const scheduled = new Date(booking.scheduled_time);
   if (!Number.isFinite(scheduled.getTime())) return false;
@@ -107,4 +118,4 @@ async function getSupabaseEligibleWorkers(client, booking) {
   return eligible;
 }
 
-module.exports = { getLocalEligibleWorkers, getSupabaseEligibleWorkers, isBroadcastBooking, isWorkerEligibleForBooking };
+module.exports = { getLocalEligibleWorkers, getSupabaseEligibleWorkers, isBroadcastBooking, isLocalWorkerEligible, isWorkerEligibleForBooking };

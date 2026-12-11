@@ -1,47 +1,44 @@
 const crypto = require("crypto");
 const { getAppEnvironment } = require("../config/env");
 const { parseBody, sendJson } = require("../utils/http");
-const { requireAuthAsync } = require("../middleware/auth");
+const { requireAuthAsync, requireCurrentAccount } = require("../middleware/auth");
 const { saveLocalDb } = require("../db/localStore");
-const { logAudit } = require("../services/auditService");
+const { respond, readRecord, saveChange } = require("../services/adminPersistence");
 
 // In-memory runtime fallback if Production Mode Supabase hasn't run monitoring_analytics_migration.sql yet
 const runtimeErrors = [];
-const runtimeEvents = [];
 const MAX_RUNTIME_ITEMS = 500;
 
 function computeFingerprint(source, message, screen) {
   return `${source || "frontend"}:${String(message || "unknown").slice(0, 120)}:${screen || "global"}`;
 }
 
-function buildErrorSummary(errors, totalSessions) {
-  const list = Array.isArray(errors) ? errors : [];
-  const open = list.filter((e) => e.status !== "resolved").length;
-  const resolved = list.filter((e) => e.status === "resolved").length;
-  const fatal = list.filter((e) => e.severity === "fatal" || e.severity === "error").length;
-  const byEnvironment = {};
-  const bySource = {};
-  list.forEach((e) => {
-    const env = e.environment || "development";
-    const src = e.source || "frontend";
-    byEnvironment[env] = (byEnvironment[env] || 0) + 1;
-    bySource[src] = (bySource[src] || 0) + 1;
-  });
-  const sessions = Math.max(1, totalSessions || 1);
-  const openOccurrences = list
-    .filter((e) => e.status !== "resolved")
-    .reduce((sum, e) => sum + Number(e.occurrences || 1), 0);
-  const crashFreeRate = Math.max(0, Math.min(100, Number((((sessions - Math.min(sessions, openOccurrences)) / sessions) * 100).toFixed(1))));
+function recordKind(row) {
+  if (/^(err|evt)-seed-/.test(row.error_id || row.event_id || "")) return "fixture";
+  if (row.metadata?.demo === true) return "demo";
+  if (row.metadata?.simulated === true) return "simulated";
+  return "collected";
+}
 
-  return {
-    total: list.length,
-    open,
-    resolved,
-    fatal,
-    crash_free_rate: crashFreeRate,
-    by_environment: byEnvironment,
-    by_source: bySource
-  };
+function telemetryUnavailable(res, error) {
+  const status = ["42P01", "PGRST205"].includes(error?.code) ? 503 : 500;
+  sendJson(res, status, { ok: false, error: "Không thể đọc dữ liệu giám sát từ máy chủ." });
+  return true;
+}
+
+function buildErrorSummary(list) {
+  const open = list.filter((entry) => entry.status !== "resolved").length;
+  const fatal = list.filter((entry) => ["fatal", "error"].includes(entry.severity)).length;
+  const byEnvironment = Object.create(null);
+  const bySource = Object.create(null);
+  for (const entry of list) {
+    const environment = entry.environment || "development";
+    const source = entry.source || "frontend";
+    byEnvironment[environment] = (byEnvironment[environment] || 0) + 1;
+    bySource[source] = (bySource[source] || 0) + 1;
+  }
+  return { total: list.length, open, resolved: list.length - open, fatal,
+    by_environment: byEnvironment, by_source: bySource, crash_free_rate: null };
 }
 
 function buildAnalyticsSummary(events) {
@@ -88,16 +85,16 @@ function buildAnalyticsSummary(events) {
     .slice(0, 8)
     .map(([event_name, count]) => ({ event_name, count }));
 
-  const pageViewCount = Math.max(funnelSessions.page_view.size, eventCounts.page_view || 0);
+  const pageViewCount = funnelSessions.page_view.size;
+  let reached = funnelSessions.page_view;
   const funnel = [
-    { step: "page_view", label: "Truy cập trang", count: funnelSessions.page_view.size || eventCounts.page_view || 0 },
-    { step: "booking_wizard_start", label: "Mở đặt lịch (1.2)", count: funnelSessions.booking_wizard_start.size || eventCounts.booking_wizard_start || 0 },
-    { step: "booking_created", label: "Tạo đơn thành công", count: funnelSessions.booking_created.size || eventCounts.booking_created || 0 },
-    { step: "payment_confirmed", label: "Thanh toán VietQR", count: funnelSessions.payment_confirmed.size || eventCounts.payment_confirmed || 0 }
-  ].map((item) => ({
-    ...item,
-    rate: pageViewCount > 0 ? Number(((item.count / pageViewCount) * 100).toFixed(1)) : 0
-  }));
+    ["page_view", "Truy cập trang"], ["booking_wizard_start", "Mở đặt lịch"],
+    ["booking_created", "Tạo đơn thành công"], ["payment_confirmed", "Thanh toán VietQR"]
+  ].map(([step, label]) => {
+    reached = new Set([...reached].filter(session => funnelSessions[step].has(session)));
+    const count = reached.size;
+    return { step, label, count, rate: pageViewCount ? Number((count / pageViewCount * 100).toFixed(1)) : 0 };
+  });
 
   const recentEvents = [...list]
     .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
@@ -118,14 +115,16 @@ function buildAnalyticsSummary(events) {
 
 async function recordErrorLog(ctx, payload) {
   const { req, searchParams, isProd, db, client } = ctx;
-  const environment = payload.environment || getAppEnvironment(req, searchParams);
+  const environment = getAppEnvironment(req, searchParams);
   const source = payload.source === "backend" ? "backend" : "frontend";
   const severity = ["fatal", "error", "warning", "info"].includes(payload.severity) ? payload.severity : "error";
   const message = String(payload.message || "Unknown runtime error").trim().slice(0, 500);
   const stack = payload.stack ? String(payload.stack).slice(0, 4000) : null;
   const screen = payload.screen ? String(payload.screen).slice(0, 40) : null;
   const url = payload.url ? String(payload.url).slice(0, 300) : null;
-  const fingerprint = computeFingerprint(source, message, screen);
+  const kind = recordKind(payload);
+  const baseFingerprint = computeFingerprint(source, message, screen);
+  const fingerprint = kind === "collected" ? baseFingerprint : `${kind}:${baseFingerprint}`;
   const nowIso = new Date().toISOString();
 
   if (isProd && client) {
@@ -231,6 +230,14 @@ async function handleMonitoringRoutes(ctx) {
       sendJson(res, 400, { ok: false, error: "Thiếu thông tin message lỗi." });
       return true;
     }
+    if (recordKind({ metadata: body.metadata }) !== "collected") {
+      if (isProd || ctx.config?.appEnv === "production") {
+        return respond(ctx, 403, { error: "Mô phỏng lỗi chỉ có trong môi trường kiểm thử." });
+      }
+      const admin = await requireAuthAsync(req, res, client, ["admin"]);
+      if (!admin || !(await requireCurrentAccount(ctx, admin))) return true;
+    }
+    if (isProd && !client) return respond(ctx, 503, { error: "Không thể lưu dữ liệu giám sát." });
     const entry = await recordErrorLog(ctx, {
       source: body.source || "frontend",
       severity: body.severity || "error",
@@ -243,109 +250,57 @@ async function handleMonitoringRoutes(ctx) {
       user_agent: body.user_agent || req.headers["user-agent"],
       metadata: body.metadata
     });
-    sendJson(res, 201, { ok: true, error_log: entry });
+    sendJson(res, 201, { ok: true, source: runtimeErrors.includes(entry) ? "runtime" : isProd ? "supabase" : "local_store", error_log: entry });
     return true;
   }
 
-  // GET /api/admin/monitoring/errors — Dashboard Crashlytics cho Admin
   if (method === "GET" && pathname === "/api/admin/monitoring/errors") {
-    const adminUser = await requireAuthAsync(req, res, client, ["admin"]);
-    if (!adminUser) return true;
-
-    let errors = [];
-    let totalSessions = 1;
-    if (isProd && client) {
-      try {
-        const [{ data: errRows, error: errQ }, { data: evtRows }] = await Promise.all([
-          client.from("error_logs").select("*").order("last_seen_at", { ascending: false }).limit(100),
-          client.from("analytics_events").select("session_id").limit(500)
-        ]);
-        if (!errQ && Array.isArray(errRows)) {
-          errors = errRows;
-          totalSessions = new Set((evtRows || []).map((e) => e.session_id).filter(Boolean)).size || 1;
-        } else {
-          errors = runtimeErrors;
-          totalSessions = new Set(runtimeEvents.map((e) => e.session_id).filter(Boolean)).size || 1;
-        }
-      } catch (_) {
-        errors = runtimeErrors;
-      }
-    } else {
-      errors = [...((db && db.error_logs) || [])].sort((a, b) =>
-        String(b.last_seen_at || "").localeCompare(String(a.last_seen_at || ""))
-      );
-      totalSessions = new Set(((db && db.analytics_events) || []).map((e) => e.session_id).filter(Boolean)).size || 1;
-    }
-
-    sendJson(res, 200, {
-      ok: true,
-      summary: buildErrorSummary(errors, totalSessions),
-      errors
-    });
+    const admin = await requireAuthAsync(req, res, client, ["admin"]);
+    if (!admin || !(await requireCurrentAccount(ctx, admin))) return true;
+    const { data, error } = isProd
+      ? await client.from("error_logs").select("*").eq("environment", "production").order("last_seen_at", { ascending: false }).limit(100)
+      : { data: db.error_logs || [] };
+    if (error) return telemetryUnavailable(res, error);
+    const errors = [...data].sort((a, b) => String(b.last_seen_at).localeCompare(String(a.last_seen_at)))
+      .map(row => ({ ...row, record_kind: recordKind(row) }))
+      .filter(row => !isProd || row.record_kind === "collected");
+    sendJson(res, 200, { ok: true, source: isProd ? "supabase" : "local_store", errors,
+      summary: buildErrorSummary(errors.filter(row => row.record_kind === "collected")) });
     return true;
   }
 
-  // PATCH /api/admin/monitoring/errors/:id/resolve — Đánh dấu đã xử lý / mở lại lỗi
   const resolveMatch = pathname.match(/^\/api\/admin\/monitoring\/errors\/([^/]+)\/resolve$/);
   if (method === "PATCH" && resolveMatch) {
-    const adminUser = await requireAuthAsync(req, res, client, ["admin"]);
-    if (!adminUser) return true;
-
-    const errorId = decodeURIComponent(resolveMatch[1]);
-    const body = await parseBody(req);
-    const nextStatus = body.status === "open" ? "open" : "resolved";
-    const nowIso = new Date().toISOString();
-
-    if (isProd && client) {
-      try {
-        const { data: upd, error: updErr } = await client
-          .from("error_logs")
-          .update({
-            status: nextStatus,
-            resolved_by: nextStatus === "resolved" ? adminUser.user_id : null,
-            resolved_at: nextStatus === "resolved" ? nowIso : null
-          })
-          .eq("error_id", errorId)
-          .select()
-          .maybeSingle();
-        if (!updErr && upd) {
-          await logAudit(null, {
-            actor_id: adminUser.user_id,
-            action: nextStatus === "resolved" ? "RESOLVE_ERROR" : "REOPEN_ERROR",
-            target_entity: "error_logs",
-            target_id: errorId,
-            details: { status: nextStatus },
-            isProd: true,
-            client
-          });
-          sendJson(res, 200, { ok: true, error_log: upd });
-          return true;
-        }
-      } catch (_) {}
+    const admin = await requireAuthAsync(req, res, client, ["admin"]);
+    if (!admin || !(await requireCurrentAccount(ctx, admin))) return true;
+    let body;
+    try {
+      body = await parseBody(req);
+    } catch {
+      return respond(ctx, 400, { error: "Nội dung request không hợp lệ." });
     }
-
-    const list = db ? (db.error_logs || []) : runtimeErrors;
-    const item = list.find((e) => String(e.error_id) === String(errorId));
-    if (!item) {
-      sendJson(res, 404, { ok: false, error: "Không tìm thấy bản ghi lỗi." });
-      return true;
+    const next = body?.status;
+    if (!["resolved", "open"].includes(next)) {
+      return respond(ctx, 400, { error: "Trạng thái xử lý lỗi không hợp lệ." });
     }
-    item.status = nextStatus;
-    item.resolved_by = nextStatus === "resolved" ? adminUser.user_id : null;
-    item.resolved_at = nextStatus === "resolved" ? nowIso : null;
-    if (db) {
-      logAudit(db, {
-        actor_id: adminUser.user_id,
-        action: nextStatus === "resolved" ? "RESOLVE_ERROR" : "REOPEN_ERROR",
-        target_entity: "error_logs",
-        target_id: errorId,
-        details: { status: nextStatus },
-        isProd: false
-      });
-      saveLocalDb(db);
+    const { data: item, error } = await readRecord(ctx, "error_logs", "error_id", resolveMatch[1]);
+    if (error) return telemetryUnavailable(res, error);
+    if (!item || (isProd && (recordKind(item) !== "collected" || item.environment !== "production"))) {
+      return respond(ctx, 404, { error: "Không tìm thấy bản ghi lỗi." });
     }
-    sendJson(res, 200, { ok: true, error_log: item });
-    return true;
+    if (body.expected_status !== undefined && body.expected_status !== item.status) {
+      return respond(ctx, 409, { code: "CONFLICT", error: "Trạng thái lỗi đã thay đổi. Vui lòng làm mới." });
+    }
+    const resolved = next === "resolved";
+    const { status, data, ...failure } = await saveChange(ctx, {
+      table: "error_logs", key: "error_id", current: item, previous: item.status, precondition: "status",
+      changes: { status: next, resolved_by: resolved ? admin.user_id : null, resolved_at: resolved ? new Date().toISOString() : null },
+      audit: {
+        actor_id: admin.user_id, action: resolved ? "RESOLVE_ERROR" : "REOPEN_ERROR", target_entity: "error_logs",
+        target_id: item.error_id, details: { old_status: item.status, status: next }
+      }
+    });
+    return respond(ctx, status, data ? { error_log: data } : failure);
   }
 
   // POST /api/analytics/events — Ghi nhận sự kiện hành vi người dùng
@@ -371,6 +326,10 @@ async function handleMonitoringRoutes(ctx) {
       metadata: body.metadata && typeof body.metadata === "object" ? body.metadata : {},
       created_at: nowIso
     };
+    if ((isProd || ctx.config?.appEnv === "production") && recordKind(newEvent) !== "collected") {
+      return respond(ctx, 403, { error: "Sự kiện mô phỏng chỉ có trong môi trường kiểm thử." });
+    }
+    if (isProd && !client) return respond(ctx, 503, { error: "Không thể lưu sự kiện Analytics." });
 
     if (isProd && client) {
       try {
@@ -384,10 +343,7 @@ async function handleMonitoringRoutes(ctx) {
           return true;
         }
       } catch (_) {}
-      runtimeEvents.unshift(newEvent);
-      if (runtimeEvents.length > MAX_RUNTIME_ITEMS) runtimeEvents.pop();
-      sendJson(res, 201, { ok: true, event: newEvent });
-      return true;
+      return respond(ctx, 503, { error: "Không thể lưu sự kiện Analytics." });
     }
 
     const list = (db.analytics_events ??= []);
@@ -398,31 +354,16 @@ async function handleMonitoringRoutes(ctx) {
     return true;
   }
 
-  // GET /api/admin/analytics/summary — Dashboard Analytics cho Admin
   if (method === "GET" && pathname === "/api/admin/analytics/summary") {
-    const adminUser = await requireAuthAsync(req, res, client, ["admin"]);
-    if (!adminUser) return true;
-
-    let events = [];
-    if (isProd && client) {
-      try {
-        const { data, error } = await client
-          .from("analytics_events")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(500);
-        events = !error && Array.isArray(data) ? data : runtimeEvents;
-      } catch (_) {
-        events = runtimeEvents;
-      }
-    } else {
-      events = (db && db.analytics_events) || [];
-    }
-
-    sendJson(res, 200, {
-      ok: true,
-      summary: buildAnalyticsSummary(events)
-    });
+    const admin = await requireAuthAsync(req, res, client, ["admin"]);
+    if (!admin || !(await requireCurrentAccount(ctx, admin))) return true;
+    const { data, error } = isProd
+      ? await client.from("analytics_events").select("*").eq("environment", "production").order("created_at", { ascending: false }).limit(500)
+      : { data: db.analytics_events || [] };
+    if (error) return telemetryUnavailable(res, error);
+    const events = data.filter(event => recordKind(event) === "collected");
+    sendJson(res, 200, { ok: true, source: isProd ? "supabase" : "local_store", excluded_records: data.length - events.length,
+      summary: buildAnalyticsSummary(events) });
     return true;
   }
 

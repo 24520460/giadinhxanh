@@ -1,0 +1,1030 @@
+{
+  "date": "2026-12-10",
+  "branch": "feat/hai-admin-business",
+  "baselineCommit": "6186aeda7a66da170ee7182e41710efc7e27defb",
+  "environment": {
+    "browser": "Chrome/158.0.8127.108",
+    "node": "v24.21.0",
+    "npm": "11.19.0",
+    "binding": "127.0.0.1",
+    "functional": "isolated fixture accounts with numeric and UUID domain IDs",
+    "supabase": "in-memory client with error injection"
+  },
+  "mainLocalStore": {
+    "path": "backend/data/local-db.json",
+    "before": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F",
+    "after": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F"
+  },
+  "summary": {
+    "prompt3LocalStore": {
+      "passed": 32,
+      "total": 32
+    },
+    "prompt3MockSupabase": {
+      "passed": 7,
+      "total": 7
+    },
+    "prompt2Rerun": {
+      "passed": 29,
+      "total": 29
+    },
+    "regressionComparable": {
+      "passed": 48,
+      "total": 55
+    },
+    "fullIntegration": {
+      "passed": 8,
+      "total": 12
+    },
+    "fullApi": {
+      "passed": 24,
+      "total": 29
+    }
+  },
+  "prompt3LocalStore": [
+    {
+      "mode": "numeric-local",
+      "browser": "Chrome/158.0.8127.108",
+      "passed": 16,
+      "total": 16,
+      "pageErrors": [],
+      "results": [
+        {
+          "name": "P3-01 Dashboard paid revenue, total, status filter, search, reload",
+          "pass": true,
+          "detail": {
+            "bookings": 12,
+            "pending": 3,
+            "paidMatches": true,
+            "reload": true
+          }
+        },
+        {
+          "name": "P3-02 Exact details, parties, price, history, reopen and 404",
+          "pass": true,
+          "detail": {
+            "exact": true,
+            "notFound": 404
+          }
+        },
+        {
+          "name": "P3-03 Admin role and HTTP 400, 401, 403, 404, 409",
+          "pass": true,
+          "detail": {
+            "anonymous": 401,
+            "roleDenials": 12,
+            "badInput": 400,
+            "missing": 404,
+            "invalidTransition": 400,
+            "stale": 409
+          }
+        },
+        {
+          "name": "P3-04 Paid cancellation blocked and Worker eligibility enforced",
+          "pass": true,
+          "detail": {
+            "payment": 409,
+            "workerUnavailable": 409,
+            "workerAvailable": 200
+          }
+        },
+        {
+          "name": "P3-05 Booking pending guard, reason, history, completion notice and reload",
+          "pass": true,
+          "detail": {
+            "writes": 1,
+            "status": "completed",
+            "actor": true,
+            "notification": true,
+            "reload": true
+          }
+        },
+        {
+          "name": "P3-06 Booking write 500, 503, 200 ok:false and network failures preserve input",
+          "pass": true,
+          "detail": {
+            "errors": [
+              500,
+              503,
+              "200 ok:false",
+              "network"
+            ],
+            "inputRetained": true
+          }
+        },
+        {
+          "name": "P3-07 Write persisted and failed read-back. Retry uses GET only",
+          "pass": true,
+          "detail": {
+            "writes": 1,
+            "retry": "GET"
+          }
+        },
+        {
+          "name": "P3-08 Worker reject and approve, reason, exact scope and eligibility",
+          "pass": true,
+          "detail": {
+            "failure": 500,
+            "verified": true,
+            "rejected": true,
+            "eligibility": true,
+            "otherProfile": true
+          }
+        },
+        {
+          "name": "P3-09 Business reject and approve, scope, reload and Worker eligibility",
+          "pass": true,
+          "detail": {
+            "businessScope": "rejected",
+            "reload": "verified",
+            "eligibility": true,
+            "otherProfile": true
+          }
+        },
+        {
+          "name": "P3-10 Slow Business lock, prior session denied, unlock and new login",
+          "pass": true,
+          "detail": {
+            "writes": 2,
+            "lockedLogin": 403,
+            "priorSession": [
+              403,
+              403,
+              403,
+              403
+            ],
+            "unlockedLogin": 200,
+            "retainedKyc": true
+          }
+        },
+        {
+          "name": "P3-11 Dashboard empty, 503 and recovery from server",
+          "pass": true,
+          "detail": {
+            "empty": true,
+            "error": 503,
+            "recovered": true
+          }
+        },
+        {
+          "name": "P3-12 Delayed response ignored after close and account switch",
+          "pass": true,
+          "detail": {
+            "closeReopen": true,
+            "accountSwitch": true
+          }
+        },
+        {
+          "name": "P3-13 Fresh Local Store process and true audit for all actions",
+          "pass": true,
+          "detail": {
+            "freshProcess": true,
+            "actions": 5,
+            "actor": true,
+            "target": true,
+            "oldNew": true,
+            "reason": true,
+            "timestamp": true
+          }
+        },
+        {
+          "name": "P3-14 No browser JavaScript errors",
+          "pass": true
+        },
+        {
+          "name": "P3-15 Local Store write failure does not publish booking, history or audit",
+          "pass": true,
+          "detail": {
+            "status": 500,
+            "bookingUnchanged": true,
+            "historyUnchanged": true,
+            "auditUnchanged": true
+          }
+        },
+        {
+          "name": "P3-16 Switch accounts while booking write pending ignores old write response",
+          "pass": true,
+          "detail": {
+            "serverApplied": true,
+            "newSessionNotUpdated": true
+          }
+        }
+      ]
+    },
+    {
+      "mode": "uuid-local",
+      "browser": "Chrome/158.0.8127.108",
+      "passed": 16,
+      "total": 16,
+      "pageErrors": [],
+      "results": [
+        {
+          "name": "P3-01 Dashboard paid revenue, total, status filter, search, reload",
+          "pass": true,
+          "detail": {
+            "bookings": 12,
+            "pending": 3,
+            "paidMatches": true,
+            "reload": true
+          }
+        },
+        {
+          "name": "P3-02 Exact details, parties, price, history, reopen and 404",
+          "pass": true,
+          "detail": {
+            "exact": true,
+            "notFound": 404
+          }
+        },
+        {
+          "name": "P3-03 Admin role and HTTP 400, 401, 403, 404, 409",
+          "pass": true,
+          "detail": {
+            "anonymous": 401,
+            "roleDenials": 12,
+            "badInput": 400,
+            "missing": 404,
+            "invalidTransition": 400,
+            "stale": 409
+          }
+        },
+        {
+          "name": "P3-04 Paid cancellation blocked and Worker eligibility enforced",
+          "pass": true,
+          "detail": {
+            "payment": 409,
+            "workerUnavailable": 409,
+            "workerAvailable": 200
+          }
+        },
+        {
+          "name": "P3-05 Booking pending guard, reason, history, completion notice and reload",
+          "pass": true,
+          "detail": {
+            "writes": 1,
+            "status": "completed",
+            "actor": true,
+            "notification": true,
+            "reload": true
+          }
+        },
+        {
+          "name": "P3-06 Booking write 500, 503, 200 ok:false and network failures preserve input",
+          "pass": true,
+          "detail": {
+            "errors": [
+              500,
+              503,
+              "200 ok:false",
+              "network"
+            ],
+            "inputRetained": true
+          }
+        },
+        {
+          "name": "P3-07 Write persisted and failed read-back. Retry uses GET only",
+          "pass": true,
+          "detail": {
+            "writes": 1,
+            "retry": "GET"
+          }
+        },
+        {
+          "name": "P3-08 Worker reject and approve, reason, exact scope and eligibility",
+          "pass": true,
+          "detail": {
+            "failure": 500,
+            "verified": true,
+            "rejected": true,
+            "eligibility": true,
+            "otherProfile": true
+          }
+        },
+        {
+          "name": "P3-09 Business reject and approve, scope, reload and Worker eligibility",
+          "pass": true,
+          "detail": {
+            "businessScope": "rejected",
+            "reload": "verified",
+            "eligibility": true,
+            "otherProfile": true
+          }
+        },
+        {
+          "name": "P3-10 Slow Business lock, prior session denied, unlock and new login",
+          "pass": true,
+          "detail": {
+            "writes": 2,
+            "lockedLogin": 403,
+            "priorSession": [
+              403,
+              403,
+              403,
+              403
+            ],
+            "unlockedLogin": 200,
+            "retainedKyc": true
+          }
+        },
+        {
+          "name": "P3-11 Dashboard empty, 503 and recovery from server",
+          "pass": true,
+          "detail": {
+            "empty": true,
+            "error": 503,
+            "recovered": true
+          }
+        },
+        {
+          "name": "P3-12 Delayed response ignored after close and account switch",
+          "pass": true,
+          "detail": {
+            "closeReopen": true,
+            "accountSwitch": true
+          }
+        },
+        {
+          "name": "P3-13 Fresh Local Store process and true audit for all actions",
+          "pass": true,
+          "detail": {
+            "freshProcess": true,
+            "actions": 5,
+            "actor": true,
+            "target": true,
+            "oldNew": true,
+            "reason": true,
+            "timestamp": true
+          }
+        },
+        {
+          "name": "P3-14 No browser JavaScript errors",
+          "pass": true
+        },
+        {
+          "name": "P3-15 Local Store write failure does not publish booking, history or audit",
+          "pass": true,
+          "detail": {
+            "status": 500,
+            "bookingUnchanged": true,
+            "historyUnchanged": true,
+            "auditUnchanged": true
+          }
+        },
+        {
+          "name": "P3-16 Switch accounts while booking write pending ignores old write response",
+          "pass": true,
+          "detail": {
+            "serverApplied": true,
+            "newSessionNotUpdated": true
+          }
+        }
+      ]
+    }
+  ],
+  "prompt3MockSupabase": {
+    "mode": "mock-supabase",
+    "results": [
+      {
+        "name": "P3-M01 Booking detail and persisted history; blocked write before any mutation",
+        "pass": true,
+        "detail": {
+          "detail": 200,
+          "write": 503,
+          "mutations": 0
+        }
+      },
+      {
+        "name": "P3-M02 Booking row and history read errors surfaced as HTTP 500",
+        "pass": true,
+        "detail": {
+          "bookingRead": 500,
+          "historyRead": 500
+        }
+      },
+      {
+        "name": "P3-M03 Worker KYC database read/update errors leave state and audit intact",
+        "pass": true,
+        "detail": {
+          "read": 500,
+          "update": 500,
+          "auditRows": 0
+        }
+      },
+      {
+        "name": "P3-M04 Worker/Business successful write captures actor, old and new state, basis",
+        "pass": true,
+        "detail": {
+          "worker": 200,
+          "business": 200,
+          "auditRows": 2,
+          "statusVerified": true
+        }
+      },
+      {
+        "name": "P3-M05 audit insert error reports separately that the write was applied",
+        "pass": true,
+        "detail": {
+          "http": 500,
+          "profileSaved": true,
+          "auditSaved": false
+        }
+      },
+      {
+        "name": "P3-M06 Business lock checks database owner, stale state and existing session",
+        "pass": true,
+        "detail": {
+          "lock": 200,
+          "stale": 409,
+          "existingSession": 403,
+          "unlock": 200
+        }
+      },
+      {
+        "name": "P3-M07 Supabase client unavailable and current account query failure",
+        "pass": true,
+        "detail": {
+          "unavailable": 503,
+          "currentAccountRead": 500
+        }
+      }
+    ]
+  },
+  "prompt2Rerun": [
+    {
+      "mode": "numeric-local",
+      "browser": "Chrome/158.0.8127.108",
+      "passed": 10,
+      "total": 10,
+      "pageErrors": [],
+      "results": [
+        {
+          "name": "Business A/B only receive owned records from bootstrap",
+          "pass": true,
+          "detail": [
+            {
+              "staff": 3,
+              "services": 3
+            },
+            {
+              "staff": 2,
+              "services": 3
+            }
+          ]
+        },
+        {
+          "name": "Scoped bootstrap requires Business role",
+          "pass": true,
+          "detail": [
+            401,
+            403
+          ]
+        },
+        {
+          "name": "Business pages deny anonymous and Customer sessions",
+          "pass": true,
+          "detail": {
+            "anonymousScreen": "0.1",
+            "customerScreen": "1.1"
+          }
+        },
+        {
+          "name": "Business A numeric or UUID lists, KPIs, Worker modal and exact products",
+          "pass": true,
+          "detail": {
+            "staff": 3,
+            "services": 3,
+            "bookings": 6,
+            "revenueMatches": true,
+            "selectedServices": 3,
+            "fields": 9
+          }
+        },
+        {
+          "name": "Account switch ignores delayed Business A response",
+          "pass": true,
+          "detail": {
+            "before": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "after": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "retainedCurrentOwner": true
+          }
+        },
+        {
+          "name": "Empty Business has empty lists and assignment options",
+          "pass": true,
+          "detail": {
+            "staff": 0,
+            "services": 0
+          }
+        },
+        {
+          "name": "Business bootstrap error and missing profile remain distinct",
+          "pass": true
+        },
+        {
+          "name": "Admin opens the selected Worker and Business KYC profiles",
+          "pass": true,
+          "detail": {
+            "workers": 5,
+            "businesses": 3
+          }
+        },
+        {
+          "name": "Admin review and service buttons send valid requests for fixture IDs",
+          "pass": true,
+          "detail": {
+            "kycReject": 200,
+            "kycApprove": 200,
+            "toggle": 200
+          }
+        },
+        {
+          "name": "No new JavaScript page errors",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "mode": "uuid-local",
+      "browser": "Chrome/158.0.8127.108",
+      "passed": 10,
+      "total": 10,
+      "pageErrors": [],
+      "results": [
+        {
+          "name": "Business A/B only receive owned records from bootstrap",
+          "pass": true,
+          "detail": [
+            {
+              "staff": 3,
+              "services": 3
+            },
+            {
+              "staff": 2,
+              "services": 3
+            }
+          ]
+        },
+        {
+          "name": "Scoped bootstrap requires Business role",
+          "pass": true,
+          "detail": [
+            401,
+            403
+          ]
+        },
+        {
+          "name": "Business pages deny anonymous and Customer sessions",
+          "pass": true,
+          "detail": {
+            "anonymousScreen": "0.1",
+            "customerScreen": "1.1"
+          }
+        },
+        {
+          "name": "Business A numeric or UUID lists, KPIs, Worker modal and exact products",
+          "pass": true,
+          "detail": {
+            "staff": 3,
+            "services": 3,
+            "bookings": 6,
+            "revenueMatches": true,
+            "selectedServices": 3,
+            "fields": 9
+          }
+        },
+        {
+          "name": "Account switch ignores delayed Business A response",
+          "pass": true,
+          "detail": {
+            "before": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "after": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "retainedCurrentOwner": true
+          }
+        },
+        {
+          "name": "Empty Business has empty lists and assignment options",
+          "pass": true,
+          "detail": {
+            "staff": 0,
+            "services": 0
+          }
+        },
+        {
+          "name": "Business bootstrap error and missing profile remain distinct",
+          "pass": true
+        },
+        {
+          "name": "Admin opens the selected Worker and Business KYC profiles",
+          "pass": true,
+          "detail": {
+            "workers": 5,
+            "businesses": 3
+          }
+        },
+        {
+          "name": "Admin review and service buttons send valid requests for fixture IDs",
+          "pass": true,
+          "detail": {
+            "kycReject": 200,
+            "kycApprove": 200,
+            "toggle": 200
+          }
+        },
+        {
+          "name": "No new JavaScript page errors",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "mode": "mock-supabase",
+      "browser": "Chrome/158.0.8127.108",
+      "passed": 9,
+      "total": 9,
+      "pageErrors": [],
+      "results": [
+        {
+          "name": "Business A/B only receive owned records from bootstrap",
+          "pass": true,
+          "detail": [
+            {
+              "staff": 3,
+              "services": 3
+            },
+            {
+              "staff": 2,
+              "services": 3
+            }
+          ]
+        },
+        {
+          "name": "Scoped bootstrap requires Business role",
+          "pass": true,
+          "detail": [
+            401,
+            403
+          ]
+        },
+        {
+          "name": "Business pages deny anonymous and Customer sessions",
+          "pass": true,
+          "detail": {
+            "anonymousScreen": "0.1",
+            "customerScreen": "1.1"
+          }
+        },
+        {
+          "name": "Business A numeric or UUID lists, KPIs, Worker modal and exact products",
+          "pass": true,
+          "detail": {
+            "staff": 3,
+            "services": 3,
+            "bookings": 6,
+            "revenueMatches": true,
+            "selectedServices": 3,
+            "fields": 9
+          }
+        },
+        {
+          "name": "Account switch ignores delayed Business A response",
+          "pass": true,
+          "detail": {
+            "before": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "after": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "retainedCurrentOwner": true
+          }
+        },
+        {
+          "name": "Empty Business has empty lists and assignment options",
+          "pass": true,
+          "detail": {
+            "staff": 0,
+            "services": 0
+          }
+        },
+        {
+          "name": "Business bootstrap error and missing profile remain distinct",
+          "pass": true
+        },
+        {
+          "name": "Admin opens the selected Worker and Business KYC profiles",
+          "pass": true,
+          "detail": {
+            "workers": 5,
+            "businesses": 3
+          }
+        },
+        {
+          "name": "No new JavaScript page errors",
+          "pass": true
+        }
+      ]
+    }
+  ],
+  "regressionComparable": [
+    {
+      "name": "Lint",
+      "command": "/d /c npm.cmd run lint",
+      "exit": 0,
+      "findings": []
+    },
+    {
+      "name": "Unit",
+      "command": "/d /c npm.cmd run test:unit",
+      "exit": 0,
+      "pass": 25,
+      "tests": 25,
+      "fail": 0,
+      "findings": []
+    },
+    {
+      "name": "Integration functional subset",
+      "command": "--test --test-reporter=tap --test-name-pattern=INT-01:|INT-05 |INT-07 |INT-09:|INT-12  test/integration.test.js",
+      "exit": 1,
+      "pass": 4,
+      "tests": 5,
+      "fail": 1,
+      "findings": [
+        "    not ok 2 - INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+        "not ok 1 - INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity"
+      ]
+    },
+    {
+      "name": "API functional subset",
+      "command": "--test --test-reporter=tap --test-name-pattern=db-mock|GET /api/status returns|POST /api/bookings creates|POST /api/rpc/transition-status updates|POST /api/supabase/reset-local resets|GET /api/geo/reverse|POST /api/auth/register|Job Dispatch Inbox|VietQR Payment|Production Mode|Double-booking|24h Auto-expiration|Review Moderation & Audit Logs|Security & Input Validation Fixes|Clean Path SPA|Frontend assets|Business B2B2C Workflow|AI Chatbot Assistant test/api.test.js",
+      "exit": 1,
+      "pass": 16,
+      "tests": 21,
+      "fail": 5,
+      "findings": [
+        "    not ok 2 - POST /api/bookings creates a new booking with history record",
+        "      location: 'test\\\\api.test.js:188:3'",
+        "        Expected values to be strictly equal:",
+        "        409 !== 201",
+        "        TestContext.<anonymous> (test\\api.test.js:202:12)",
+        "    not ok 3 - POST /api/rpc/transition-status updates booking status and logs audit trail",
+        "      location: 'test\\\\api.test.js:210:3'",
+        "        Expected values to be strictly equal:",
+        "        400 !== 200",
+        "        TestContext.<anonymous> (test\\api.test.js:220:12)",
+        "    not ok 5 - GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+        "      location: 'test\\\\api.test.js:270:3'",
+        "        Expected values to be strictly equal:",
+        "        false !== true",
+        "        TestContext.<anonymous> (test\\api.test.js:279:12)",
+        "    not ok 7 - Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+        "      location: 'test\\\\api.test.js:330:3'",
+        "        Expected values to be strictly equal:",
+        "        400 !== 201",
+        "        TestContext.<anonymous> (test\\api.test.js:346:12)",
+        "    not ok 11 - Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+        "      location: 'test\\\\api.test.js:417:3'",
+        "        Expected values to be strictly equal:",
+        "        TestContext.<anonymous> (test\\api.test.js:431:12)",
+        "not ok 2 - Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+        "  location: 'test\\\\api.test.js:90:1'"
+      ]
+    },
+    {
+      "name": "E2E Chrome compatibility",
+      "command": "/d /c npm.cmd run test:e2e",
+      "exit": 1,
+      "pass": 3,
+      "tests": 4,
+      "fail": 1,
+      "findings": [
+        "  ✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2)",
+        "✖ E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals)",
+        "✖ failing tests:",
+        "test at test\\e2e.test.js:105:3",
+        "✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2)",
+        "  Error [TypeError]: window.GDXApp.setWizardWorkerMode is not a function",
+        "      at evaluate (evaluate at TestContext.<anonymous> (test\\e2e.test.js:115:16), <anonymous>:1:20)",
+        "      at async TestContext.<anonymous> (test\\e2e.test.js:115:5)"
+      ]
+    }
+  ],
+  "regressionFull": {
+    "workingTree": [
+      {
+        "name": "Integration full",
+        "command": "/d /c npm.cmd run test:integration",
+        "exit": 1,
+        "pass": 8,
+        "tests": 12,
+        "fail": 4,
+        "findings": [
+          "  ✖ INT-03 [SECURITY]: Backend must derive customer_id & worker_id from token, ignoring spoofed body IDs",
+          "  ✖ INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+          "  ✖ INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-worker mutations",
+          "  ✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token",
+          "✖ INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity",
+          "✖ failing tests:",
+          "✖ INT-03 [SECURITY]: Backend must derive customer_id & worker_id from token, ignoring spoofed body IDs",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  403 !== 200",
+          "✖ INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+          "✖ INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-worker mutations",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  403 !== 200",
+          "✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201"
+        ]
+      },
+      {
+        "name": "API full",
+        "command": "/d /c npm.cmd test",
+        "exit": 1,
+        "pass": 24,
+        "tests": 29,
+        "fail": 5,
+        "findings": [
+          "  ✖ POST /api/bookings creates a new booking with history record",
+          "  ✖ POST /api/rpc/transition-status updates booking status and logs audit trail",
+          "  ✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+          "  ✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+          "  ✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+          "✖ Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+          "✖ failing tests:",
+          "test at test\\api.test.js:188:3",
+          "✖ POST /api/bookings creates a new booking with history record",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:202:12)",
+          "test at test\\api.test.js:210:3",
+          "✖ POST /api/rpc/transition-status updates booking status and logs audit trail",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 200",
+          "      at TestContext.<anonymous> (test\\api.test.js:220:12)",
+          "test at test\\api.test.js:270:3",
+          "✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  false !== true",
+          "      at TestContext.<anonymous> (test\\api.test.js:279:12)",
+          "test at test\\api.test.js:330:3",
+          "✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:346:12)",
+          "test at test\\api.test.js:417:3",
+          "✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "      at TestContext.<anonymous> (test\\api.test.js:431:12)"
+        ]
+      }
+    ],
+    "originalCommit": [
+      {
+        "name": "Integration full",
+        "command": "/d /c npm.cmd run test:integration",
+        "exit": 1,
+        "pass": 8,
+        "tests": 12,
+        "fail": 4,
+        "findings": [
+          "  ✖ INT-03 [SECURITY]: Backend must derive customer_id & worker_id from token, ignoring spoofed body IDs",
+          "  ✖ INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+          "  ✖ INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-worker mutations",
+          "  ✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token",
+          "✖ INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity",
+          "✖ failing tests:",
+          "✖ INT-03 [SECURITY]: Backend must derive customer_id & worker_id from token, ignoring spoofed body IDs",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  403 !== 200",
+          "✖ INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+          "✖ INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-worker mutations",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  403 !== 200",
+          "✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201"
+        ]
+      },
+      {
+        "name": "API full",
+        "command": "/d /c npm.cmd test",
+        "exit": 1,
+        "pass": 24,
+        "tests": 29,
+        "fail": 5,
+        "findings": [
+          "  ✖ POST /api/bookings creates a new booking with history record",
+          "  ✖ POST /api/rpc/transition-status updates booking status and logs audit trail",
+          "  ✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+          "  ✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+          "  ✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+          "✖ Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+          "✖ failing tests:",
+          "test at test\\api.test.js:188:3",
+          "✖ POST /api/bookings creates a new booking with history record",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:202:12)",
+          "test at test\\api.test.js:210:3",
+          "✖ POST /api/rpc/transition-status updates booking status and logs audit trail",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 200",
+          "      at TestContext.<anonymous> (test\\api.test.js:220:12)",
+          "test at test\\api.test.js:270:3",
+          "✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  false !== true",
+          "      at TestContext.<anonymous> (test\\api.test.js:279:12)",
+          "test at test\\api.test.js:330:3",
+          "✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:346:12)",
+          "test at test\\api.test.js:417:3",
+          "✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "      at TestContext.<anonymous> (test\\api.test.js:431:12)"
+        ]
+      }
+    ]
+  },
+  "integrationInt05": {
+    "name": "INT-05 detail",
+    "command": "--test --test-reporter=tap --test-name-pattern=INT-05 test/integration.test.js",
+    "exit": 1,
+    "pass": 0,
+    "tests": 1,
+    "fail": 1,
+    "findings": [
+      "    not ok 1 - INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+      "      location: 'test\\\\integration.test.js:235:3'",
+      "        Expected [200, 409], got [403,403]",
+      "        TestContext.<anonymous> (test\\integration.test.js:270:12)",
+      "not ok 1 - INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity",
+      "  location: 'test\\\\integration.test.js:60:1'"
+    ]
+  },
+  "sourceSha256": {
+    "backend/db/localStore.js": "ABC45C14308F4F968539DB0BCF78FFAC57D71E02435AF870930D109BFA662EA9",
+    "backend/middleware/auth.js": "16F1429486EC35DC10A920E51A24F0E9E448C24389D72E7C81366B86CEC45F28",
+    "backend/routes/adminRoutes.js": "BDBDDB8F95F135D8FA7A018E59B20A3B0A5FA693448E3200C60BE180CB2C1699",
+    "backend/routes/bookingRoutes.js": "CEE0AC2CD5EE05326A1BC96664A665ACD8A569178F8BC1F744EAAEAB990CEB60",
+    "backend/routes/businessRoutes.js": "8065D35F0279777C5E64C2EA353CE1BF40A4033FEAF497C8296A87D1D8FB0F57",
+    "backend/routes/systemRoutes.js": "52DE6EF0EECB7D9525658B5E7D97BCF18079E16CC67D581C17E2A25A8E57DA26",
+    "backend/services/adminKycService.js": "07753F3258C2D7C431298649BEB74D99AF9CC62F5C561ADD38E016C875528410",
+    "backend/services/auditService.js": "C33E2367B15DFEBAA4524B56339BE4CB604569CEF47FCD1D39ED8C2F2602C6DC",
+    "backend/services/bookingService.js": "90F54907E4CB75E0B084EF43C3B3C5CE750B00620C4A6130A68A5E9ADA586838",
+    "backend/services/dispatchService.js": "C43DCB6A082ACB7880E93FD9A172A8B10229526F337ACD164BE4F528C8277326",
+    "public/js/app.js": "30A62DFE681834E0BA1AFF80F4DED5F1E3D3F9ABF0514FB4305BA3D42F42CEED",
+    "public/js/core/api.js": "C3BA37562503CDC7021EB3911FD77B90D9E15F98E580A6BB2605131F84868A35",
+    "public/js/core/state.js": "50B63864740B7A4B8E2C1EFC87019FB281515DB2264930BC440A8A93A9177D3E",
+    "public/js/portals/admin.js": "957F99AE2883AACAF945970597C0249A1E94BB6077EAE323AE6129AF92C66BC7",
+    "public/js/portals/auth.js": "597436C0242D9F36FC225A0982BCBE9BE35165F58BC0E1F22E07EC4CB1F31903"
+  },
+  "blocked": [
+    {
+      "feature": "Real Supabase verification",
+      "reason": "No isolated writable Supabase environment exercised"
+    },
+    {
+      "feature": "Admin booking status writes on Supabase",
+      "reason": "Transactional booking, history and audit contract absent",
+      "http": 503
+    },
+    {
+      "feature": "Paid cancellation and refunds",
+      "reason": "Settlement/refund contract pending",
+      "localHttp": 409
+    },
+    {
+      "feature": "Global Business session revocation",
+      "reason": "Existing JWTs remain valid outside checked routes; locked status is checked per covered request"
+    }
+  ]
+}

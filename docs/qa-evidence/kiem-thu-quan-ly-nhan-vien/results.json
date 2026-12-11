@@ -1,0 +1,910 @@
+{
+  "date": "2026-12-11",
+  "timezone": "Asia/Saigon",
+  "branch": "feat/hai-admin-business",
+  "baselineCommit": "6186aeda7a66da170ee7182e41710efc7e27defb",
+  "node": "v24.21.0",
+  "npm": "11.19.0",
+  "browser": "Chrome/158.0.8127.108",
+  "environment": {
+    "local": "isolated numeric and UUID fixture runs over local HTTP",
+    "supabase": "route-level mock client, zero mutations for blocked operations",
+    "projectE2E": "Chrome run with browser compatibility harness",
+    "realSupabase": "Blocked"
+  },
+  "localStore": {
+    "path": "backend/data/local-db.json",
+    "before": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F",
+    "after": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F"
+  },
+  "preservedHistoricalFiles": [
+    {
+      "file": "docs/qa-evidence/kiem-thu-quan-tri-he-thong/results.json",
+      "before": "D4E2921FF7849409B2EEC30CCE7559116F8254648D616B8455ECE342DB5E8EF9",
+      "after": "D4E2921FF7849409B2EEC30CCE7559116F8254648D616B8455ECE342DB5E8EF9"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-thu-don-hang-va-xac-minh-ho-so/results.json",
+      "before": "7AEBFF81FB3F22364EBFE3408AE87430A30985D74FA607FE00B2F2E633EDBA3D",
+      "after": "7AEBFF81FB3F22364EBFE3408AE87430A30985D74FA607FE00B2F2E633EDBA3D"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-thu-du-lieu-va-giao-dien/results.json",
+      "before": "54615781FC73B6BCFB47F1CA552ACBC375EDB36A160F683E4F2608372508E19F",
+      "after": "54615781FC73B6BCFB47F1CA552ACBC375EDB36A160F683E4F2608372508E19F"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-tra-ban-dau/results.json",
+      "before": "6668E0C97B9EBE7CEBE05E7417930CA9B9D599D84A419C7E294C4E6DFAF3600F",
+      "after": "6668E0C97B9EBE7CEBE05E7417930CA9B9D599D84A419C7E294C4E6DFAF3600F"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-tra-ban-dau/production-results.json",
+      "before": "7D223559C9C689DA0EEC85DDBAE7361F84BC32005D4CAD5DABEB3E390172D299",
+      "after": "7D223559C9C689DA0EEC85DDBAE7361F84BC32005D4CAD5DABEB3E390172D299"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-tra-ban-dau/business-services.png",
+      "before": "EFC4E29B3D49A03B0E7F58195F0A6EE3F2E383C4E8BF5783323476E0B149D3EC",
+      "after": "EFC4E29B3D49A03B0E7F58195F0A6EE3F2E383C4E8BF5783323476E0B149D3EC"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-tra-ban-dau/admin-catalog.png",
+      "before": "58DB18C11514A2BA06E4935DF28BE99BC02DF95ACF1F9239BA3B593119EC2BB4",
+      "after": "58DB18C11514A2BA06E4935DF28BE99BC02DF95ACF1F9239BA3B593119EC2BB4"
+    },
+    {
+      "file": "docs/QA_AUDIT_REPORT.md",
+      "before": "AE4D19B1F074A49BC5F84C04D15146FB9225753EEC0FB3C3A19347DBF45BB49D",
+      "after": "AE4D19B1F074A49BC5F84C04D15146FB9225753EEC0FB3C3A19347DBF45BB49D"
+    },
+    {
+      "file": "docs/kiem-thu-du-lieu-va-giao-dien.md",
+      "before": "328A09D991C1BB62713B5826789D52BC8E653D4DBB83F8B2683477815FDB45E8",
+      "after": "328A09D991C1BB62713B5826789D52BC8E653D4DBB83F8B2683477815FDB45E8"
+    },
+    {
+      "file": "docs/kiem-thu-don-hang-va-xac-minh-ho-so.md",
+      "before": "ACFF63CA1335C26EFA0D8D1B09D044DA95E54B68A13C16E62016320427DB68E8",
+      "after": "ACFF63CA1335C26EFA0D8D1B09D044DA95E54B68A13C16E62016320427DB68E8"
+    },
+    {
+      "file": "docs/kiem-thu-quan-tri-he-thong.md",
+      "before": "2BCEC5EE6B09A21BF71912B760667ACDE9C7B108040916C5396B6A0D917ADB1C",
+      "after": "2BCEC5EE6B09A21BF71912B760667ACDE9C7B108040916C5396B6A0D917ADB1C"
+    }
+  ],
+  "verifiedSourceFiles": [
+    {
+      "file": "backend/db/bootstrap.js",
+      "sha256": "D9D7418C60E06EE52E317F6273906F548C7A2D20E685C3FEA9725F3DA5BE298E",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/routes/authRoutes.js",
+      "sha256": "BBE77FB14289776CA0B2F8CD256F39267AA5427718066220E3D813E336B8AB74",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/routes/bookingRoutes.js",
+      "sha256": "FF9F3F0FEF970A933F7038A48C31D4FD5A2CF7CA908373698E96655EC726F54D",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/routes/businessRoutes.js",
+      "sha256": "57183723D34CF1568996607E114A10E58BE6384C9C823532A4C4382B175B6923",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/routes/systemRoutes.js",
+      "sha256": "46CF56731BCBBAC9C8767AEA6C73E18E988A6C3EE775C52531C2759CDCC38F03",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/routes/workerRoutes.js",
+      "sha256": "63159AD192371BAA2CBD1B6224611E7A2F01AE11D1847FCBC508804ABD00DE30",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/services/adminModerationService.js",
+      "sha256": "F4E565000944793F1B743113B37223480D4EAA4C4A055FC25F5BFD36796A6477",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/services/bookingService.js",
+      "sha256": "80CD7AD8E576E44E1E22FEC49B1007AE1022AE946976EB05B1E5B3F034695ED2",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/services/businessStaffService.js",
+      "sha256": "1D4EBEB2240C5C3D6F39654E1B4CED3A92E994F808E1B9C5F2A75B2588C83EF3",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/services/localWorkerCredentials.js",
+      "sha256": "4811D330763B04C6CDAD59FE72827121F9B9BDBA41A0A41A4AD439B13456D954",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/app.js",
+      "sha256": "A2B61678084128351430BB9B3BBFB4EC0DAAF129886A5B36B31FBB285841D9BD",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/core/state.js",
+      "sha256": "BDA32892A83FDAE249864EA0600A09E9CC12A1CB7C5B0D0E217315AEC7B93436",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/portals/auth.js",
+      "sha256": "4609B9C250A7AB37C9B5B8CA5658BDC0580C27C491476981CEED7A287532D818",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/portals/business.js",
+      "sha256": "95216C770E4FC978F1B974C7B1DCFF252FC79670FE7964FD9700AD2B79D6F878",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/portals/worker.js",
+      "sha256": "576B7D5946CC56CCC2EA0F9EB184A148CAE328DC4A3FAEE91193838544098409",
+      "syntax": "pass"
+    }
+  ],
+  "prompt5": {
+    "passed": 37,
+    "total": 37,
+    "runs": [
+      {
+        "mode": "numeric-local",
+        "passed": 16,
+        "total": 16,
+        "browser": "Chrome/158.0.8127.108",
+        "cases": [
+          {
+            "name": "P5-01 Scoped staff list, filters, read errors, counts and empty/missing profile",
+            "pass": true,
+            "detail": {
+              "businessA": 3,
+              "businessB": 2,
+              "empty": true,
+              "missing": true,
+              "error": 503
+            }
+          },
+          {
+            "name": "P5-02 Browser create, pending guard, persisted links, default ward and staff KPI",
+            "pass": true,
+            "detail": {
+              "created": 201,
+              "requests": 1,
+              "staffIncrease": 1,
+              "initialKyc": "pending",
+              "online": false,
+              "assignments": 2,
+              "reload": true
+            }
+          },
+          {
+            "name": "P5-03 New credential authentication, Admin KYC visibility and no exposed secret",
+            "pass": true,
+            "detail": {
+              "wrongPassword": 401,
+              "kycVisible": true,
+              "credentialNotReturned": true,
+              "passwordChange": 200
+            }
+          },
+          {
+            "name": "P5-04 Validation for input, duplicates, other companies, inactive services, and ward",
+            "pass": true,
+            "detail": {
+              "cases": 14,
+              "noPartialRows": true
+            }
+          },
+          {
+            "name": "P5-05 Ownership, independent Worker, role and session denials",
+            "pass": true,
+            "detail": {
+              "foreignForbidden": true,
+              "independentForbidden": true,
+              "missingWorker": 404,
+              "wrongRole": 6,
+              "noSession": 3
+            }
+          },
+          {
+            "name": "P5-06 Pending/rejected/locked Business sessions cannot mutate Staff",
+            "pass": true,
+            "detail": {
+              "blockedWrites": 9,
+              "oldBusinessScope": 403
+            }
+          },
+          {
+            "name": "P5-07 Assignment toggles, empty replacement and Worker scoped read",
+            "pass": true,
+            "detail": {
+              "replacements": 4,
+              "emptyAllowed": true,
+              "ownWorkerRead": true,
+              "removedJobDenied": 403,
+              "duplicatesCollapsed": true,
+              "stale": 409
+            }
+          },
+          {
+            "name": "P5-08 Local commit errors roll back staff create, replacement and lock",
+            "pass": true,
+            "detail": {
+              "disk500": 3,
+              "accountProfileLinksUnchanged": true
+            }
+          },
+          {
+            "name": "P5-09 Lock/unlock keeps KYC, denies old Worker routes, preserves running order",
+            "pass": true,
+            "detail": {
+              "oneWrite": true,
+              "workerDenied": 7,
+              "lockedLogin": 403,
+              "unlockedLogin": 200,
+              "kycPreserved": true,
+              "existingBookingPreserved": true,
+              "reloadedBothStates": true,
+              "restartedBothStates": true,
+              "staffKpis": {
+                "before": [
+                  4,
+                  4,
+                  3
+                ],
+                "locked": [
+                  4,
+                  3,
+                  2
+                ],
+                "unlocked": [
+                  4,
+                  4,
+                  2
+                ]
+              }
+            }
+          },
+          {
+            "name": "P5-10 Admin lock supersedes Business lock even when Worker is already inactive",
+            "pass": true,
+            "detail": {
+              "takeover": true,
+              "businessUnlockDenied": 403
+            }
+          },
+          {
+            "name": "P5-11 Write failures preserve assignment form and create draft",
+            "pass": true,
+            "detail": {
+              "errors": [
+                500,
+                503,
+                "200 ok:false",
+                "network",
+                409
+              ],
+              "draftPreserved": true
+            }
+          },
+          {
+            "name": "P5-12 Create acknowledged, lost read-back retries without duplicate write",
+            "pass": true,
+            "detail": {
+              "write": 1,
+              "retryOnlyRead": true,
+              "credentialDraftCleared": true
+            }
+          },
+          {
+            "name": "P5-13 Closing pending editor and opening another Worker leaves new form intact",
+            "pass": true,
+            "detail": {
+              "newModalIntact": true,
+              "previousWorkerPersisted": true
+            }
+          },
+          {
+            "name": "P5-14 Switching Business during create ignores old receipt and displays own roster",
+            "pass": true,
+            "detail": {
+              "oldCommitAppliedToA": true,
+              "bRosterIndependent": true,
+              "bDashboardMatches": true
+            }
+          },
+          {
+            "name": "P5-15 Concurrent duplicate and verified Local Store restart",
+            "pass": true,
+            "detail": {
+              "duplicate": [
+                201,
+                409
+              ],
+              "restart": true,
+              "noPlaintext": true,
+              "auditActions": 4
+            }
+          },
+          {
+            "name": "P5-16 Worker 2.4 refresh shows only current owned assignments in existing session",
+            "pass": true,
+            "detail": {
+              "assignmentRefresh": true,
+              "reload": true,
+              "pageErrors": 0
+            }
+          }
+        ],
+        "pageErrors": []
+      },
+      {
+        "mode": "uuid-local",
+        "passed": 16,
+        "total": 16,
+        "browser": "Chrome/158.0.8127.108",
+        "cases": [
+          {
+            "name": "P5-01 Scoped staff list, filters, read errors, counts and empty/missing profile",
+            "pass": true,
+            "detail": {
+              "businessA": 3,
+              "businessB": 2,
+              "empty": true,
+              "missing": true,
+              "error": 503
+            }
+          },
+          {
+            "name": "P5-02 Browser create, pending guard, persisted links, default ward and staff KPI",
+            "pass": true,
+            "detail": {
+              "created": 201,
+              "requests": 1,
+              "staffIncrease": 1,
+              "initialKyc": "pending",
+              "online": false,
+              "assignments": 2,
+              "reload": true
+            }
+          },
+          {
+            "name": "P5-03 New credential authentication, Admin KYC visibility and no exposed secret",
+            "pass": true,
+            "detail": {
+              "wrongPassword": 401,
+              "kycVisible": true,
+              "credentialNotReturned": true,
+              "passwordChange": 200
+            }
+          },
+          {
+            "name": "P5-04 Validation for input, duplicates, other companies, inactive services, and ward",
+            "pass": true,
+            "detail": {
+              "cases": 14,
+              "noPartialRows": true
+            }
+          },
+          {
+            "name": "P5-05 Ownership, independent Worker, role and session denials",
+            "pass": true,
+            "detail": {
+              "foreignForbidden": true,
+              "independentForbidden": true,
+              "missingWorker": 404,
+              "wrongRole": 6,
+              "noSession": 3
+            }
+          },
+          {
+            "name": "P5-06 Pending/rejected/locked Business sessions cannot mutate Staff",
+            "pass": true,
+            "detail": {
+              "blockedWrites": 9,
+              "oldBusinessScope": 403
+            }
+          },
+          {
+            "name": "P5-07 Assignment toggles, empty replacement and Worker scoped read",
+            "pass": true,
+            "detail": {
+              "replacements": 4,
+              "emptyAllowed": true,
+              "ownWorkerRead": true,
+              "removedJobDenied": 403,
+              "duplicatesCollapsed": true,
+              "stale": 409
+            }
+          },
+          {
+            "name": "P5-08 Local commit errors roll back staff create, replacement and lock",
+            "pass": true,
+            "detail": {
+              "disk500": 3,
+              "accountProfileLinksUnchanged": true
+            }
+          },
+          {
+            "name": "P5-09 Lock/unlock keeps KYC, denies old Worker routes, preserves running order",
+            "pass": true,
+            "detail": {
+              "oneWrite": true,
+              "workerDenied": 7,
+              "lockedLogin": 403,
+              "unlockedLogin": 200,
+              "kycPreserved": true,
+              "existingBookingPreserved": true,
+              "reloadedBothStates": true,
+              "restartedBothStates": true,
+              "staffKpis": {
+                "before": [
+                  4,
+                  4,
+                  3
+                ],
+                "locked": [
+                  4,
+                  3,
+                  2
+                ],
+                "unlocked": [
+                  4,
+                  4,
+                  2
+                ]
+              }
+            }
+          },
+          {
+            "name": "P5-10 Admin lock supersedes Business lock even when Worker is already inactive",
+            "pass": true,
+            "detail": {
+              "takeover": true,
+              "businessUnlockDenied": 403
+            }
+          },
+          {
+            "name": "P5-11 Write failures preserve assignment form and create draft",
+            "pass": true,
+            "detail": {
+              "errors": [
+                500,
+                503,
+                "200 ok:false",
+                "network",
+                409
+              ],
+              "draftPreserved": true
+            }
+          },
+          {
+            "name": "P5-12 Create acknowledged, lost read-back retries without duplicate write",
+            "pass": true,
+            "detail": {
+              "write": 1,
+              "retryOnlyRead": true,
+              "credentialDraftCleared": true
+            }
+          },
+          {
+            "name": "P5-13 Closing pending editor and opening another Worker leaves new form intact",
+            "pass": true,
+            "detail": {
+              "newModalIntact": true,
+              "previousWorkerPersisted": true
+            }
+          },
+          {
+            "name": "P5-14 Switching Business during create ignores old receipt and displays own roster",
+            "pass": true,
+            "detail": {
+              "oldCommitAppliedToA": true,
+              "bRosterIndependent": true,
+              "bDashboardMatches": true
+            }
+          },
+          {
+            "name": "P5-15 Concurrent duplicate and verified Local Store restart",
+            "pass": true,
+            "detail": {
+              "duplicate": [
+                201,
+                409
+              ],
+              "restart": true,
+              "noPlaintext": true,
+              "auditActions": 4
+            }
+          },
+          {
+            "name": "P5-16 Worker 2.4 refresh shows only current owned assignments in existing session",
+            "pass": true,
+            "detail": {
+              "assignmentRefresh": true,
+              "reload": true,
+              "pageErrors": 0
+            }
+          }
+        ],
+        "pageErrors": []
+      },
+      {
+        "mode": "mock-api",
+        "passed": 5,
+        "total": 5,
+        "cases": [
+          {
+            "name": "P5-M01 Authenticated Worker service read only returns own rows",
+            "pass": true,
+            "detail": {
+              "read": 200,
+              "scope": true,
+              "businessDenied": 403
+            }
+          },
+          {
+            "name": "P5-M02 Create prechecks ownership and catalog, then refuses without transaction",
+            "pass": true,
+            "detail": {
+              "create": 503,
+              "foreign": 403,
+              "inactive": 409,
+              "mutations": 0
+            }
+          },
+          {
+            "name": "P5-M03 Assignment checks both owners and preserves links",
+            "pass": true,
+            "detail": {
+              "replace": 503,
+              "crossOwner": 403,
+              "savedLinks": 2
+            }
+          },
+          {
+            "name": "P5-M04 Lock precondition, disabled Business and locked Worker existing token",
+            "pass": true,
+            "detail": {
+              "lock": 503,
+              "lockedBusiness": 403,
+              "rejectedBusiness": 403,
+              "lockedWorkerReadsAndWrites": 403
+            }
+          },
+          {
+            "name": "P5-M05 Failed dependency read and missing Supabase do not write",
+            "pass": true,
+            "detail": {
+              "readFailure": 500,
+              "unavailable": 503,
+              "writes": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "regression": {
+    "focused": {
+      "passed": 107,
+      "total": 107,
+      "prompt2": {
+        "passed": 29,
+        "total": 29,
+        "runs": [
+          {
+            "mode": "numeric-local",
+            "passed": 10,
+            "total": 10,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "uuid-local",
+            "passed": 10,
+            "total": 10,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "mock-supabase",
+            "passed": 9,
+            "total": 9,
+            "browser": "Chrome/158.0.8127.108"
+          }
+        ]
+      },
+      "prompt3": {
+        "passed": 39,
+        "total": 39,
+        "runs": [
+          {
+            "mode": "numeric-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "uuid-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "mock-api",
+            "passed": 7,
+            "total": 7
+          }
+        ]
+      },
+      "prompt4": {
+        "passed": 39,
+        "total": 39,
+        "runs": [
+          {
+            "mode": "numeric-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "uuid-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "mock-api",
+            "passed": 7,
+            "total": 7
+          }
+        ]
+      }
+    },
+    "comparableBaseline": {
+      "passed": 47,
+      "total": 55,
+      "priorPassed": 48,
+      "suites": [
+        {
+          "name": "Lint",
+          "command": "/d /c npm.cmd run lint",
+          "exit": 0,
+          "findings": []
+        },
+        {
+          "name": "Unit",
+          "command": "/d /c npm.cmd run test:unit",
+          "exit": 0,
+          "tests": 25,
+          "suites": 5,
+          "pass": 25,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": []
+        },
+        {
+          "name": "Integration functional subset",
+          "command": "--test --test-reporter=tap --test-name-pattern=INT-01:|INT-05 |INT-07 |INT-09:|INT-12  test/integration.test.js",
+          "exit": 1,
+          "tests": 5,
+          "suites": 1,
+          "pass": 4,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": [
+            "    not ok 2 - INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+            "not ok 1 - INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity"
+          ]
+        },
+        {
+          "name": "API functional subset",
+          "command": "--test --test-reporter=tap --test-name-pattern=db-mock|GET /api/status returns|POST /api/bookings creates|POST /api/rpc/transition-status updates|POST /api/supabase/reset-local resets|GET /api/geo/reverse|POST /api/auth/register|Job Dispatch Inbox|VietQR Payment|Production Mode|Double-booking|24h Auto-expiration|Review Moderation & Audit Logs|Security & Input Validation Fixes|Clean Path SPA|Frontend assets|Business B2B2C Workflow|AI Chatbot Assistant test/api.test.js",
+          "exit": 1,
+          "tests": 21,
+          "suites": 2,
+          "pass": 15,
+          "fail": 6,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": [
+            "    not ok 2 - POST /api/bookings creates a new booking with history record",
+            "      location: 'test\\api.test.js:188:3'",
+            "        Expected values to be strictly equal:",
+            "        409 !== 201",
+            "        TestContext.<anonymous> (test\\api.test.js:202:12)",
+            "    not ok 3 - POST /api/rpc/transition-status updates booking status and logs audit trail",
+            "      location: 'test\\api.test.js:210:3'",
+            "        Expected values to be strictly equal:",
+            "        400 !== 200",
+            "        TestContext.<anonymous> (test\\api.test.js:220:12)",
+            "    not ok 5 - GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+            "      location: 'test\\api.test.js:270:3'",
+            "        Expected values to be strictly equal:",
+            "        false !== true",
+            "        TestContext.<anonymous> (test\\api.test.js:279:12)",
+            "    not ok 7 - Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+            "      location: 'test\\api.test.js:330:3'",
+            "        Expected values to be strictly equal:",
+            "        400 !== 201",
+            "        TestContext.<anonymous> (test\\api.test.js:346:12)",
+            "    not ok 11 - Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+            "      location: 'test\\api.test.js:417:3'",
+            "        Expected values to be strictly equal:",
+            "        TestContext.<anonymous> (test\\api.test.js:431:12)",
+            "    not ok 17 - Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image",
+            "      location: 'test\\api.test.js:689:3'",
+            "        Expected values to be strictly equal:",
+            "        400 !== 201",
+            "        TestContext.<anonymous> (test\\api.test.js:772:12)",
+            "not ok 2 - Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+            "  location: 'test\\api.test.js:90:1'"
+          ]
+        },
+        {
+          "name": "E2E Chrome compatibility",
+          "command": "/d /c npm.cmd run test:e2e",
+          "exit": 1,
+          "tests": 4,
+          "suites": 1,
+          "pass": 3,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": [
+            "  ✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2) (1115.8694ms)",
+            "✖ E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals) (7498.9623ms)",
+            "✖ failing tests:",
+            "test at test\\e2e.test.js:105:3",
+            "✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2) (1115.8694ms)",
+            "  Error [TypeError]: window.GDXApp.setWizardWorkerMode is not a function",
+            "      at evaluate (evaluate at TestContext.<anonymous> (test\\e2e.test.js:115:16), <anonymous>:1:20)",
+            "      at async TestContext.<anonymous> (test\\e2e.test.js:115:5)"
+          ]
+        }
+      ]
+    },
+    "fullSuites": [
+      {
+        "name": "Integration full",
+        "command": "/d /c npm.cmd run test:integration",
+        "exit": 1,
+        "tests": 12,
+        "suites": 1,
+        "pass": 7,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ INT-03 [SECURITY]: Backend must derive customer_id & worker_id from token, ignoring spoofed body IDs (25.447ms)",
+          "  ✖ INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409] (7.435ms)",
+          "  ✖ INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-worker mutations (5.4301ms)",
+          "  ✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token (1.5077ms)",
+          "  ✖ INT-11 [SECURITY REGRESSION]: Banned login 403, cross-worker incidental 403, unauth pay/gps 401, internal ticket hidden (7.5457ms)",
+          "✖ INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity (125.6309ms)",
+          "✖ failing tests:",
+          "✖ INT-03 [SECURITY]: Backend must derive customer_id & worker_id from token, ignoring spoofed body IDs (25.447ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  403 !== 200",
+          "✖ INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409] (7.435ms)",
+          "✖ INT-06 [STATE MACHINE & OWNERSHIP]: Reject illegal status jumps and cross-worker mutations (5.4301ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  403 !== 200",
+          "✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token (1.5077ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201",
+          "✖ INT-11 [SECURITY REGRESSION]: Banned login 403, cross-worker incidental 403, unauth pay/gps 401, internal ticket hidden (7.5457ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  401 !== 200"
+        ]
+      },
+      {
+        "name": "API full",
+        "command": "/d /c npm.cmd test",
+        "exit": 1,
+        "tests": 29,
+        "suites": 2,
+        "pass": 22,
+        "fail": 7,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ POST /api/bookings creates a new booking with history record (3.7761ms)",
+          "  ✖ POST /api/rpc/transition-status updates booking status and logs audit trail (7.094ms)",
+          "  ✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info (32.655ms)",
+          "  ✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock) (3.8204ms)",
+          "  ✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict (3.2283ms)",
+          "  ✖ Support Ticket Messages: GET & POST /api/tickets/:id/messages with internal notes support (1.1545ms)",
+          "  ✖ Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image (12.2607ms)",
+          "✖ Gia Đình Xanh - Full-Stack REST API & RPC Verification (224.3793ms)",
+          "✖ failing tests:",
+          "test at test\\api.test.js:188:3",
+          "✖ POST /api/bookings creates a new booking with history record (3.7761ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:202:12)",
+          "test at test\\api.test.js:210:3",
+          "✖ POST /api/rpc/transition-status updates booking status and logs audit trail (7.094ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 200",
+          "      at TestContext.<anonymous> (test\\api.test.js:220:12)",
+          "test at test\\api.test.js:270:3",
+          "✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info (32.655ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  false !== true",
+          "      at TestContext.<anonymous> (test\\api.test.js:279:12)",
+          "test at test\\api.test.js:330:3",
+          "✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock) (3.8204ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:346:12)",
+          "test at test\\api.test.js:417:3",
+          "✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict (3.2283ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "      at TestContext.<anonymous> (test\\api.test.js:431:12)",
+          "test at test\\api.test.js:475:3",
+          "✖ Support Ticket Messages: GET & POST /api/tickets/:id/messages with internal notes support (1.1545ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+        ]
+      }
+    ],
+    "int05": [
+      {
+        "name": "INT-05 detail",
+        "command": "--test --test-reporter=tap --test-name-pattern=INT-05 test/integration.test.js",
+        "exit": 1,
+        "tests": 1,
+        "suites": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "    not ok 1 - INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+          "      location: 'test\\integration.test.js:235:3'",
+          "        Expected [200, 409], got [403,403]",
+          "        TestContext.<anonymous> (test\\integration.test.js:270:12)",
+          "not ok 1 - INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity",
+          "  location: 'test\\integration.test.js:60:1'"
+        ]
+      }
+    ],
+    "newDifference": {
+      "suite": "API",
+      "name": "Business B2B2C Workflow",
+      "source": "test/api.test.js:752",
+      "expectedStatus": 201,
+      "actualStatus": 400,
+      "reason": "Legacy creation fixture omits the required initial password.",
+      "additionalFixtureMismatch": "The selected service was disabled earlier in the test. P5-04 verified that new assignments to a disabled service return 409."
+    },
+    "priorSupportTicketDifferences": [
+      {
+        "test": "INT-11 anonymous ticket messages GET",
+        "expectedStatus": 200,
+        "actualStatus": 401
+      },
+      {
+        "test": "API Support Ticket Messages anonymous POST",
+        "expectedStatus": 201,
+        "actualStatus": 401
+      }
+    ]
+  }
+}

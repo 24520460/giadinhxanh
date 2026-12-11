@@ -12,6 +12,11 @@ export function normalizeRole(role) {
   return role;
 }
 
+export function sameId(left, right) {
+  return left != null && right != null && left !== "" && right !== "" &&
+    String(left) === String(right);
+}
+
 function readSavedAuth() {
   try {
     const token = localStorage.getItem("gdx_auth_token");
@@ -53,7 +58,7 @@ export const state = {
   workerAvailability: { weekly: null, exceptions: null },
   workerRequest: null,
   activeCustomerId: !isDevFromUrl || isProdFromUrl ? null : 101,
-  activeBusinessId: !isDevFromUrl || isProdFromUrl ? null : 501,
+  activeBusinessId: null,
   activeUserId:
     savedAuth.user?.user_id ||
     (!isDevFromUrl || isProdFromUrl
@@ -71,6 +76,10 @@ export const state = {
     searchQuery: "",
   },
   businessStaffFilter: "",
+  businessStaffStatus: "",
+  businessServiceFilters: { query: "", category: "", activity: "" },
+  workerAssignedServices: null,
+  adminKycTab: "business",
   supportTicketImageDraft: null,
   bookingListFilter: "all",
   jobBoardFilter: {
@@ -78,6 +87,10 @@ export const state = {
     serviceId: "all",
   },
   adminDispatchFilter: "all",
+  adminDispatchSearch: "",
+  authSessionVersion: 0,
+  adminListFilters: { catalogSearch: "", catalogCategory: "", userSearch: "", userRole: "", ticketSearch: "", ticketStatus: "" },
+  adminTelemetryStatus: {},
   selectedServiceId: null,
   wizardCategory: "1", // '1' (Home Cleaning) | '2' (Home Cooking)
   inboxTab: "available", // 'available' (Hộp thư đến) | 'expired' (Đơn đã hết hạn)
@@ -121,7 +134,22 @@ export const state = {
   customerServiceLoadStatus: "loading",
   customerServiceLoadError: null,
   customerBookingUnavailable: false,
+  bootstrapLoadStatus: "loading",
+  bootstrapScope: null,
 };
+
+export function canViewManagementPortal(portal) {
+  const role = portal === 3 ? "admin" : "business";
+  if (state.currentUser) return Boolean(state.authToken && state.currentUser.role === role);
+  return state.viewMode === "dev" && !state.isProduction;
+}
+
+export function getCurrentBusinessProfile(profiles) {
+  const userId = state.currentUser
+    ? state.currentUser.role === "business" && state.authToken && state.currentUser.user_id
+    : state.isDemoSession && state.userRole === "business" && state.activeUserId;
+  return userId ? profiles.find((profile) => sameId(profile.user_id, userId)) ?? null : null;
+}
 
 export function getCurrentWorkerProfile(profiles = [state.currentWorkerProfile]) {
   const user = state.currentUser;

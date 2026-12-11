@@ -1,0 +1,968 @@
+{
+  "date": "2026-12-11",
+  "timezone": "Asia/Saigon",
+  "branch": "feat/hai-admin-business",
+  "baselineCommit": "6186aeda7a66da170ee7182e41710efc7e27defb",
+  "node": "v24.21.0",
+  "npm": "11.19.0",
+  "browser": "Chrome/158.0.8127.108",
+  "environment": {
+    "local": "isolated fixture data, real HTTP and Chrome",
+    "mockSupabase": "actual HTTP handlers routed to an in-memory Supabase client",
+    "realSupabase": "NOT RUN",
+    "checkoutHarness": "Chrome compatibility preload for original E2E suite"
+  },
+  "localStore": {
+    "path": "backend/data/local-db.json",
+    "before": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F",
+    "after": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F"
+  },
+  "preservedHistoricalFiles": [
+    {
+      "file": "docs/kiem-thu-du-lieu-va-giao-dien.md",
+      "before": "328A09D991C1BB62713B5826789D52BC8E653D4DBB83F8B2683477815FDB45E8",
+      "after": "328A09D991C1BB62713B5826789D52BC8E653D4DBB83F8B2683477815FDB45E8"
+    },
+    {
+      "file": "docs/kiem-thu-don-hang-va-xac-minh-ho-so.md",
+      "before": "ACFF63CA1335C26EFA0D8D1B09D044DA95E54B68A13C16E62016320427DB68E8",
+      "after": "ACFF63CA1335C26EFA0D8D1B09D044DA95E54B68A13C16E62016320427DB68E8"
+    },
+    {
+      "file": "docs/kiem-thu-quan-tri-he-thong.md",
+      "before": "2BCEC5EE6B09A21BF71912B760667ACDE9C7B108040916C5396B6A0D917ADB1C",
+      "after": "2BCEC5EE6B09A21BF71912B760667ACDE9C7B108040916C5396B6A0D917ADB1C"
+    },
+    {
+      "file": "docs/kiem-thu-quan-ly-nhan-vien.md",
+      "before": "022F3D644E2250AE43919C80CC504A1FA31A174EBF0E52EABFFC39A412509516",
+      "after": "022F3D644E2250AE43919C80CC504A1FA31A174EBF0E52EABFFC39A412509516"
+    },
+    {
+      "file": "docs/QA_AUDIT_REPORT.md",
+      "before": "AE4D19B1F074A49BC5F84C04D15146FB9225753EEC0FB3C3A19347DBF45BB49D",
+      "after": "AE4D19B1F074A49BC5F84C04D15146FB9225753EEC0FB3C3A19347DBF45BB49D"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-tra-ban-dau/admin-catalog.png",
+      "before": "58DB18C11514A2BA06E4935DF28BE99BC02DF95ACF1F9239BA3B593119EC2BB4",
+      "after": "58DB18C11514A2BA06E4935DF28BE99BC02DF95ACF1F9239BA3B593119EC2BB4"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-tra-ban-dau/business-services.png",
+      "before": "EFC4E29B3D49A03B0E7F58195F0A6EE3F2E383C4E8BF5783323476E0B149D3EC",
+      "after": "EFC4E29B3D49A03B0E7F58195F0A6EE3F2E383C4E8BF5783323476E0B149D3EC"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-tra-ban-dau/production-results.json",
+      "before": "7D223559C9C689DA0EEC85DDBAE7361F84BC32005D4CAD5DABEB3E390172D299",
+      "after": "7D223559C9C689DA0EEC85DDBAE7361F84BC32005D4CAD5DABEB3E390172D299"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-tra-ban-dau/results.json",
+      "before": "6668E0C97B9EBE7CEBE05E7417930CA9B9D599D84A419C7E294C4E6DFAF3600F",
+      "after": "6668E0C97B9EBE7CEBE05E7417930CA9B9D599D84A419C7E294C4E6DFAF3600F"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-thu-du-lieu-va-giao-dien/results.json",
+      "before": "54615781FC73B6BCFB47F1CA552ACBC375EDB36A160F683E4F2608372508E19F",
+      "after": "54615781FC73B6BCFB47F1CA552ACBC375EDB36A160F683E4F2608372508E19F"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-thu-don-hang-va-xac-minh-ho-so/results.json",
+      "before": "7AEBFF81FB3F22364EBFE3408AE87430A30985D74FA607FE00B2F2E633EDBA3D",
+      "after": "7AEBFF81FB3F22364EBFE3408AE87430A30985D74FA607FE00B2F2E633EDBA3D"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-thu-quan-tri-he-thong/results.json",
+      "before": "D4E2921FF7849409B2EEC30CCE7559116F8254648D616B8455ECE342DB5E8EF9",
+      "after": "D4E2921FF7849409B2EEC30CCE7559116F8254648D616B8455ECE342DB5E8EF9"
+    },
+    {
+      "file": "docs/qa-evidence/kiem-thu-quan-ly-nhan-vien/results.json",
+      "before": "5249C036CC784FCFA69436C8958CE01ABB00C7973D8A9CE225846DA7C8CA47C9",
+      "after": "5249C036CC784FCFA69436C8958CE01ABB00C7973D8A9CE225846DA7C8CA47C9"
+    }
+  ],
+  "verifiedSourceFiles": [
+    {
+      "file": "backend/db/bootstrap.js",
+      "sha256": "6A4BAC998EC69A1AEA4750809FC988FF2A09002EA07533971BFD89026B8E3697",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/routes/bookingRoutes.js",
+      "sha256": "DC829B497783BA86B43ADDF9FDBB282EDF9D36498B1CAFDA52701218EA68DFEB",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/routes/businessRoutes.js",
+      "sha256": "85EBC8196E599C9F00DF64886D73CAF1A9F0F9EA730AB08076D3F011BEBAB999",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/routes/systemRoutes.js",
+      "sha256": "6FF8082DC7DC4BADD7077C39ED2CEABF56F12169E1DE1B88379216892F339692",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/services/businessCatalogService.js",
+      "sha256": "E3CA83418F35F85430A76A18E486192FAD80B1F32514C1D71D3F11E5B39E83B2",
+      "syntax": "pass"
+    },
+    {
+      "file": "backend/services/dispatchService.js",
+      "sha256": "FC97E5536CD348CC10924F6CC80362DB01C144BE7B4912522A2751930ABC75A4",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/core/api.js",
+      "sha256": "BA349C1E6598EB78DF2C3B17199456FE1A29410B2FFBE49A52570B80390F05BD",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/core/state.js",
+      "sha256": "9FFC8D213C2536FD5ABC76BBCFB03D938D108E0D34004BDA58B9B674F476AA12",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/portals/auth.js",
+      "sha256": "5D8EAAB721AFEB4F2F5B76EF6C226BE3700E2FE1554D8545429B5507127832D3",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/portals/business.js",
+      "sha256": "CD20A8629C04FD50BDB3BD43F476F0388DB500C6E2CF480F08C255CBC38EB824",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/portals/customer.js",
+      "sha256": "AA90487E2D11A9C4C4C97DECCD0CF248C5852A170B24951E456941439B34C358",
+      "syntax": "pass"
+    },
+    {
+      "file": "public/js/app.js",
+      "sha256": "F28DF99BFB2C1F75EA99F34ACA73A2CABA36E98A606BD7ED15B6C03FD70B41DB",
+      "syntax": "pass"
+    },
+    {
+      "file": "test/api.test.js",
+      "sha256": "138759F1A2BD315B16044FF6651AEB909486259F1A1BCD10BF0A8505914CB0C7",
+      "syntax": "pass"
+    }
+  ],
+  "prompt6": {
+    "passed": 30,
+    "total": 30,
+    "runs": [
+      {
+        "mode": "numeric-local",
+        "passed": 12,
+        "total": 12,
+        "browser": "Chrome/158.0.8127.108",
+        "cases": [
+          {
+            "name": "P6-01 Business dashboard scoped KPI, revenue and statuses",
+            "pass": true,
+            "detail": {
+              "staff": 3,
+              "bookings": 8,
+              "grossCompletedPaid": 705000,
+              "otherBusinessScoped": true
+            }
+          },
+          {
+            "name": "P6-02 List filters, empty account, load error and reload",
+            "pass": true,
+            "detail": {
+              "filters": 3,
+              "empty": true,
+              "error503": true,
+              "reload": true
+            }
+          },
+          {
+            "name": "P6-03 Browser creation, single write, rendered text and Dashboard",
+            "pass": true,
+            "detail": {
+              "http": 201,
+              "writes": 1,
+              "escaped": true,
+              "dashboardCount": 4
+            }
+          },
+          {
+            "name": "P6-04 Backend validation, zero, inactive category and rollback",
+            "pass": true,
+            "detail": {
+              "validationCases": 19,
+              "zeroPrice": true,
+              "unchangedAfterError": true
+            }
+          },
+          {
+            "name": "P6-05 Ownership and blocked account checks",
+            "pass": true,
+            "detail": {
+              "denialCases": 13,
+              "unchanged": true
+            }
+          },
+          {
+            "name": "P6-06 Two sessions, lost-update conflict, successful edit, reload and restart",
+            "pass": true,
+            "detail": {
+              "conflict": 409,
+              "edit": 200,
+              "reload": true,
+              "restart": true,
+              "otherFieldRetained": true
+            }
+          },
+          {
+            "name": "P6-07 Write failures retain draft and confirmed create only retries GET",
+            "pass": true,
+            "detail": {
+              "writeFailures": 9,
+              "retryOnlyRead": true
+            }
+          },
+          {
+            "name": "P6-08 Toggle pending, no optimistic update, retry, reload and restart",
+            "pass": true,
+            "detail": {
+              "writes": 1,
+              "retryOnlyRead": true,
+              "reload": true,
+              "restart": true,
+              "activeKpi": 4
+            }
+          },
+          {
+            "name": "P6-09 Linked roles, new price, off service cannot book or accept, history and links persist",
+            "pass": true,
+            "detail": {
+              "old": 52000,
+              "updated": 54250,
+              "offBooking": 409,
+              "offAccept": 403,
+              "historyAndLinksPreserved": true,
+              "dashboardRefresh": true
+            }
+          },
+          {
+            "name": "P6-10 Old writer does not replace another modal or a new Business view",
+            "pass": true,
+            "detail": {
+              "otherModalIntact": true,
+              "businessBIsolated": true,
+              "noBrowserErrors": true
+            }
+          },
+          {
+            "name": "P6-11 Customer booking wizard shows current Business service and hides inactive service",
+            "pass": true,
+            "detail": {
+              "customerSelectedCurrent": true,
+              "customerPrice": 54250,
+              "inactiveHidden": true
+            }
+          },
+          {
+            "name": "P6-12 Edit and toggle an existing service identifier",
+            "pass": true,
+            "detail": {
+              "identifier": "numeric",
+              "edit": 200,
+              "toggles": [
+                200,
+                200
+              ],
+              "decimalStored": true
+            }
+          }
+        ],
+        "pageErrors": []
+      },
+      {
+        "mode": "uuid-local",
+        "passed": 12,
+        "total": 12,
+        "browser": "Chrome/158.0.8127.108",
+        "cases": [
+          {
+            "name": "P6-01 Business dashboard scoped KPI, revenue and statuses",
+            "pass": true,
+            "detail": {
+              "staff": 3,
+              "bookings": 8,
+              "grossCompletedPaid": 705000,
+              "otherBusinessScoped": true
+            }
+          },
+          {
+            "name": "P6-02 List filters, empty account, load error and reload",
+            "pass": true,
+            "detail": {
+              "filters": 3,
+              "empty": true,
+              "error503": true,
+              "reload": true
+            }
+          },
+          {
+            "name": "P6-03 Browser creation, single write, rendered text and Dashboard",
+            "pass": true,
+            "detail": {
+              "http": 201,
+              "writes": 1,
+              "escaped": true,
+              "dashboardCount": 4
+            }
+          },
+          {
+            "name": "P6-04 Backend validation, zero, inactive category and rollback",
+            "pass": true,
+            "detail": {
+              "validationCases": 19,
+              "zeroPrice": true,
+              "unchangedAfterError": true
+            }
+          },
+          {
+            "name": "P6-05 Ownership and blocked account checks",
+            "pass": true,
+            "detail": {
+              "denialCases": 13,
+              "unchanged": true
+            }
+          },
+          {
+            "name": "P6-06 Two sessions, lost-update conflict, successful edit, reload and restart",
+            "pass": true,
+            "detail": {
+              "conflict": 409,
+              "edit": 200,
+              "reload": true,
+              "restart": true,
+              "otherFieldRetained": true
+            }
+          },
+          {
+            "name": "P6-07 Write failures retain draft and confirmed create only retries GET",
+            "pass": true,
+            "detail": {
+              "writeFailures": 9,
+              "retryOnlyRead": true
+            }
+          },
+          {
+            "name": "P6-08 Toggle pending, no optimistic update, retry, reload and restart",
+            "pass": true,
+            "detail": {
+              "writes": 1,
+              "retryOnlyRead": true,
+              "reload": true,
+              "restart": true,
+              "activeKpi": 4
+            }
+          },
+          {
+            "name": "P6-09 Linked roles, new price, off service cannot book or accept, history and links persist",
+            "pass": true,
+            "detail": {
+              "old": 52000,
+              "updated": 54250,
+              "offBooking": 409,
+              "offAccept": 403,
+              "historyAndLinksPreserved": true,
+              "dashboardRefresh": true
+            }
+          },
+          {
+            "name": "P6-10 Old writer does not replace another modal or a new Business view",
+            "pass": true,
+            "detail": {
+              "otherModalIntact": true,
+              "businessBIsolated": true,
+              "noBrowserErrors": true
+            }
+          },
+          {
+            "name": "P6-11 Customer booking wizard shows current Business service and hides inactive service",
+            "pass": true,
+            "detail": {
+              "customerSelectedCurrent": true,
+              "customerPrice": 54250,
+              "inactiveHidden": true
+            }
+          },
+          {
+            "name": "P6-12 Edit and toggle an existing service identifier",
+            "pass": true,
+            "detail": {
+              "identifier": "UUID",
+              "edit": 200,
+              "toggles": [
+                200,
+                200
+              ],
+              "decimalStored": true
+            }
+          }
+        ],
+        "pageErrors": []
+      },
+      {
+        "mode": "mock-supabase",
+        "passed": 6,
+        "total": 6,
+        "cases": [
+          {
+            "name": "P6-M01 Supabase simulated single-row insert plus scoped readback",
+            "pass": true,
+            "detail": {
+              "created": 201,
+              "scoped": true,
+              "adminReads": true,
+              "audit": true
+            }
+          },
+          {
+            "name": "P6-M02 Ownership, inactive catalog and unauthorised action do not mutate",
+            "pass": true,
+            "detail": {
+              "denials": 6,
+              "writes": 0
+            }
+          },
+          {
+            "name": "P6-M03 Supabase mock edit CAS, stale writes, and toggle readback",
+            "pass": true,
+            "detail": {
+              "edit": 200,
+              "stale": 409,
+              "toggle": 200,
+              "readback": true
+            }
+          },
+          {
+            "name": "P6-M04 Database failures, separate audit failure and disabled client",
+            "pass": true,
+            "detail": {
+              "serviceError": 500,
+              "writePersistedIfAuditFails": true,
+              "offline": 503
+            }
+          },
+          {
+            "name": "P6-M05 Business aggregate source paginates beyond Supabase row cap",
+            "pass": true,
+            "detail": {
+              "rows": 2504,
+              "pages": 3
+            }
+          },
+          {
+            "name": "P6-M06 Admin can hide a Business service and stale owner state cannot overwrite it",
+            "pass": true,
+            "detail": {
+              "adminHide": 200,
+              "staleOwner": 409,
+              "currentOwnerReopen": 200,
+              "moderationLockContract": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "regression": {
+    "focused": {
+      "passed": 144,
+      "total": 144,
+      "prompt2": {
+        "passed": 29,
+        "total": 29,
+        "runs": [
+          {
+            "mode": "numeric-local",
+            "passed": 10,
+            "total": 10,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "uuid-local",
+            "passed": 10,
+            "total": 10,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "mock-supabase",
+            "passed": 9,
+            "total": 9,
+            "browser": "Chrome/158.0.8127.108"
+          }
+        ]
+      },
+      "prompt3": {
+        "passed": 39,
+        "total": 39,
+        "runs": [
+          {
+            "mode": "numeric-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "uuid-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "mock-supabase",
+            "passed": 7,
+            "total": 7
+          }
+        ]
+      },
+      "prompt4": {
+        "passed": 39,
+        "total": 39,
+        "runs": [
+          {
+            "mode": "numeric-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "uuid-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "mock-supabase",
+            "passed": 7,
+            "total": 7
+          }
+        ]
+      },
+      "prompt5": {
+        "passed": 37,
+        "total": 37,
+        "runs": [
+          {
+            "mode": "numeric-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "uuid-local",
+            "passed": 16,
+            "total": 16,
+            "browser": "Chrome/158.0.8127.108"
+          },
+          {
+            "mode": "mock-supabase",
+            "passed": 5,
+            "total": 5
+          }
+        ]
+      }
+    },
+    "comparableBaseline": {
+      "passed": 48,
+      "total": 55,
+      "originPassed": 48,
+      "prompt5ReportedPassed": 47,
+      "suites": [
+        {
+          "name": "Lint",
+          "command": "/d /c npm.cmd run lint",
+          "exit": 0,
+          "findings": []
+        },
+        {
+          "name": "Unit",
+          "command": "/d /c npm.cmd run test:unit",
+          "exit": 0,
+          "tests": 25,
+          "suites": 5,
+          "pass": 25,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": []
+        },
+        {
+          "name": "Integration functional subset",
+          "command": "--test --test-reporter=tap --test-name-pattern=INT-01:|INT-05 |INT-07 |INT-09:|INT-12  test/integration.test.js",
+          "exit": 0,
+          "tests": 5,
+          "suites": 1,
+          "pass": 5,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": []
+        },
+        {
+          "name": "API functional subset",
+          "command": "--test --test-reporter=tap --test-name-pattern=db-mock|GET /api/status returns|POST /api/bookings creates|POST /api/rpc/transition-status updates|POST /api/supabase/reset-local resets|GET /api/geo/reverse|POST /api/auth/register|Job Dispatch Inbox|VietQR Payment|Production Mode|Double-booking|24h Auto-expiration|Review Moderation & Audit Logs|Security & Input Validation Fixes|Clean Path SPA|Frontend assets|Business B2B2C Workflow|AI Chatbot Assistant test/api.test.js",
+          "exit": 1,
+          "tests": 21,
+          "suites": 2,
+          "pass": 15,
+          "fail": 6,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": [
+            "    not ok 2 - POST /api/bookings creates a new booking with history record",
+            "      location: 'test\\api.test.js:188:3'",
+            "        Expected values to be strictly equal:",
+            "        409 !== 201",
+            "        TestContext.<anonymous> (test\\api.test.js:202:12)",
+            "    not ok 3 - POST /api/rpc/transition-status updates booking status and logs audit trail",
+            "      location: 'test\\api.test.js:210:3'",
+            "        Expected values to be strictly equal:",
+            "        400 !== 200",
+            "        TestContext.<anonymous> (test\\api.test.js:220:12)",
+            "    not ok 5 - GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+            "      location: 'test\\api.test.js:270:3'",
+            "        Expected values to be strictly equal:",
+            "        false !== true",
+            "        TestContext.<anonymous> (test\\api.test.js:279:12)",
+            "    not ok 7 - Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+            "      location: 'test\\api.test.js:330:3'",
+            "        Expected values to be strictly equal:",
+            "        400 !== 201",
+            "        TestContext.<anonymous> (test\\api.test.js:346:12)",
+            "    not ok 11 - Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+            "      location: 'test\\api.test.js:417:3'",
+            "        Expected values to be strictly equal:",
+            "        TestContext.<anonymous> (test\\api.test.js:431:12)",
+            "    not ok 17 - Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image",
+            "      location: 'test\\api.test.js:689:3'",
+            "        Expected values to be strictly equal:",
+            "        404 !== 201",
+            "        TestContext.<anonymous> (test\\api.test.js:747:12)",
+            "not ok 2 - Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+            "  location: 'test\\api.test.js:90:1'"
+          ]
+        },
+        {
+          "name": "E2E Chrome compatibility",
+          "command": "/d /c npm.cmd run test:e2e",
+          "exit": 1,
+          "tests": 4,
+          "suites": 1,
+          "pass": 3,
+          "fail": 1,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": [
+            "  ✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2) (1106.9495ms)",
+            "✖ E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals) (7453.2115ms)",
+            "✖ failing tests:",
+            "test at test\\e2e.test.js:105:3",
+            "✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2) (1106.9495ms)",
+            "  Error [TypeError]: window.GDXApp.setWizardWorkerMode is not a function",
+            "      at evaluate (evaluate at TestContext.<anonymous> (test\\e2e.test.js:115:16), <anonymous>:1:20)",
+            "      at async TestContext.<anonymous> (test\\e2e.test.js:115:5)"
+          ]
+        }
+      ]
+    },
+    "fullSuites": [
+      {
+        "name": "Integration full",
+        "command": "/d /c npm.cmd run test:integration",
+        "exit": 1,
+        "tests": 12,
+        "suites": 1,
+        "pass": 10,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token (2.9894ms)",
+          "  ✖ INT-11 [SECURITY REGRESSION]: Banned login 403, cross-worker incidental 403, unauth pay/gps 401, internal ticket hidden (9.1844ms)",
+          "✖ INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity (167.1901ms)",
+          "✖ failing tests:",
+          "✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token (2.9894ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201",
+          "✖ INT-11 [SECURITY REGRESSION]: Banned login 403, cross-worker incidental 403, unauth pay/gps 401, internal ticket hidden (9.1844ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  401 !== 200"
+        ]
+      },
+      {
+        "name": "API full",
+        "command": "/d /c npm.cmd test",
+        "exit": 1,
+        "tests": 30,
+        "suites": 2,
+        "pass": 23,
+        "fail": 7,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ POST /api/bookings creates a new booking with history record (6.4059ms)",
+          "  ✖ POST /api/rpc/transition-status updates booking status and logs audit trail (5.8175ms)",
+          "  ✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info (45.5606ms)",
+          "  ✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock) (7.7428ms)",
+          "  ✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict (3.8043ms)",
+          "  ✖ Support Ticket Messages: GET & POST /api/tickets/:id/messages with internal notes support (1.6636ms)",
+          "  ✖ Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image (14.6263ms)",
+          "✖ Gia Đình Xanh - Full-Stack REST API & RPC Verification (714.2202ms)",
+          "✖ failing tests:",
+          "test at test\\api.test.js:188:3",
+          "✖ POST /api/bookings creates a new booking with history record (6.4059ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:202:12)",
+          "test at test\\api.test.js:210:3",
+          "✖ POST /api/rpc/transition-status updates booking status and logs audit trail (5.8175ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 200",
+          "      at TestContext.<anonymous> (test\\api.test.js:220:12)",
+          "test at test\\api.test.js:270:3",
+          "✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info (45.5606ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  false !== true",
+          "      at TestContext.<anonymous> (test\\api.test.js:279:12)",
+          "test at test\\api.test.js:330:3",
+          "✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock) (7.7428ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:346:12)",
+          "test at test\\api.test.js:417:3",
+          "✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict (3.8043ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "      at TestContext.<anonymous> (test\\api.test.js:431:12)",
+          "test at test\\api.test.js:475:3",
+          "✖ Support Ticket Messages: GET & POST /api/tickets/:id/messages with internal notes support (1.6636ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+        ]
+      }
+    ],
+    "sameEnvironmentPrompt5Full": [
+      {
+        "name": "Integration full",
+        "command": "/d /c npm.cmd run test:integration",
+        "exit": 1,
+        "tests": 12,
+        "suites": 1,
+        "pass": 10,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token (1.7998ms)",
+          "  ✖ INT-11 [SECURITY REGRESSION]: Banned login 403, cross-worker incidental 403, unauth pay/gps 401, internal ticket hidden (6.2157ms)",
+          "✖ INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity (117.4245ms)",
+          "✖ failing tests:",
+          "✖ INT-10 [DIRECT DISPATCH & OWNERSHIP]: Only assigned worker can accept; customer/worker IDs come from token (1.7998ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201",
+          "✖ INT-11 [SECURITY REGRESSION]: Banned login 403, cross-worker incidental 403, unauth pay/gps 401, internal ticket hidden (6.2157ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  401 !== 200"
+        ]
+      },
+      {
+        "name": "API full",
+        "command": "/d /c npm.cmd test",
+        "exit": 1,
+        "tests": 29,
+        "suites": 2,
+        "pass": 22,
+        "fail": 7,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ POST /api/bookings creates a new booking with history record (2.8991ms)",
+          "  ✖ POST /api/rpc/transition-status updates booking status and logs audit trail (2.3477ms)",
+          "  ✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info (123.9751ms)",
+          "  ✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock) (3.7727ms)",
+          "  ✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict (1.7004ms)",
+          "  ✖ Support Ticket Messages: GET & POST /api/tickets/:id/messages with internal notes support (1.325ms)",
+          "  ✖ Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image (12.767ms)",
+          "✖ Gia Đình Xanh - Full-Stack REST API & RPC Verification (283.5856ms)",
+          "✖ failing tests:",
+          "test at test\\api.test.js:188:3",
+          "✖ POST /api/bookings creates a new booking with history record (2.8991ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  409 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:202:12)",
+          "test at test\\api.test.js:210:3",
+          "✖ POST /api/rpc/transition-status updates booking status and logs audit trail (2.3477ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 200",
+          "      at TestContext.<anonymous> (test\\api.test.js:220:12)",
+          "test at test\\api.test.js:270:3",
+          "✖ GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info (123.9751ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  false !== true",
+          "      at TestContext.<anonymous> (test\\api.test.js:279:12)",
+          "test at test\\api.test.js:330:3",
+          "✖ Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock) (3.7727ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "  400 !== 201",
+          "      at TestContext.<anonymous> (test\\api.test.js:346:12)",
+          "test at test\\api.test.js:417:3",
+          "✖ Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict (1.7004ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+          "      at TestContext.<anonymous> (test\\api.test.js:431:12)",
+          "test at test\\api.test.js:475:3",
+          "✖ Support Ticket Messages: GET & POST /api/tickets/:id/messages with internal notes support (1.325ms)",
+          "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+        ]
+      }
+    ],
+    "int05": {
+      "prompt5BeforePrompt6": [
+        {
+          "name": "INT-05 detail",
+          "command": "--test --test-reporter=tap --test-name-pattern=INT-05 test/integration.test.js",
+          "exit": 0,
+          "tests": 1,
+          "suites": 1,
+          "pass": 1,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": []
+        }
+      ],
+      "prompt6": [
+        {
+          "name": "INT-05 detail",
+          "command": "--test --test-reporter=tap --test-name-pattern=INT-05 test/integration.test.js",
+          "exit": 0,
+          "tests": 1,
+          "suites": 1,
+          "pass": 1,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "findings": []
+        }
+      ]
+    },
+    "b2b2c": {
+      "originalPreserved": true,
+      "base": {
+        "code": 0,
+        "tests": [
+          [
+            "tests",
+            1
+          ],
+          [
+            "pass",
+            1
+          ],
+          [
+            "fail",
+            0
+          ]
+        ],
+        "findings": [
+          "    ok 1 - Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image"
+        ]
+      },
+      "prompt5": {
+        "code": 1,
+        "tests": [
+          [
+            "tests",
+            1
+          ],
+          [
+            "pass",
+            0
+          ],
+          [
+            "fail",
+            1
+          ]
+        ],
+        "findings": [
+          "    not ok 1 - Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image",
+          "      location: 'test\\api.test.js:689:3'",
+          "      expected: 201",
+          "      actual: 400",
+          "        TestContext.<anonymous> (test\\api.test.js:772:12)",
+          "not ok 1 - Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+          "  location: 'test\\api.test.js:90:1'"
+        ]
+      },
+      "prompt6": {
+        "code": 1,
+        "tests": [
+          [
+            "tests",
+            2
+          ],
+          [
+            "pass",
+            1
+          ],
+          [
+            "fail",
+            1
+          ]
+        ],
+        "findings": [
+          "    not ok 1 - Business B2B2C Workflow: Business registration, Admin KYC, Staff/Service management, Worker service restriction & Support Image",
+          "      location: 'test\\api.test.js:689:3'",
+          "      expected: 201",
+          "      actual: 404",
+          "        TestContext.<anonymous> (test\\api.test.js:747:12)",
+          "    ok 2 - Business lifecycle with validated staff credentials and service availability",
+          "not ok 1 - Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+          "  location: 'test\\api.test.js:90:1'"
+        ]
+      },
+      "supplement": {
+        "result": "pass",
+        "originalIntentionPreserved": "registration, onboarding, Admin verification, price edit, disable/re-enable, worker creation and assignment, restricted self-assignment, lock/unlock and support attachment",
+        "outcomes": {
+          "missingInitialPassword": 400,
+          "disabledService": 409,
+          "validWorker": 201,
+          "orphanRows": 0
+        }
+      }
+    },
+    "unchangedTicketContractDifferences": [
+      {
+        "test": "INT-11 anonymous GET",
+        "expected": 200,
+        "actual": 401
+      },
+      {
+        "test": "API support ticket messages anonymous POST",
+        "expected": 201,
+        "actual": 401
+      }
+    ]
+  }
+}

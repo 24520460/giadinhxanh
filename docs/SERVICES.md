@@ -154,11 +154,12 @@
 | `POST` | `/api/rpc/transition-status` | `handleApiRequest` (RPC Transition) | Bearer (All Roles) | Chuyển đổi trạng thái đơn hàng an toàn theo State Machine và ghi vết vào `booking_status_history` |
 | `POST` | `/api/rpc/update-incidental` | `handleApiRequest` (RPC Incidental Cost) | Bearer (Worker/Admin) | Thợ kê khai phụ phí vật tư phát sinh trong ca làm việc, tính lại tổng tiền `total_amount` |
 | `POST` | `/api/rpc/confirm-payment` | `handleApiRequest` (RPC Confirm Payment) | Bearer (Customer/Admin) | Xác nhận khách đã thanh toán hóa đơn (`unpaid` $\rightarrow$ `paid`), chặn thanh toán đơn đã hủy |
-| `POST` | `/api/rpc/admin-adjust` | `handleApiRequest` (RPC Admin Adjust) | Bearer (Admin Only) | Admin can thiệp điều phối đơn hàng, đổi thợ, thay đổi trạng thái, điều chỉnh giá hoặc hoàn tiền |
+| `PATCH` | `/api/admin/bookings/:id/status` | `adjustAdminBookingStatus` | Bearer (Admin active) | Nhận `expected_status`, `new_status` và `reason`. Local Store lưu trạng thái, lịch sử và audit cùng lúc. Supabase trả 503 khi chưa có giao dịch. |
+| `POST` | `/api/rpc/admin-adjust` | `adjustAdminBookingStatus` (tương thích đường dẫn cũ) | Bearer (Admin active) | Nhận `booking_id`, `status` hoặc `new_status` và `reason`. Có thể gửi `expected_status` để đối chiếu. Đổi Worker, đổi số tiền hoặc trạng thái thanh toán trả `503 ADMIN_ADJUSTMENT_CONTRACT_REQUIRED`. |
 | `POST` | `/api/reviews` | `handleApiRequest` (Create Review) | Bearer (Customer) | Khách gửi chấm điểm & nhận xét cho đơn `completed`, tự động kích hoạt tính lại sao trung bình thợ |
 | `DELETE` | `/api/reviews/:id` | `handleApiRequest` (Delete Review) | Bearer (Admin Only) | Quản trị viên xóa đánh giá vi phạm tiêu chuẩn và tự động tính lại điểm trung bình cho thợ |
 | `POST` | `/api/favorites/toggle` | `handleApiRequest` (Toggle Favorite) | Bearer (Customer) | Thêm hoặc gỡ bỏ một dịch vụ khỏi danh sách yêu thích của khách hàng |
-| `POST` | `/api/support-tickets` | `handleApiRequest` (Create Support Ticket) | Bearer (All Roles) | Khởi tạo phiếu yêu cầu hỗ trợ hoặc báo cáo sự cố khẩn cấp gắn với đơn hàng |
+| `POST` | `/api/support-tickets` | `createSupportTicket` | Bearer (tài khoản active) | Server lấy `user_id` từ phiên. Booking là tùy chọn. Customer chỉ gắn đơn của mình, Worker gắn đơn được giao, Business gắn đơn của doanh nghiệp, Admin dùng phạm vi quản trị. Nếu gửi `user_id` khác phiên hoặc gắn đơn ngoài quyền, API trả 403. |
 | `PATCH` | `/api/support-tickets/:id` | `handleApiRequest` (Update Ticket) | Bearer (Admin/Support) | Cập nhật tiến độ xử lý (`status`) và mức độ ưu tiên (`priority`) của phiếu hỗ trợ |
 | `POST` | `/api/schedules` | `handleApiRequest` (Add Schedule) | Bearer (Worker) | Thiết lập khung giờ làm việc cố định trong tuần theo thứ (`day_of_week`: 0..6) |
 | `DELETE` | `/api/schedules/:id` | `handleApiRequest` (Delete Schedule) | Bearer (Worker) | Xóa một khung giờ làm việc cố định của thợ |

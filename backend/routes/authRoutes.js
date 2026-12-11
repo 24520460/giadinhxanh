@@ -1,9 +1,10 @@
 const crypto = require("crypto");
 const { parseBody, sendJson } = require("../utils/http");
 const { isValidPhoneVN, isValidEmail } = require("../utils/validators");
-const { requireAuthAsync, signAuthToken } = require("../middleware/auth");
+const { requireAuthAsync, requireCurrentAccount, signAuthToken } = require("../middleware/auth");
 const { normalizeRole } = require("../utils/terminology");
-const { saveLocalDb } = require("../db/localStore");
+const { commitLocalDb, ensureLocalDb, saveLocalDb } = require("../db/localStore");
+const { getWorkerCredential, makeWorkerCredential, verifyWorkerCredential } = require("../services/localWorkerCredentials");
 
 async function handleAuthRoutes(ctx) {
   const { req, res, method, pathname, isProd, db, client, config } = ctx;
@@ -172,6 +173,7 @@ async function handleAuthRoutes(ctx) {
   if (method === "POST" && pathname === "/api/auth/change-password") {
     const authUser = await requireAuthAsync(req, res, client, ["customer", "worker", "business", "admin"]);
     if (!authUser) return true;
+    if (authUser.role === "worker" && !(await requireCurrentAccount(ctx, authUser))) return true;
 
     const body = await parseBody(req);
     const currentPassword = String(body.current_password || "");
@@ -235,6 +237,31 @@ async function handleAuthRoutes(ctx) {
     const user = (db.users || []).find(
       (item) => String(item.user_id) === String(authUser.user_id),
     );
+    if (user?.local_managed_worker) {
+      const next = newPassword.trim();
+      if (next.length < 6 || next.length > 128 || next === currentPassword.trim()) {
+        sendJson(res, 400, { ok: false, error: "Mật khẩu mới cần khác mật khẩu hiện tại và có từ 6 đến 128 ký tự." });
+        return true;
+      }
+      const previous = getWorkerCredential(db, user.user_id);
+      try {
+        if (!(await verifyWorkerCredential(previous, currentPassword.trim()))) {
+          sendJson(res, 401, { ok: false, error: "Mật khẩu hiện tại không chính xác." });
+          return true;
+        }
+        const credential = await makeWorkerCredential(user.user_id, next);
+        if (ensureLocalDb() !== db || !db.users.includes(user) || getWorkerCredential(db, user.user_id) !== previous) {
+          sendJson(res, 409, { ok: false, error: "Tài khoản vừa thay đổi. Vui lòng thực hiện lại." });
+          return true;
+        }
+        commitLocalDb(db, { local_worker_credentials: db.local_worker_credentials.map(row => row === previous ? credential : row) });
+      } catch {
+        sendJson(res, 500, { ok: false, error: "Không thể đổi mật khẩu lúc này." });
+        return true;
+      }
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
     if (!user || user.password !== currentPassword) {
       sendJson(res, 401, {
         ok: false,
@@ -391,7 +418,8 @@ async function handleAuthRoutes(ctx) {
     }
 
     // Local Mode
-    const found = db.users.find((u) => u.phone_number === identifier || u.email === identifier);
+    const found = db.users.find((u) => u.phone_number === identifier || u.email === identifier ||
+      (u.local_managed_worker && u.email === identifier.toLowerCase()));
     if (!found) {
       sendJson(res, 404, { ok: false, error: "Tài khoản không tồn tại trên hệ thống. Vui lòng đăng ký mới." });
       return true;
@@ -405,7 +433,12 @@ async function handleAuthRoutes(ctx) {
       return true;
     }
     const expectedPassword = found.password || "123456";
-    if (expectedPassword !== password) {
+    const credential = getWorkerCredential(db, found.user_id);
+    const verified = found.local_managed_worker
+      ? await verifyWorkerCredential(credential, password).catch(() => false)
+      : expectedPassword === password;
+    if (!verified || (found.local_managed_worker &&
+      (ensureLocalDb() !== db || !db.users.includes(found) || getWorkerCredential(db, found.user_id) !== credential))) {
       sendJson(res, 401, { ok: false, error: "Mật khẩu không chính xác. Vui lòng kiểm tra lại." });
       return true;
     }
@@ -450,7 +483,7 @@ async function handleAuthRoutes(ctx) {
     const body = await parseBody(req);
     const role = normalizeRole(body.role);
     const requestedRole = ["customer", "worker", "business", "admin"].includes(role) ? role : "customer";
-    const found = (db.users || []).find((u) => u.role === requestedRole) || {
+    const found = (db.users || []).find((u) => u.role === requestedRole && !u.local_managed_worker) || {
       user_id:
         requestedRole === "admin"
           ? "c2eebc99-9c0b-4ef8-bb6d-6bb9bd380c99"

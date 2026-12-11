@@ -7,14 +7,16 @@ const {
   validateCoordinates
 } = require("../utils/validators");
 const {
-  requireAuth,
   requireAuthAsync,
+  requireCurrentAccount,
   authenticateWriteOrScopedRequest
 } = require("../middleware/auth");
 const { saveLocalDb } = require("../db/localStore");
 const { dispatchNotification, logAudit } = require("../services/auditService");
 const { getLocalEligibleWorkers, getSupabaseEligibleWorkers, isBroadcastBooking, isWorkerEligibleForBooking } = require("../services/dispatchService");
 const {
+  adjustAdminBookingStatus,
+  adminBookingActions,
   autoExpirePendingBookings,
   inFlightAcceptLocks,
   normalizeBookingRecord,
@@ -43,6 +45,10 @@ async function canWorkerViewBooking({ db, client, isProd, booking, workerId }) {
 
 async function handleBookingRoutes(ctx) {
   const { req, res, method, pathname, searchParams, isProd, db, client } = ctx;
+  const adminStatusMatch = pathname.match(/^\/api\/admin\/bookings\/([^/]+)\/status$/);
+  if (method === "PATCH" && adminStatusMatch) {
+    return adjustAdminBookingStatus(ctx, adminStatusMatch[1]);
+  }
 
   if (method === "GET" && pathname === "/api/bookings/eligible-workers") {
     const user = await requireAuthAsync(req, res, client, ["customer", "admin"]);
@@ -88,7 +94,7 @@ async function handleBookingRoutes(ctx) {
 
   if (method === "GET" && pathname === "/api/worker/jobs") {
     const authUser = await requireAuthAsync(req, res, client, ["worker"]);
-    if (!authUser) return true;
+    if (!authUser || !(await requireCurrentAccount(ctx, authUser))) return true;
     const actor = await resolveActorContext(authUser, { useSupabase: Boolean(isProd), db, client });
     if (!actor?.workerId) {
       sendJson(res, 403, { ok: false, code: "PROFILE_NOT_FOUND", error: "Tài khoản thợ chưa có hồ sơ hành nghề." });
@@ -141,6 +147,7 @@ async function handleBookingRoutes(ctx) {
   if (method === "GET" && pathname === "/api/bookings") {
     const authUser = await requireAuthAsync(req, res, client, ["customer", "worker", "business", "admin"]);
     if (!authUser) return true;
+    if (["business", "worker"].includes(authUser.role) && !(await requireCurrentAccount(ctx, authUser))) return true;
 
     const statusFilter = searchParams ? String(searchParams.get("status") || "").trim() : "";
     const actor = await resolveActorContext(authUser, { useSupabase: Boolean(isProd), db, client });
@@ -224,6 +231,7 @@ async function handleBookingRoutes(ctx) {
     const rawBookingId = getDetailMatch[1];
     const authUser = await requireAuthAsync(req, res, client, ["customer", "worker", "business", "admin"]);
     if (!authUser) return true;
+    if (["business", "admin", "worker"].includes(authUser.role) && !(await requireCurrentAccount(ctx, authUser))) return true;
 
     const useSupabase = Boolean(isProd || (client && isUuid(rawBookingId)));
     if (useSupabase) {
@@ -236,7 +244,11 @@ async function handleBookingRoutes(ctx) {
         .select("*")
         .eq("booking_id", rawBookingId)
         .maybeSingle();
-      if (bkErr || !bk) {
+      if (bkErr) {
+        sendJson(res, 500, { ok: false, code: "DB_ERROR", error: "Không thể tải đơn hàng." });
+        return true;
+      }
+      if (!bk) {
         sendJson(res, 404, { ok: false, code: "NOT_FOUND", error: "Không tìm thấy đơn hàng." });
         return true;
       }
@@ -257,12 +269,19 @@ async function handleBookingRoutes(ctx) {
           return true;
         }
       }
-      const { data: history } = await client
+      const { data: history, error: historyError } = await client
         .from("booking_status_history")
         .select("*")
         .eq("booking_id", rawBookingId)
         .order("created_at", { ascending: false });
-      sendJson(res, 200, { ok: true, booking: normalizeBookingRecord(bk), history: history || [] });
+      if (historyError) {
+        sendJson(res, 500, { ok: false, code: "DB_ERROR", error: "Không thể tải lịch sử đơn hàng." });
+        return true;
+      }
+      sendJson(res, 200, {
+        ok: true, booking: normalizeBookingRecord(bk), history: history || [],
+        ...(authUser.role === "admin" ? { admin_actions: adminBookingActions(bk, true) } : {})
+      });
       return true;
     }
 
@@ -291,7 +310,10 @@ async function handleBookingRoutes(ctx) {
     const history = (db.booking_status_history || []).filter(
       (h) => String(h.booking_id) === String(rawBookingId)
     );
-    sendJson(res, 200, { ok: true, booking: normalizeBookingRecord(bk), history });
+    sendJson(res, 200, {
+      ok: true, booking: normalizeBookingRecord(bk), history,
+      ...(authUser.role === "admin" ? { admin_actions: adminBookingActions(bk, false) } : {})
+    });
     return true;
   }
 
@@ -383,7 +405,7 @@ async function handleBookingRoutes(ctx) {
 
       const { data: svcRow } = await client
         .from("services")
-        .select("service_id, price, is_active")
+        .select("service_id, business_id, price, is_active")
         .eq("service_id", serviceId)
         .maybeSingle();
       if (!svcRow) {
@@ -402,10 +424,21 @@ async function handleBookingRoutes(ctx) {
         return true;
       }
 
+      let businessId = svcRow.business_id ?? null;
+      if (businessId == null && workerId != null) {
+        const { data: worker, error } = await client.from("worker_profiles")
+          .select("business_id").eq("worker_id", workerId).maybeSingle();
+        if (error) {
+          sendJson(res, 500, { ok: false, code: "DB_ERROR", error: "Không thể xác định doanh nghiệp của đơn đặt lịch." });
+          return true;
+        }
+        businessId = worker?.business_id ?? null;
+      }
       const newBk = {
         customer_id: resolvedCustomerId,
         worker_id: workerId,
         service_id: serviceId,
+        business_id: businessId,
         dispatch_type: dispatchType,
         scheduled_time: scheduledIso,
         status: "pending",
@@ -413,7 +446,7 @@ async function handleBookingRoutes(ctx) {
         ward_id: wardId,
         latitude: coordCheck.latitude,
         longitude: coordCheck.longitude,
-        total_amount: Number(body.total_amount) || Number(svcRow.price) || 180000,
+        total_amount: Number(body.total_amount ?? svcRow.price),
         total_incidental: 0,
         notes: (isBroadcast ? "[BROADCAST_POOL] " : "") + String(body.notes || "Khách đặt lịch qua hệ thống.").trim(),
         payment_status: "unpaid"
@@ -511,7 +544,7 @@ async function handleBookingRoutes(ctx) {
     const nextId = Math.max(1040, ...db.bookings.map((b) => (typeof b.booking_id === "number" ? b.booking_id : 0))) + 1;
     const nowIso = new Date().toISOString();
     const chosenWorker = db.worker_profiles.find((profile) => String(profile.worker_id) === String(workerId));
-    const businessId = body.business_id || svc.business_id || chosenWorker?.business_id || 501;
+    const businessId = svc.business_id ?? chosenWorker?.business_id ?? null;
 
     const newBooking = {
       booking_id: nextId,
@@ -526,7 +559,7 @@ async function handleBookingRoutes(ctx) {
       ward_id: wardId,
       latitude: coordCheck.latitude,
       longitude: coordCheck.longitude,
-      total_amount: Number(body.total_amount) || (svc ? svc.price : 180000),
+      total_amount: Number(body.total_amount ?? svc.price),
       total_incidental: 0,
       notes: (isBroadcast ? "[BROADCAST_POOL] " : "") + String(body.notes || "Khách đặt lịch qua Booking Wizard.").trim(),
       payment_status: "unpaid",
@@ -605,6 +638,7 @@ async function handleBookingRoutes(ctx) {
     const authUser = authResult.user;
 
     const rawBookingId = acceptMatch[1];
+    if (authUser?.role === "worker" && !(await requireCurrentAccount(ctx, authUser))) return true;
     const body = await parseBody(req);
     const useSupabase = Boolean(isProd || (client && isUuid(rawBookingId)));
 
@@ -816,6 +850,7 @@ async function handleBookingRoutes(ctx) {
   if (method === "POST" && pathname === "/api/rpc/update-incidental") {
     const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);
     if (!authUser) return true;
+    if (authUser.role === "worker" && !(await requireCurrentAccount(ctx, authUser))) return true;
 
     const body = await parseBody(req);
     const bookingId = normalizeId(body.booking_id);
@@ -1034,75 +1069,8 @@ async function handleBookingRoutes(ctx) {
     return true;
   }
 
-  // POST /api/rpc/admin-adjust — Yêu cầu quyền Admin RBAC
   if (method === "POST" && pathname === "/api/rpc/admin-adjust") {
-    const adminUser = requireAuth(req, res, ["admin"]);
-    if (!adminUser) return true;
-
-    const body = await parseBody(req);
-    const bookingId = normalizeId(body.booking_id);
-    if (body.total_amount !== undefined) {
-      const amtCheck = validateNonNegativeAmount(body.total_amount, "Tổng tiền điều chỉnh");
-      if (!amtCheck.ok) {
-        sendJson(res, 400, { ok: false, error: amtCheck.error });
-        return true;
-      }
-    }
-
-    if (isProd || (client && isUuid(String(bookingId)))) {
-      if (!client) {
-        sendJson(res, 503, { ok: false, error: "Không có kết nối Supabase." });
-        return true;
-      }
-      const updates = { updated_at: new Date().toISOString() };
-      if (body.worker_id !== undefined) updates.worker_id = normalizeId(body.worker_id);
-      if (body.status) updates.status = body.status;
-      if (body.payment_status) updates.payment_status = body.payment_status;
-      if (body.total_amount !== undefined) updates.total_amount = Number(body.total_amount);
-      const { data: bk, error: err } = await client
-        .from("bookings")
-        .update(updates)
-        .eq("booking_id", bookingId)
-        .select()
-        .single();
-      if (err) {
-        sendJson(res, 500, { ok: false, error: err.message });
-        return true;
-      }
-      await logAudit(null, {
-        actor_id: adminUser.user_id,
-        action: "ADMIN_ADJUST_BOOKING",
-        target_entity: "bookings",
-        target_id: bookingId,
-        details: updates,
-        isProd: true,
-        client
-      });
-      sendJson(res, 200, { ok: true, booking: bk });
-      return true;
-    }
-
-    const bk = db.bookings.find((b) => String(b.booking_id) === String(bookingId));
-    if (!bk) {
-      sendJson(res, 404, { ok: false, error: "Không tìm thấy đơn hàng." });
-      return true;
-    }
-    if (body.worker_id !== undefined) bk.worker_id = normalizeId(body.worker_id);
-    if (body.status) bk.status = body.status;
-    if (body.payment_status) bk.payment_status = body.payment_status;
-    if (body.total_amount !== undefined) bk.total_amount = Number(body.total_amount);
-    bk.updated_at = new Date().toISOString();
-    logAudit(db, {
-      actor_id: adminUser.user_id,
-      action: "ADMIN_ADJUST_BOOKING",
-      target_entity: "bookings",
-      target_id: bookingId,
-      details: body,
-      isProd: false
-    });
-    saveLocalDb(db);
-    sendJson(res, 200, { ok: true, booking: bk });
-    return true;
+    return adjustAdminBookingStatus(ctx);
   }
 
   // POST /api/bookings/:id/cancel
@@ -1155,6 +1123,7 @@ async function handleBookingRoutes(ctx) {
   if ((method === "POST" || method === "PATCH") && bkIncMatch) {
     const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);
     if (!authUser) return true;
+    if (authUser.role === "worker" && !(await requireCurrentAccount(ctx, authUser))) return true;
 
     const bookingId = normalizeId(bkIncMatch[1]);
     const body = await parseBody(req);

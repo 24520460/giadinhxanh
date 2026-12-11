@@ -1,6 +1,6 @@
 const { parseBody, sendJson } = require("../utils/http");
 const { normalizeId } = require("../utils/validators");
-const { requireAuthAsync } = require("../middleware/auth");
+const { requireAuthAsync, requireCurrentAccount } = require("../middleware/auth");
 const { resolveActorContext } = require("../services/bookingService");
 const { saveLocalDb } = require("../db/localStore");
 
@@ -19,9 +19,41 @@ async function resolveTargetWorkerId(authUser, bodyWorkerId, { isProd, db, clien
 async function handleWorkerRoutes(ctx) {
   const { req, res, method, pathname, isProd, db, client } = ctx;
 
+  if (method === "GET" && pathname === "/api/worker/assigned-services") {
+    const actor = await requireAuthAsync(req, res, client, ["worker"]);
+    if (!actor || !(await requireCurrentAccount(ctx, actor))) return true;
+    const profile = await resolveActorContext(actor, { useSupabase: isProd, db, client });
+    if (profile?.workerId == null) {
+      sendJson(res, 404, { ok: false, code: "PROFILE_NOT_FOUND", error: "Không tìm thấy hồ sơ Worker." });
+      return true;
+    }
+    let services;
+    if (isProd) {
+      const links = await client.from("worker_services").select("service_id").eq("worker_id", profile.workerId);
+      const ids = (links.data || []).map(row => row.service_id);
+      const result = !links.error && ids.length
+        ? await client.from("services").select("service_id, title, is_active, image_url, estimated_duration").in("service_id", ids)
+        : { data: [] };
+      if (links.error || result.error) {
+        sendJson(res, 500, { ok: false, code: "DB_ERROR", error: "Không thể tải dịch vụ được phân công." });
+        return true;
+      }
+      services = result.data || [];
+    } else {
+      const assigned = new Set((db.worker_services || []).filter(row => String(row.worker_id) === String(profile.workerId))
+        .map(row => String(row.service_id)));
+      services = (db.services || []).filter(row => assigned.has(String(row.service_id)))
+        .map(({ service_id, title, is_active, image_url, estimated_duration }) =>
+          ({ service_id, title, is_active, image_url, estimated_duration }));
+    }
+    sendJson(res, 200, { ok: true, worker_id: profile.workerId, services });
+    return true;
+  }
+
   if (method === "PATCH" && pathname === "/api/worker/online-gps") {
     const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);
     if (!authUser) return true;
+    if (authUser.role === "worker" && !(await requireCurrentAccount(ctx, authUser))) return true;
 
     const body = await parseBody(req);
     const workerId = await resolveTargetWorkerId(authUser, body.worker_id, { isProd, db, client, res });
@@ -67,6 +99,7 @@ async function handleWorkerRoutes(ctx) {
   if (method === "PUT" && pathname === "/api/worker/capabilities") {
     const authUser = await requireAuthAsync(req, res, client, ["worker", "admin"]);
     if (!authUser) return true;
+    if (authUser.role === "worker" && !(await requireCurrentAccount(ctx, authUser))) return true;
 
     const body = await parseBody(req);
     const workerId = await resolveTargetWorkerId(authUser, body.worker_id, { isProd, db, client, res });

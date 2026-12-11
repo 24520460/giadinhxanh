@@ -14,7 +14,7 @@ import {
   shortCode,
 } from "../core/formatters.js";
 import { go, switchPortal } from "../core/router.js";
-import { state } from "../core/state.js";
+import { sameId, state } from "../core/state.js";
 import {
   Icons,
   applyPendingActions,
@@ -303,20 +303,23 @@ export function toggleWorkerFavorite(workerId) {
 // SCREEN RENDERERS: PHÂN HỆ 1 (CUSTOMER PORTAL: 1.1 – 1.6)
 // =====================================================================
 
+function canSelectCustomerService(service) {
+  return service.is_active === true && (service.business_id != null ||
+    !/(repair|sửa|appliance)/i.test(service.title || ""));
+}
+
 // 1.1: Trang chủ & Khám phá dịch vụ (Warm Minimalism — Reference Layout)
 export function renderScreen_1_1(container) {
   const db = window.GDX_DB;
   const activeServices =
     state.customerServiceLoadStatus === "loaded"
       ? (db.services || []).filter((s, index, services) => {
-          if (!s.is_active) return false;
+          if (!canSelectCustomerService(s)) return false;
+          if (s.business_id != null) {
+            return services.findIndex(candidate => sameId(candidate.service_id, s.service_id) &&
+              canSelectCustomerService(candidate)) === index;
+          }
           const t = (s.title || "").toLowerCase();
-          if (
-            t.includes("repair") ||
-            t.includes("sửa") ||
-            t.includes("appliance")
-          )
-            return false;
           const serviceKey = `${s.category_id}:${t
             .normalize("NFD")
             .replace(/[\u0300-\u036f]/g, "")
@@ -331,7 +334,7 @@ export function renderScreen_1_1(container) {
                 .replace(/\s+/g, " ")
                 .trim();
               return (
-                candidate.is_active &&
+                candidate.business_id == null && canSelectCustomerService(candidate) &&
                 String(candidate.category_id) === String(s.category_id) &&
                 candidateTitle === serviceKey.slice(serviceKey.indexOf(":") + 1)
               );
@@ -457,7 +460,7 @@ export function renderScreen_1_1(container) {
                     : activeServices
                         .map(
                           (s) =>
-                            `<option value="${s.service_id}">${s.title} (${formatMoney(s.price)}${s.pricing_type === "hourly" ? "/giờ" : "/lần"})</option>`,
+                            `<option value="${escapeHtml(s.service_id)}">${escapeHtml(s.title)} (${formatMoney(s.price)}${s.pricing_type === "hourly" ? "/giờ" : "/lần"})</option>`,
                         )
                         .join("")
                 }
@@ -955,7 +958,7 @@ export function renderScreen_1_1(container) {
                 ? activeServices
                     .map(
                       (s) =>
-                        `<li><button type="button" onclick="GDXApp.go('1.2', {serviceId: ${inlineIdentifier(s.service_id)}})">${s.title}</button></li>`,
+                        `<li><button type="button" onclick="GDXApp.go('1.2', {serviceId: ${inlineIdentifier(s.service_id)}})">${escapeHtml(s.title)}</button></li>`,
                     )
                     .join("")
                 : `<li><span class="field-hint">${state.customerServiceLoadStatus === "loading" ? "Đang tải dịch vụ..." : "Chưa có dịch vụ khả dụng"}</span></li>`
@@ -1123,13 +1126,7 @@ export function renderScreen_1_2(container, params = {}) {
     state.wizardDraft.scheduled_time = params.scheduledTime;
 
   const db = window.GDX_DB;
-  const activeServices = (db.services || []).filter((s) => {
-    if (!s.is_active) return false;
-    const t = (s.title || "").toLowerCase();
-    if (t.includes("repair") || t.includes("sửa") || t.includes("appliance"))
-      return false;
-    return true;
-  });
+  const activeServices = (db.services || []).filter(canSelectCustomerService);
 
   if (
     state.customerBookingUnavailable ||
@@ -1393,7 +1390,7 @@ export function renderScreen_1_2(container, params = {}) {
 
         <div class="v3-wiz-sum-detail">
           <div class="v3-wiz-sum-svc">
-            ${svc.title}${svc.pricing_type === "hourly" ? ` (${state.bookingHours} giờ)` : ""}
+            ${escapeHtml(svc.title)}${svc.pricing_type === "hourly" ? ` (${state.bookingHours} giờ)` : ""}
           </div>
           <div id="bookingSummaryLocation" class="v3-wiz-sum-line num">
             ${formatDateTime(selectedTime)} &middot; ${currentBookingWard ? currentBookingWard.name : ""}
@@ -1509,13 +1506,7 @@ async function refreshBookingWorkerOptions({ force = false } = {}) {
 export function setWizardCategory(catId) {
   state.wizardCategory = catId;
   const db = window.GDX_DB;
-  const activeServices = (db.services || []).filter((s) => {
-    if (!s.is_active) return false;
-    const t = (s.title || "").toLowerCase();
-    if (t.includes("repair") || t.includes("sửa") || t.includes("appliance"))
-      return false;
-    return true;
-  });
+  const activeServices = (db.services || []).filter(canSelectCustomerService);
   const match = activeServices.find((s) =>
     catId === "2" ? isCookingService(s) : !isCookingService(s),
   );
@@ -2685,14 +2676,14 @@ export function renderScreen_1_6(container) {
             return `
               <article class="v3-fav-card">
                 <div class="v3-fav-card-media">
-                  <img src="${s.image_url || "/assets/service-cleaning.jpg"}" alt="${s.title}">
+                  <img src="${escapeHtml(s.image_url || "/assets/service-cleaning.jpg")}" alt="${escapeHtml(s.title)}">
                   <button type="button" class="v3-fav-saved-pill" data-pending-action="${escapeHtml(favoriteAction("service", s.service_id))}" data-pending-label="Đang cập nhật…" aria-label="Bỏ lưu dịch vụ ${escapeHtml(s.title)}" onclick="GDXApp.toggleFavorite(${inlineIdentifier(s.service_id)})" title="Bỏ lưu khỏi yêu thích">
                     <span class="v3-fav-heart" aria-hidden="true">&#10084;</span>
                     <span>Đã lưu</span>
                   </button>
                 </div>
                 <div class="v3-fav-card-body">
-                  <h2 class="v3-fav-card-title">${s.title}</h2>
+                  <h2 class="v3-fav-card-title">${escapeHtml(s.title)}</h2>
                   <div class="v3-fav-card-footer">
                     <div class="v3-fav-card-price num">${formatMoney(s.price)}<span>${unitLabel}</span></div>
                     <button type="button" class="v3-fav-rebook-btn" onclick="GDXApp.go('1.2', {serviceId: ${inlineIdentifier(s.service_id)}})">

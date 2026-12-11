@@ -8,12 +8,12 @@
 import { RPC, refreshCustomerServices, syncWithBackend } from "./core/api.js";
 import { go, goHomeByRole, handleUserRoleSwitch, pushScreenUrl, registerScreenRenderers, resolveRouteFromLocation, setViewMode, switchPortal } from "./core/router.js";
 import { SCREENS, state } from "./core/state.js";
-import { adminForceStatus, deleteAdminService, deleteReview, moderateReview, openModerateReviewDialog, refreshAdminTelemetry, renderModal_3_5, renderModal_3_6, renderModal_3_7, renderModal_3_8, renderModal_3_9, renderScreen_3_1, renderScreen_3_2, renderScreen_3_3, renderScreen_3_4, resolveMonitoringError, saveCategoryModal, saveServiceModal, setAdmin34Tab, setAdminDispatchFilter, simulateCrashEvent, toggleAdminServiceActive, toggleBusinessActive, toggleServiceActive, toggleUserActive, updateWorkerKyc, updateSupportTicket, verifyBusinessKyc } from "./portals/admin.js";
+import { adminForceStatus, deleteAdminService, deleteReview, moderateReview, openModerateReviewDialog, refreshAdminAudit, refreshAdminTelemetry, refreshAdminTicket, renderAdminReviewModal, renderModal_3_5, renderModal_3_6, renderModal_3_7, renderModal_3_8, renderModal_3_9, renderScreen_3_1, renderScreen_3_2, renderScreen_3_3, renderScreen_3_4, resolveMonitoringError, saveCategoryModal, saveServiceModal, sendAdminTicketReply, setAdmin34Tab, setAdminDispatchFilter, setAdminDispatchSearch, setAdminKycTab, setAdminListFilter, simulateCrashEvent, toggleAdminServiceActive, toggleBusinessActive, toggleServiceActive, toggleUserActive, updateWorkerKyc, updateSupportTicket, verifyBusinessKyc } from "./portals/admin.js";
 import { changeCustomerPassword, handleBusinessOnboarding, handleCustomerOnboarding, handleForgot, handleLogin, handleLogout, handleWorkerOnboarding, handleRegister, quickPersonaLogin, renderModalCustomerPassword, renderScreen_0_1, renderScreen_0_2, renderScreen_0_3, renderScreen_0_4, renderScreen_0_5, selectOnboardingAvatar, setAuthTab, setAuthView, togglePasswordVisibility } from "./portals/auth.js";
-import { businessAddWorker, businessSaveService, businessToggleWorkerBan, businessToggleService, businessUpdateWorkerServices, renderModal_4_4, renderModal_4_5, renderScreen_4_1, renderScreen_4_2, renderScreen_4_3, setBusinessStaffFilter } from "./portals/business.js";
+import { businessAddWorker, businessSaveService, businessToggleWorkerBan, businessToggleService, businessUpdateWorkerServices, refreshBusinessBookings, renderModal_4_4, renderModal_4_5, renderScreen_4_1, renderScreen_4_2, renderScreen_4_3, setBusinessServiceFilter, setBusinessStaffFilter, setBusinessStaffStatus } from "./portals/business.js";
 import { cancelQrPayment, confirmBookingPayment, confirmCancelBooking, executeQrPaymentSuccess, handleSupportImageSelect, renderModal_1_10, renderModal_1_11, renderModal_1_7, renderModal_1_8, renderModal_1_9, renderScreen_1_8, selectScheduleSlotInModal, setCheckoutPayMethod, setReviewStars, submitBookingReview, submitInvoicePayment, submitSupportTicket } from "./portals/customer-modals.js";
 import { addCustomerAddress, closeTrackingDetailsDrawer, deleteCustomerAddress, handleOmniSearchSubmit, openAddAddressModal, pickSavedAddress, renderScreen_1_1, renderScreen_1_2, renderScreen_1_3, renderScreen_1_4, renderScreen_1_5, renderScreen_1_6, resetCatalogFilters, saveCustomerProfile, setBookingHours, setBookingListFilter, setCatalogCategory, setCatalogPricingType, setCatalogSearch, setDefaultCustomerAddress, setWizardCategory, submitNewBooking, toggleFavorite, toggleWorkerFavorite, updateBookingDraftField } from "./portals/customer.js";
-import { acceptJob, addExceptionSchedule, addWeeklySchedule, completeJobShift, dismissJob, refreshWorkerGPS, renderModal_2_5, renderModal_2_6, renderModal_2_7, renderModal_2_8, renderModal_2_9, renderScreen_2_1, renderScreen_2_2, renderScreen_2_3, renderScreen_2_4, saveIncidentalCost, saveWorkerConfig, saveWorkerOnlineGps, setInboxTab, setJobBoardWard, simulateJobExpired, startShiftWork, submitWorkerIncident, toggleWorkerOnline, toggleShiftTimer } from "./portals/worker.js";
+import { acceptJob, addExceptionSchedule, addWeeklySchedule, completeJobShift, dismissJob, refreshWorkerAssignedServices, refreshWorkerGPS, renderModal_2_5, renderModal_2_6, renderModal_2_7, renderModal_2_8, renderModal_2_9, renderScreen_2_1, renderScreen_2_2, renderScreen_2_3, renderScreen_2_4, saveIncidentalCost, saveWorkerConfig, saveWorkerOnlineGps, setInboxTab, setJobBoardWard, simulateJobExpired, startShiftWork, submitWorkerIncident, toggleWorkerOnline, toggleShiftTimer } from "./portals/worker.js";
 import { bookRecommendedService, closeAiDrawer, sendAiChatMessage, sendAiPromptChip, toggleAiDrawer } from "./shared/ai-chat.js";
 import { closeModal, initModal, openModal, registerModalRenderers, sendTicketReply } from "./shared/modal.js";
 import { closeNotificationsDrawer, fetchNotifications, handleNotificationClick, markAllNotificationsRead, markNotificationRead, toggleNotificationsDrawer } from "./shared/notifications.js";
@@ -48,6 +48,7 @@ registerScreenRenderers({
 
 registerModalRenderers({
   CUSTOMER_PASSWORD: renderModalCustomerPassword,
+  ADMIN_REVIEW: renderAdminReviewModal,
   "1.10": renderModal_1_10,
   "1.11": renderModal_1_11,
   "1.7": renderModal_1_7,
@@ -157,6 +158,7 @@ window.GDXApp = {
   showToast,
   toggleWorkerOnline,
   refreshWorkerGPS,
+  refreshWorkerAssignedServices,
   togglePasswordVisibility,
   quickPersonaLogin,
   setAuthTab,
@@ -194,6 +196,7 @@ window.GDXApp = {
   startShiftWork,
   saveWorkerConfig,
   setAdminDispatchFilter,
+  setAdminDispatchSearch,
   toggleServiceActive,
   toggleAdminServiceActive,
   deleteAdminService,
@@ -201,11 +204,14 @@ window.GDXApp = {
   verifyBusinessKyc,
   toggleBusinessActive,
   setBusinessStaffFilter,
+  setBusinessStaffStatus,
   businessAddWorker,
   businessToggleWorkerBan,
   businessUpdateWorkerServices,
   businessSaveService,
   businessToggleService,
+  refreshBusinessBookings,
+  setBusinessServiceFilter,
   toggleUserActive,
   deleteReview,
   confirmBookingPayment,
@@ -227,6 +233,7 @@ window.GDXApp = {
   submitWorkerIncident,
   adminForceStatus,
   setAdmin34Tab,
+  setAdminKycTab,
   refreshAdminTelemetry,
   resolveMonitoringError,
   simulateCrashEvent,
@@ -234,6 +241,10 @@ window.GDXApp = {
   saveCategoryModal,
   saveServiceModal,
   updateSupportTicket,
+  sendAdminTicketReply,
+  refreshAdminTicket,
+  refreshAdminAudit,
+  setAdminListFilter,
   initCustomerLocationPicker,
   locateUserGPS,
   toggleNotificationsDrawer,

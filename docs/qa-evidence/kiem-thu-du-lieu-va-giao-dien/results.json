@@ -1,0 +1,635 @@
+{
+  "date": "2026-12-10",
+  "branch": "feat/hai-admin-business",
+  "baselineCommit": "6186aeda7a66da170ee7182e41710efc7e27defb",
+  "environment": {
+    "node": "v24.21.0",
+    "npm": "11.19.0",
+    "chrome": "158.0.8127.108",
+    "puppeteerCore": "24.43.1"
+  },
+  "testData": "Independent Local Store and in-memory Supabase client; synthetic accounts and IDs",
+  "mainLocalStore": {
+    "before": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F",
+    "after": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F"
+  },
+  "sourceSha256NormalizedLines": {
+    "backend/db/bootstrap.js": "9fb38904339c60b4c212a05f3b15c85cd80f56aba4d67ae2143f3c49d5f9b5a1",
+    "backend/routes/adminRoutes.js": "fa3d621bc98180c9054659e866ef035e198a4a6e6ec83f8ed4f3a2bab91b6f7b",
+    "backend/routes/businessRoutes.js": "7c023b954c10c61e8a41db25c543282e4381c5d661c75af2ba512d5cdcc3d394",
+    "backend/routes/systemRoutes.js": "29d85800c3b7e748c8ba4e61861a5e3489d9cdf8a8eec4240cf48398b19068ea",
+    "public/js/app.js": "b0484fb23dfa8e3aba1efabb769fa7fe287ecd9de2753590075037f1218e5424",
+    "public/js/core/api.js": "e6b6e87de3d7473493e0eb848357883f14a8d9228e8164fb09e754660818b69a",
+    "public/js/core/formatters.js": "078db04469db253b1db9657233d4e651619c2b29710f95b9746ad62f71e28298",
+    "public/js/core/router.js": "1bd52ba8628759bdf9b819ff0f548dc868a88da65c1b9b1a95c4e8942b59df21",
+    "public/js/core/state.js": "ab542d74dbca22ee8eb1551fa9b634984eec98d58bf82fa990597901e24a5fa3",
+    "public/js/portals/admin.js": "eb9f9d27049d7f879e65097b2834f2d31a5be06e09dd51715990ceb025d0fcb6",
+    "public/js/portals/auth.js": "d98f2c4180833ef08991676853221894bc5ab62b6496423905f6d5c4922bc0a1",
+    "public/js/portals/business.js": "b30a01f3bbdd6db9e85c81c830d7e75e9180d9862139af1b422a4ec601d368c1"
+  },
+  "before": {
+    "uuid": [
+      {
+        "name": "UUID Admin business KYC and service controls",
+        "detail": {
+          "kyc": true,
+          "pending": 1,
+          "services": 6
+        },
+        "network": [
+          {
+            "method": "GET",
+            "path": "/api/bootstrap",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/status",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/notifications",
+            "status": 200
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "POST",
+            "path": "/api/monitoring/errors",
+            "status": 201
+          },
+          {
+            "method": "GET",
+            "path": "/api/bootstrap",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/status",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/notifications",
+            "status": 200
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "POST",
+            "path": "/api/monitoring/errors",
+            "status": 201
+          }
+        ]
+      },
+      {
+        "name": "UUID Business dashboard, staff and services counts",
+        "detail": {
+          "expected": {
+            "workers": 3,
+            "services": 3
+          },
+          "titleVisible": true,
+          "workers": 0,
+          "services": 0
+        },
+        "network": [
+          {
+            "method": "GET",
+            "path": "/api/bootstrap",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/status",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/notifications",
+            "status": 200
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "GET",
+            "path": "/api/bootstrap",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/status",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/notifications",
+            "status": 200
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          }
+        ]
+      }
+    ],
+    "uuidErrors": [
+      {
+        "description": "SyntaxError: Failed to execute 'click' on 'HTMLElement': Invalid or unexpected token"
+      },
+      {
+        "description": "SyntaxError: Failed to execute 'click' on 'HTMLElement': Invalid or unexpected token"
+      }
+    ],
+    "addWorker": [
+      {
+        "name": "Business Worker create, required fields and duplicate phone",
+        "error": "TypeError: Cannot read properties of null (reading 'elements')",
+        "network": [
+          {
+            "method": "GET",
+            "path": "/api/bootstrap",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/status",
+            "status": 200
+          },
+          {
+            "method": "GET",
+            "path": "/api/notifications",
+            "status": 200
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "POST",
+            "path": "/api/analytics/events",
+            "status": 201
+          },
+          {
+            "method": "POST",
+            "path": "/api/monitoring/errors",
+            "status": 201
+          }
+        ]
+      }
+    ],
+    "addWorkerErrors": [
+      {
+        "description": "ReferenceError: Icons is not defined"
+      }
+    ]
+  },
+  "targeted": [
+    {
+      "mode": "numeric-local",
+      "browser": "Chrome/158.0.8127.108",
+      "results": [
+        {
+          "name": "Business A/B only receive owned records from bootstrap",
+          "pass": true,
+          "detail": [
+            {
+              "staff": 3,
+              "services": 3
+            },
+            {
+              "staff": 2,
+              "services": 3
+            }
+          ]
+        },
+        {
+          "name": "Scoped bootstrap requires Business role",
+          "pass": true,
+          "detail": [
+            401,
+            403
+          ]
+        },
+        {
+          "name": "Business pages deny anonymous and Customer sessions",
+          "pass": true,
+          "detail": {
+            "anonymousScreen": "0.1",
+            "customerScreen": "1.1"
+          }
+        },
+        {
+          "name": "Business A numeric or UUID lists, KPIs, Worker modal and exact products",
+          "pass": true,
+          "detail": {
+            "staff": 3,
+            "services": 3,
+            "bookings": 6,
+            "revenueMatches": true,
+            "selectedServices": 3,
+            "fields": 9
+          }
+        },
+        {
+          "name": "Account switch ignores delayed Business A response",
+          "pass": true,
+          "detail": {
+            "before": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "after": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "retainedCurrentOwner": true
+          }
+        },
+        {
+          "name": "Empty Business has empty lists and assignment options",
+          "pass": true,
+          "detail": {
+            "staff": 0,
+            "services": 0
+          }
+        },
+        {
+          "name": "Business bootstrap error and missing profile remain distinct",
+          "pass": true
+        },
+        {
+          "name": "Admin opens the selected Worker and Business KYC profiles",
+          "pass": true,
+          "detail": {
+            "workers": 5,
+            "businesses": 3
+          }
+        },
+        {
+          "name": "Admin review and service buttons send valid requests for fixture IDs",
+          "pass": true,
+          "detail": {
+            "kycReject": 200,
+            "kycApprove": 200,
+            "toggle": 200
+          }
+        },
+        {
+          "name": "No new JavaScript page errors",
+          "pass": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "mode": "uuid-local",
+      "browser": "Chrome/158.0.8127.108",
+      "results": [
+        {
+          "name": "Business A/B only receive owned records from bootstrap",
+          "pass": true,
+          "detail": [
+            {
+              "staff": 3,
+              "services": 3
+            },
+            {
+              "staff": 2,
+              "services": 3
+            }
+          ]
+        },
+        {
+          "name": "Scoped bootstrap requires Business role",
+          "pass": true,
+          "detail": [
+            401,
+            403
+          ]
+        },
+        {
+          "name": "Business pages deny anonymous and Customer sessions",
+          "pass": true,
+          "detail": {
+            "anonymousScreen": "0.1",
+            "customerScreen": "1.1"
+          }
+        },
+        {
+          "name": "Business A numeric or UUID lists, KPIs, Worker modal and exact products",
+          "pass": true,
+          "detail": {
+            "staff": 3,
+            "services": 3,
+            "bookings": 6,
+            "revenueMatches": true,
+            "selectedServices": 3,
+            "fields": 9
+          }
+        },
+        {
+          "name": "Account switch ignores delayed Business A response",
+          "pass": true,
+          "detail": {
+            "before": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "after": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "retainedCurrentOwner": true
+          }
+        },
+        {
+          "name": "Empty Business has empty lists and assignment options",
+          "pass": true,
+          "detail": {
+            "staff": 0,
+            "services": 0
+          }
+        },
+        {
+          "name": "Business bootstrap error and missing profile remain distinct",
+          "pass": true
+        },
+        {
+          "name": "Admin opens the selected Worker and Business KYC profiles",
+          "pass": true,
+          "detail": {
+            "workers": 5,
+            "businesses": 3
+          }
+        },
+        {
+          "name": "Admin review and service buttons send valid requests for fixture IDs",
+          "pass": true,
+          "detail": {
+            "kycReject": 200,
+            "kycApprove": 200,
+            "toggle": 200
+          }
+        },
+        {
+          "name": "No new JavaScript page errors",
+          "pass": true
+        }
+      ],
+      "pageErrors": []
+    },
+    {
+      "mode": "mock-supabase",
+      "browser": "Chrome/158.0.8127.108",
+      "results": [
+        {
+          "name": "Business A/B only receive owned records from bootstrap",
+          "pass": true,
+          "detail": [
+            {
+              "staff": 3,
+              "services": 3
+            },
+            {
+              "staff": 2,
+              "services": 3
+            }
+          ]
+        },
+        {
+          "name": "Scoped bootstrap requires Business role",
+          "pass": true,
+          "detail": [
+            401,
+            403
+          ]
+        },
+        {
+          "name": "Business pages deny anonymous and Customer sessions",
+          "pass": true,
+          "detail": {
+            "anonymousScreen": "0.1",
+            "customerScreen": "1.1"
+          }
+        },
+        {
+          "name": "Business A numeric or UUID lists, KPIs, Worker modal and exact products",
+          "pass": true,
+          "detail": {
+            "staff": 3,
+            "services": 3,
+            "bookings": 6,
+            "revenueMatches": true,
+            "selectedServices": 3,
+            "fields": 9
+          }
+        },
+        {
+          "name": "Account switch ignores delayed Business A response",
+          "pass": true,
+          "detail": {
+            "before": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "after": {
+              "staff": 2,
+              "services": 3,
+              "bookings": 3,
+              "revenueMatches": true
+            },
+            "retainedCurrentOwner": true
+          }
+        },
+        {
+          "name": "Empty Business has empty lists and assignment options",
+          "pass": true,
+          "detail": {
+            "staff": 0,
+            "services": 0
+          }
+        },
+        {
+          "name": "Business bootstrap error and missing profile remain distinct",
+          "pass": true
+        },
+        {
+          "name": "Admin opens the selected Worker and Business KYC profiles",
+          "pass": true,
+          "detail": {
+            "workers": 5,
+            "businesses": 3
+          }
+        },
+        {
+          "name": "No new JavaScript page errors",
+          "pass": true
+        }
+      ],
+      "pageErrors": []
+    }
+  ],
+  "regression": {
+    "identity": {
+      "port": 3000,
+      "mode": "local_sql_store"
+    },
+    "results": [
+      {
+        "name": "Lint",
+        "command": "/d /c npm.cmd run lint",
+        "exit": 0,
+        "findings": []
+      },
+      {
+        "name": "Unit",
+        "command": "/d /c npm.cmd run test:unit",
+        "exit": 0,
+        "tests": 25,
+        "suites": 5,
+        "pass": 25,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": []
+      },
+      {
+        "name": "Integration functional subset",
+        "command": "--test --test-reporter=tap --test-name-pattern=INT-01:|INT-05 |INT-07 |INT-09:|INT-12  test/integration.test.js",
+        "exit": 1,
+        "tests": 5,
+        "suites": 1,
+        "pass": 4,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "    not ok 2 - INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+          "not ok 1 - INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity"
+        ]
+      },
+      {
+        "name": "API functional subset",
+        "command": "--test --test-reporter=tap --test-name-pattern=db-mock|GET /api/status returns|POST /api/bookings creates|POST /api/rpc/transition-status updates|POST /api/supabase/reset-local resets|GET /api/geo/reverse|POST /api/auth/register|Job Dispatch Inbox|VietQR Payment|Production Mode|Double-booking|24h Auto-expiration|Review Moderation & Audit Logs|Security & Input Validation Fixes|Clean Path SPA|Frontend assets|Business B2B2C Workflow|AI Chatbot Assistant test/api.test.js",
+        "exit": 1,
+        "tests": 21,
+        "suites": 2,
+        "pass": 16,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "    not ok 2 - POST /api/bookings creates a new booking with history record",
+          "      location: 'test\\\\api.test.js:188:3'",
+          "        Expected values to be strictly equal:",
+          "        409 !== 201",
+          "        TestContext.<anonymous> (test\\api.test.js:202:12)",
+          "    not ok 3 - POST /api/rpc/transition-status updates booking status and logs audit trail",
+          "      location: 'test\\\\api.test.js:210:3'",
+          "        Expected values to be strictly equal:",
+          "        400 !== 200",
+          "        TestContext.<anonymous> (test\\api.test.js:220:12)",
+          "    not ok 5 - GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+          "      location: 'test\\\\api.test.js:270:3'",
+          "        Expected values to be strictly equal:",
+          "        false !== true",
+          "        TestContext.<anonymous> (test\\api.test.js:279:12)",
+          "    not ok 7 - Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+          "      location: 'test\\\\api.test.js:330:3'",
+          "        Expected values to be strictly equal:",
+          "        400 !== 201",
+          "        TestContext.<anonymous> (test\\api.test.js:346:12)",
+          "    not ok 11 - Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+          "      location: 'test\\\\api.test.js:417:3'",
+          "        Expected values to be strictly equal:",
+          "        TestContext.<anonymous> (test\\api.test.js:431:12)",
+          "not ok 2 - Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+          "  location: 'test\\\\api.test.js:90:1'"
+        ]
+      },
+      {
+        "name": "E2E Chrome compatibility",
+        "command": "/d /c npm.cmd run test:e2e",
+        "exit": 1,
+        "tests": 4,
+        "suites": 1,
+        "pass": 3,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2) (1105.0576ms)",
+          "✖ E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals) (7507.2588ms)",
+          "✖ failing tests:",
+          "test at test\\e2e.test.js:105:3",
+          "✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2) (1105.0576ms)",
+          "  Error [TypeError]: window.GDXApp.setWizardWorkerMode is not a function",
+          "      at evaluate (evaluate at TestContext.<anonymous> (test\\e2e.test.js:115:16), <anonymous>:1:20)",
+          "      at async TestContext.<anonymous> (test\\e2e.test.js:115:5)"
+        ]
+      }
+    ]
+  },
+  "int05Recheck": {
+    "before": [
+      403,
+      403
+    ],
+    "after": [
+      403,
+      403
+    ],
+    "expected": [
+      200,
+      409
+    ],
+    "line": 270
+  }
+}

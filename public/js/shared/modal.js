@@ -12,6 +12,8 @@ export function registerModalRenderers(map) {
 // =====================================================================
 export async function sendTicketReply(ticketId, form) {
   const key = `ticket-reply:${state.activeUserId}:${ticketId}`;
+  const session = state.authSessionVersion;
+  const token = state.authToken;
   if (isActionPending(key) || !isCurrentForm(form)) return;
   const content = form.reply_content.value.trim();
   const feedback = form.querySelector("[data-validation-error]");
@@ -27,15 +29,14 @@ export async function sendTicketReply(ticketId, form) {
   return withPendingAction(key, "Đang gửi phản hồi…", async () => {
     setAccessibleError(feedback, "");
     const role = state.userRole;
-    const res = await apiRequest(`/api/tickets/${ticketId}/messages`, {
+    const res = await apiRequest(`/api/tickets/${encodeURIComponent(ticketId)}/messages`, {
       method: "POST",
       body: JSON.stringify({
-        sender_id: state.activeUserId,
-        sender_role: role === "admin" || role === "worker" ? role : "customer",
         content,
         visibility: isInternal ? "internal" : "public",
       }),
     });
+    if (session !== state.authSessionVersion || token !== state.authToken || !isCurrentForm(form)) return;
     if (!res?.ok || !res.message) {
       showRequestError(feedback, res?.error || "Lỗi khi gửi phản hồi");
       return;

@@ -1,7 +1,7 @@
 import { apiRequest, apiRequestWithResponse, applyWorkerProfile, requestBootstrap } from "../core/api.js";
 import { calcDistanceKm, escapeHtml, formatCccd, formatDateTime, formatMoney, formatTimer, getServiceImage, paymentBadge, shortCode } from "../core/formatters.js";
 import { go, renderWorkerHeader } from "../core/router.js";
-import { getCurrentWorkerProfile, getWorkerCoordinates, isCurrentWorkerSession, state } from "../core/state.js";
+import { getCurrentWorkerProfile, getWorkerCoordinates, isCurrentWorkerSession, sameId, state } from "../core/state.js";
 import { closeModal, openModal } from "../shared/modal.js";
 import { Icons, announcePending, isActionPending, isCurrentForm, restoreRequestFocus, setAccessibleError, showRequestError, showToast, updateWorkerOnlineWidget, withPendingAction } from "../shared/ui-utils.js";
 
@@ -1107,6 +1107,41 @@ function workerAreaLabel(wardIds) {
     : names.join(", ");
 }
 
+function renderAssignedServiceCards(services) {
+  return services.map(service => `<article class="v3-skill-card">
+    <div class="v3-skill-card-media">
+      <img src="${escapeHtml(getServiceImage(service))}" alt="">
+      <span class="v3-skill-status-pill">${service.is_active === true ? "Đang hoạt động" : "Đã ngừng hoạt động"}</span>
+    </div>
+    <div class="v3-skill-card-title">${escapeHtml(service.title)}</div>
+  </article>`).join("") || '<div class="panel" style="padding:28px;border-radius:18px;">Chưa có dịch vụ nào được Công ty phân công.</div>';
+}
+
+export function refreshWorkerAssignedServices(button) {
+  const profile = getCurrentWorkerProfile();
+  const page = button?.closest(".v3-skills-page");
+  if (!profile || !page || !button.isConnected) return;
+  const session = getWorkerSession(profile);
+  const version = state.authSessionVersion;
+  const status = page.querySelector("[data-worker-services-status]");
+  return withPendingAction(`worker-assigned-services:${version}`, "Đang tải dịch vụ…", async () => {
+    setAccessibleError(status, "");
+    const { response, data } = await apiRequestWithResponse("/api/worker/assigned-services", { cache: "no-store" });
+    if (!matchesWorkerSession(session) || state.authSessionVersion !== version || state.currentScreen !== "2.4") return;
+    const grid = document.querySelector("#mainViewport [data-worker-assigned-services]");
+    if (!grid) return;
+    const feedback = grid.closest(".v3-skills-page").querySelector("[data-worker-services-status]");
+    if (!response?.ok || data?.ok !== true || String(data.worker_id) !== String(session.workerId) || !Array.isArray(data.services)) {
+      if (grid.querySelector("[data-worker-services-loading]")) grid.replaceChildren();
+      showRequestError(feedback, data?.error || "Không thể tải lại danh sách dịch vụ được phân công.");
+      return;
+    }
+    state.workerAssignedServices = { workerId: session.workerId, services: data.services };
+    grid.innerHTML = renderAssignedServiceCards(data.services);
+  });
+}
+
+
 export function renderScreen_2_4(container) {
   const prov = getCurrentWorkerProfile();
   if (!prov || !state.workerAreasLoaded) {
@@ -1122,16 +1157,14 @@ export function renderScreen_2_4(container) {
   }
 
   const db = window.GDX_DB;
-  const mySvcIds = (db.worker_services || [])
-    .filter((ps) => String(ps.worker_id) === String(prov.worker_id))
-    .map((ps) => String(ps.service_id));
   const myWardIds = workerAreas(db.worker_areas, prov.worker_id).map((area) => String(area.ward_id));
   const comp = (db.business_profiles || []).find(
     (c) => String(c.business_id) === String(prov.business_id),
   );
-  const assignedServices = (db.services || []).filter((s) =>
-    mySvcIds.includes(String(s.service_id)),
-  );
+  const refreshed = state.workerAssignedServices;
+  const assignedServices = refreshed && String(refreshed.workerId) === String(prov.worker_id)
+    ? refreshed.services
+    : null;
 
   const wards = (db.ward || []).filter((w) =>
     String(w.provinceId) === "79" || myWardIds.includes(String(w.ward_id)),
@@ -1151,26 +1184,15 @@ export function renderScreen_2_4(container) {
       </button>
     </div>
 
+    <div>
+      <button type="button" class="btn btn-secondary btn-sm" data-worker-services-refresh data-pending-action="worker-assigned-services:${state.authSessionVersion}"
+        onclick="GDXApp.refreshWorkerAssignedServices(this)">Làm mới dịch vụ phân công</button>
+      <p role="alert" class="field-hint" data-worker-services-status></p>
+    </div>
     <div class="v3-skills-layout">
       <!-- Left: Assigned Skill Cards Grid (Figma 2.4 1:1) -->
-      <div class="v3-skill-grid">
-        ${
-          assignedServices.length > 0
-            ? assignedServices
-                .map(
-                  (s) => `
-              <article class="v3-skill-card">
-                <div class="v3-skill-card-media">
-                  <img src="${escapeHtml(getServiceImage(s))}" alt="${escapeHtml(s.title)}">
-                  <span class="v3-skill-status-pill">&#10003; Đang bật</span>
-                </div>
-                <div class="v3-skill-card-title">${escapeHtml(s.title)}</div>
-              </article>`,
-                )
-                .join("")
-            : `<div class="panel" style="padding:28px; border-radius:18px;">Chưa có dịch vụ nào được Công ty phân công.</div>`
-        }
-      </div>
+      <div class="v3-skill-grid" data-worker-assigned-services>${assignedServices ? renderAssignedServiceCards(assignedServices)
+        : '<p class="field-hint" role="status" data-worker-services-loading>Đang tải dịch vụ phân công…</p>'}</div>
 
       <!-- Right: Sage-Green Area Radius Map Card (Figma 2.4 1:1) -->
       <div class="v3-area-map-card">
@@ -1239,6 +1261,8 @@ export function renderScreen_2_4(container) {
     }
   });
   renderWorkerRequestControls();
+  const refresh = container.querySelector("[data-worker-services-refresh]");
+  queueMicrotask(() => refreshWorkerAssignedServices(refresh));
 }
 
 function reportWorkerConfigWarning(form, message) {
@@ -1547,11 +1571,13 @@ export function completeJobShift(bookingId) {
 // 2.9: Báo cáo Sự cố / Hỗ trợ Đối tác (Drawer)
 export function renderModal_2_9(el, params = {}) {
   const db = window.GDX_DB;
-  const bk =
-    (params.bookingId &&
-      db.bookings.find((b) => b.booking_id === Number(params.bookingId))) ||
-    db.bookings.find((b) => b.worker_id === state.activeWorkerId) ||
-    db.bookings[0];
+  const assigned = (db.bookings || []).filter(booking => sameId(booking.worker_id, state.activeWorkerId));
+  const bk = params.bookingId == null ? assigned[0] : assigned.find(booking => sameId(booking.booking_id, params.bookingId));
+  if (!bk) {
+    el.innerHTML = `<div class="modal-body"><p role="status">Không tìm thấy đơn hàng được giao.</p>
+      <button type="button" class="btn btn-secondary" onclick="GDXApp.closeModal()">Đóng</button></div>`;
+    return;
+  }
 
   el.innerHTML = `
   <div class="modal-header">
@@ -1566,7 +1592,7 @@ export function renderModal_2_9(el, params = {}) {
       <div class="field-group">
         <label class="field-label" for="provIncBooking">Mã ca làm liên quan</label>
         <input type="text" id="provIncBooking" class="input num" value="#${shortCode(bk.booking_id)}" readonly>
-        <input type="hidden" name="booking_id" value="${bk.booking_id}">
+        <input type="hidden" name="booking_id" value="${escapeHtml(bk.booking_id)}">
       </div>
       <div class="field-group">
         <label class="field-label" for="provIncSubject">Loại sự cố</label>
@@ -1592,28 +1618,26 @@ export function renderModal_2_9(el, params = {}) {
 }
 
 export function submitWorkerIncident(form) {
-  if (!isCurrentForm(form)) return;
+  if (!isCurrentForm(form) || !state.authToken) return;
+  const { authToken, authSessionVersion } = state;
   return withPendingAction(incidentAction(form.booking_id.value), "Đang gửi báo cáo sự cố…", async () => {
     const feedback = form.querySelector("[data-validation-error]");
     setAccessibleError(feedback, "");
-    const ticket = {
-      ticket_id: Date.now(),
-      user_id: state.activeUserId || "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380b21",
-      booking_id: Number(form.booking_id.value),
+    const payload = {
+      booking_id: form.booking_id.value,
       subject: form.subject.value,
       description: form.description.value,
-      status: "open",
-      created_at: new Date().toISOString(),
     };
     const res = await apiRequest("/api/support-tickets", {
       method: "POST",
-      body: JSON.stringify(ticket),
+      body: JSON.stringify(payload),
     });
+    if (state.authToken !== authToken || state.authSessionVersion !== authSessionVersion) return;
     if (!res?.ok || !res.ticket) {
       showRequestError(feedback, res?.error || "Không thể gửi báo cáo sự cố. Vui lòng thử lại.");
       return;
     }
-    (window.GDX_DB.support_tickets ??= []).unshift({ ...ticket, ...res.ticket });
+    (window.GDX_DB.support_tickets ??= []).unshift(res.ticket);
     if (form.isConnected && form.closest("dialog")?.open) closeModal();
     showToast("Đã gửi báo cáo sự cố tới bộ phận điều phối!");
   });

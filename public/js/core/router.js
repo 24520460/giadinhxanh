@@ -1,6 +1,6 @@
 import { refreshDemoToken } from "./api.js";
 import { formatSeconds } from "./formatters.js";
-import { getCurrentWorkerProfile, getWorkerCoordinates, isCurrentWorkerSession, SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
+import { canViewManagementPortal, getCurrentBusinessProfile, getCurrentWorkerProfile, getWorkerCoordinates, isCurrentWorkerSession, sameId, SCREENS, SCREEN_ROUTES, isDevFromUrl, state } from "./state.js";
 import { trackEvent } from "../shared/telemetry.js";
 import { applyPendingActions, applyUserModeCleanups, showToast, updateWorkerOnlineWidget } from "../shared/ui-utils.js";
 
@@ -368,7 +368,7 @@ export function renderUserTopbar() {
       const items = [
         { id: "3.1", label: "Tổng quan & Điều phối" },
         { id: "3.2", label: "Danh mục & Giám sát DV" },
-        { id: "3.3", label: `Duyệt Công ty (${pendingKycCount})` },
+        { id: "3.3", label: `Hồ sơ KYC (${pendingKycCount})` },
         { id: "3.4", label: "Tài khoản & Hỗ trợ" },
       ];
       userNav.innerHTML = items
@@ -383,13 +383,13 @@ export function renderUserTopbar() {
   } else if (state.currentPortal === 4) {
     if (captionEl) captionEl.textContent = "Cổng Quản lý Công ty Đối tác";
     if (userNav) {
-      const compStaffCount = (db.worker_profiles || []).filter(
-        (p) =>
-          String(p.business_id) === String(state.activeBusinessId || 501),
-      ).length;
+      const company = state.bootstrapScope === "business" ? getCurrentBusinessProfile(db.business_profiles || []) : null;
+      const staffLabel = company
+        ? `Nhân viên Thợ (${(db.worker_profiles || []).filter((p) => sameId(p.business_id, company.business_id)).length})`
+        : "Nhân viên Thợ";
       const items = [
         { id: "4.1", label: "Tổng quan Công ty" },
-        { id: "4.2", label: `Nhân viên Thợ (${compStaffCount})` },
+        { id: "4.2", label: staffLabel },
         { id: "4.3", label: "Dịch vụ Công ty" },
       ];
       userNav.innerHTML = items
@@ -495,6 +495,9 @@ export function switchPortal(
   params = {},
   options = {},
 ) {
+  if ((portalId === 3 || portalId === 4) && !canViewManagementPortal(portalId)) {
+    return switchPortal(state.currentUser ? 1 : 0, state.currentUser ? "1.1" : "0.1", {}, { replace: true });
+  }
   state.currentPortal = Number(portalId);
   document
     .querySelectorAll("#devPortalSwitcher .portal-tab")
@@ -606,29 +609,15 @@ export function switchPortal(
     renderSidebar(dest);
     go(dest, params, options);
   } else if (portalId === 4) {
-    const activeComp =
-      (db.business_profiles || []).find(
-        (c) => String(c.business_id) === String(state.activeBusinessId),
-      ) ||
-      (db.business_profiles && db.business_profiles[0]) ||
-      null;
-    const compUser =
-      (activeComp &&
-        (db.users || []).find(
-          (u) => String(u.user_id) === String(activeComp.user_id),
-        )) ||
-      null;
+    const activeComp = getCurrentBusinessProfile(db.business_profiles || []);
     if (captionEl && state.viewMode === "dev")
       captionEl.textContent = "Phân hệ 4 · Công ty Đối tác (Business)";
     if (identityEl) {
-      identityEl.textContent = `auth.uid(): ${(activeComp && activeComp.business_name) || (compUser && compUser.full_name) || "Công ty An Bình"} (business_id #${(activeComp && activeComp.business_id) || 501})`;
+      identityEl.textContent = activeComp?.business_name || state.currentUser?.full_name || "Doanh nghiệp";
     }
     state.userRole = "business";
-    if (!state.currentUser || state.currentUser.role !== "business") {
-      state.activeUserId =
-        (activeComp && activeComp.user_id) ||
-        "d3eebc99-9c0b-4ef8-bb6d-6bb9bd380d31";
-      state.activeBusinessId = (activeComp && activeComp.business_id) || 501;
+    state.activeBusinessId = activeComp?.business_id ?? null;
+    if (!state.currentUser && !activeComp) {
       refreshDemoToken("business");
     }
     const dest = targetScreenId || "4.1";
@@ -670,9 +659,12 @@ export function renderSidebar(activeScreenId) {
 }
 
 export function go(screenId, params = {}, options = {}) {
+  const meta = SCREENS[screenId];
+  if ((meta?.portal === 3 || meta?.portal === 4) && !canViewManagementPortal(meta.portal)) {
+    return switchPortal(state.currentUser ? 1 : 0, state.currentUser ? "1.1" : "0.1", {}, { replace: true });
+  }
   state.currentScreen = screenId;
   state.currentRouteParams = params;
-  const meta = SCREENS[screenId];
   if (meta && meta.portal !== state.currentPortal) {
     switchPortal(meta.portal, screenId, params, options);
     return;

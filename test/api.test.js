@@ -802,6 +802,101 @@ describe('Gia Đình Xanh - Full-Stack REST API & RPC Verification', () => {
     await makeRequest('POST', '/api/supabase/reset-local');
   });
 
+  test('Business lifecycle with validated staff credentials and service availability', async () => {
+    const fixturePassword = require('node:crypto').randomBytes(18).toString('hex');
+    await makeRequest('POST', '/api/supabase/reset-local');
+    try {
+      const publicWorker = await makeRequest('POST', '/api/auth/register', {
+        full_name: 'Worker fixture', phone_number: '0900817101', password: fixturePassword, role: 'worker'
+      });
+      assert.strictEqual(publicWorker.statusCode, 403);
+
+      const business = await makeRequest('POST', '/api/auth/register', {
+        full_name: 'Business fixture', phone_number: '0900817102', password: fixturePassword, role: 'business'
+      });
+      assert.strictEqual(business.statusCode, 201);
+      const businessAuth = { Authorization: `Bearer ${business.data.token}` };
+      const onboarding = await makeRequest('POST', '/api/onboarding/business', {
+        user_id: business.data.user.user_id, business_name: 'Business fixture', tax_code: '0000817102',
+        phone_number: '0900817102', ward_id: '27403', address: 'Địa chỉ kiểm thử'
+      });
+      assert.strictEqual(onboarding.statusCode, 200);
+      const businessId = onboarding.data.business_profile.business_id;
+      const admin = await makeRequest('POST', '/api/auth/demo-session', { role: 'admin' });
+      const adminAuth = { Authorization: `Bearer ${admin.data.token}` };
+      const verification = await makeRequest('PATCH', `/api/admin/businesses/${businessId}/verify`,
+        { verification_status: 'verified' }, adminAuth);
+      assert.strictEqual(verification.data.business_profile.verification_status, 'verified');
+
+      const catalog = await makeRequest('GET', '/api/bootstrap?scope=business', undefined, businessAuth);
+      const category = catalog.data.db.service_categories.find(row => row.status === true);
+      assert.ok(category);
+      const created = await makeRequest('POST', '/api/business/services', {
+        title: 'Gói kiểm thử B2B2C', category_id: category.category_id, price: 110000, pricing_type: 'hourly',
+        estimated_duration: 120, description: 'Gói kiểm thử'
+      }, businessAuth);
+      assert.strictEqual(created.statusCode, 201);
+      const serviceId = created.data.service.service_id;
+      const servicePath = `/api/business/services/${serviceId}`;
+      const edited = await makeRequest('PUT', servicePath, { price: 125000 }, businessAuth);
+      assert.strictEqual(edited.statusCode, 200);
+      assert.strictEqual(edited.data.service.price, 125000);
+      const hide = await makeRequest('PATCH', servicePath + '/toggle', { is_active: false }, businessAuth);
+      assert.strictEqual(hide.statusCode, 200);
+      assert.strictEqual(hide.data.service.is_active, false);
+
+      const worker = {
+        full_name: 'Nhân viên kiểm thử', phone_number: '0900817103', id_card_number: '000000817103',
+        service_ids: [serviceId], ward_ids: ['27403']
+      };
+      const before = await makeRequest('GET', '/api/bootstrap?scope=admin', undefined, adminAuth);
+      const tryCreate = payload => makeRequest('POST', '/api/business/workers', payload, businessAuth);
+      const missingPassword = await tryCreate(worker);
+      assert.strictEqual(missingPassword.statusCode, 400);
+      const disabledService = await tryCreate({ ...worker, password: fixturePassword });
+      assert.strictEqual(disabledService.statusCode, 409);
+      assert.strictEqual(disabledService.data.code, 'SERVICE_INACTIVE');
+      const after = await makeRequest('GET', '/api/bootstrap?scope=admin', undefined, adminAuth);
+      for (const table of ['users', 'worker_profiles', 'worker_services', 'worker_areas']) {
+        assert.strictEqual(after.data.db[table].length, before.data.db[table].length, table);
+      }
+      const show = await makeRequest('PATCH', servicePath + '/toggle', { is_active: true }, businessAuth);
+      assert.strictEqual(show.statusCode, 200);
+      const staff = await tryCreate({ ...worker, password: fixturePassword });
+      assert.strictEqual(staff.statusCode, 201);
+      const profile = staff.data.worker_profile;
+      assert.strictEqual(profile.verification_status, 'pending');
+      assert.strictEqual(profile.is_available_online, false);
+      assert.strictEqual(profile.business_id, businessId);
+      const login = () => makeRequest('POST', '/api/auth/login', { identifier: worker.phone_number, password: fixturePassword });
+      const workerLogin = await login();
+      assert.strictEqual(workerLogin.statusCode, 200);
+      const workerAuth = { Authorization: `Bearer ${workerLogin.data.token}` };
+      const assigned = await makeRequest('GET', '/api/worker/assigned-services', undefined, workerAuth);
+      assert.deepStrictEqual(assigned.data.services.map(service => service.service_id), [serviceId]);
+      const selfAssign = await makeRequest('PUT', '/api/worker/capabilities', {
+        worker_id: profile.worker_id, service_ids: [serviceId]
+      }, workerAuth);
+      assert.strictEqual(selfAssign.statusCode, 403);
+      const banPath = `/api/business/workers/${profile.worker_id}/toggle-ban`;
+      const banned = await makeRequest('PATCH', banPath, { is_active: false }, businessAuth);
+      assert.strictEqual(banned.data.is_active, false);
+      assert.strictEqual((await login()).statusCode, 403);
+      const unbanned = await makeRequest('PATCH', banPath, { is_active: true }, businessAuth);
+      assert.strictEqual(unbanned.data.is_active, true);
+      assert.strictEqual((await login()).statusCode, 200);
+
+      const ticket = await makeRequest('POST', '/api/support-tickets', {
+        user_id: business.data.user.user_id, subject: 'Ảnh kiểm thử B2B2C',
+        description: 'Ảnh đính kèm kiểm thử', image_url: '/assets/cleaning-livingroom.jpg', priority: 'high'
+      }, businessAuth);
+      assert.strictEqual(ticket.statusCode, 201);
+      assert.strictEqual(ticket.data.ticket.image_url, '/assets/cleaning-livingroom.jpg');
+    } finally {
+      await makeRequest('POST', '/api/supabase/reset-local');
+    }
+  });
+
   test('AI Chatbot Assistant: POST /api/ai/chat grounded domain reasoning & memory', async () => {
     const chatRes = await makeRequest('POST', '/api/ai/chat', {
       message: 'Tôi muốn tìm dịch vụ dọn dẹp nhà và xem giá bao nhiêu?'

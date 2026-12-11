@@ -1,0 +1,875 @@
+{
+  "auditDate": "2026-12-10",
+  "commit": "6186aeda7a66da170ee7182e41710efc7e27defb",
+  "branch": "feat/hai-admin-business",
+  "node": "24.21.0",
+  "npm": "11.19.0",
+  "puppeteerCore": "24.43.1",
+  "browsers": {
+    "edge": "158.0.4370.61",
+    "chrome": "158.0.8127.108"
+  },
+  "mainLocalStoreSha256": {
+    "before": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F",
+    "after": "BC48E14F2127A00B3682F0ED7101B641E96BDA2FF936A88CC5700411208E468F"
+  },
+  "baseline": {
+    "server": {
+      "port": 3000,
+      "mode": "local_sql_store"
+    },
+    "results": [
+      {
+        "name": "Lint",
+        "command": "/d /c npm.cmd run lint",
+        "exit": 0,
+        "findings": []
+      },
+      {
+        "name": "Unit",
+        "command": "/d /c npm.cmd run test:unit",
+        "exit": 0,
+        "tests": 25,
+        "suites": 5,
+        "pass": 25,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": []
+      },
+      {
+        "name": "Integration functional subset",
+        "command": "--test --test-reporter=tap --test-name-pattern=INT-01:|INT-05 |INT-07 |INT-09:|INT-12  test/integration.test.js",
+        "exit": 1,
+        "tests": 5,
+        "suites": 1,
+        "pass": 4,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "    not ok 2 - INT-05 [CONCURRENCY]: Two workers accepting the same broadcast booking concurrently yields [200, 409]",
+          "not ok 1 - INTEGRATION TESTS — Auth, Security, Order Lifecycle, Contract Parity"
+        ]
+      },
+      {
+        "name": "API functional subset",
+        "command": "--test --test-reporter=tap --test-name-pattern=db-mock|GET /api/status returns|POST /api/bookings creates|POST /api/rpc/transition-status updates|POST /api/supabase/reset-local resets|GET /api/geo/reverse|POST /api/auth/register|Job Dispatch Inbox|VietQR Payment|Production Mode|Double-booking|24h Auto-expiration|Review Moderation & Audit Logs|Security & Input Validation Fixes|Clean Path SPA|Frontend assets|Business B2B2C Workflow|AI Chatbot Assistant test/api.test.js",
+        "exit": 1,
+        "tests": 21,
+        "suites": 2,
+        "pass": 16,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "    not ok 2 - POST /api/bookings creates a new booking with history record",
+          "      location: 'test\\\\api.test.js:188:3'",
+          "        Expected values to be strictly equal:",
+          "        409 !== 201",
+          "        TestContext.<anonymous> (test\\api.test.js:202:12)",
+          "    not ok 3 - POST /api/rpc/transition-status updates booking status and logs audit trail",
+          "      location: 'test\\\\api.test.js:210:3'",
+          "        Expected values to be strictly equal:",
+          "        400 !== 200",
+          "        TestContext.<anonymous> (test\\api.test.js:220:12)",
+          "    not ok 5 - GET /api/geo/reverse validates coordinates and returns Vietnamese reverse geocoding info",
+          "      location: 'test\\\\api.test.js:270:3'",
+          "        Expected values to be strictly equal:",
+          "        false !== true",
+          "        TestContext.<anonymous> (test\\api.test.js:279:12)",
+          "    not ok 7 - Job Dispatch Inbox & Concurrency: POST /api/bookings supports broadcast pool and /accept prevents double-booking (expired lock)",
+          "      location: 'test\\\\api.test.js:330:3'",
+          "        Expected values to be strictly equal:",
+          "        400 !== 201",
+          "        TestContext.<anonymous> (test\\api.test.js:346:12)",
+          "    not ok 11 - Double-booking & schedule exception prevention: POST /api/bookings returns 409 Conflict",
+          "      location: 'test\\\\api.test.js:417:3'",
+          "        Expected values to be strictly equal:",
+          "        TestContext.<anonymous> (test\\api.test.js:431:12)",
+          "not ok 2 - Gia Đình Xanh - Full-Stack REST API & RPC Verification",
+          "  location: 'test\\\\api.test.js:90:1'"
+        ]
+      },
+      {
+        "name": "E2E",
+        "command": "/d /c npm.cmd run test:e2e",
+        "exit": 1,
+        "tests": 4,
+        "suites": 1,
+        "pass": 0,
+        "fail": 0,
+        "cancelled": 4,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ E2E-1: Homepage and all 5 portals render with zero pageerror and zero HTTP >= 400",
+          "  ✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2)",
+          "  ✖ E2E-3 [CONTRACT CHECK]: Partner Incidental Cost Modal (2.7) network request must succeed (HTTP 200)",
+          "  ✖ E2E-4: Notifications Drawer & AI Assistant Chat Drawer work end-to-end",
+          "✖ E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals) (36249.5668ms)",
+          "✖ failing tests:",
+          "test at test\\e2e.test.js:74:3",
+          "✖ E2E-1: Homepage and all 5 portals render with zero pageerror and zero HTTP >= 400",
+          "test at test\\e2e.test.js:105:3",
+          "✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2)",
+          "test at test\\e2e.test.js:170:3",
+          "✖ E2E-3 [CONTRACT CHECK]: Partner Incidental Cost Modal (2.7) network request must succeed (HTTP 200)",
+          "test at test\\e2e.test.js:211:3",
+          "✖ E2E-4: Notifications Drawer & AI Assistant Chat Drawer work end-to-end",
+          "test at test\\e2e.test.js:50:1",
+          "✖ E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals) (36249.5668ms)",
+          "  TimeoutError: Timed out after waiting 30000ms"
+        ]
+      }
+    ]
+  },
+  "e2eChrome": {
+    "server": {
+      "port": 3000,
+      "mode": "local_sql_store"
+    },
+    "results": [
+      {
+        "name": "E2E Chrome compatibility",
+        "command": "/d /c npm.cmd run test:e2e",
+        "exit": 1,
+        "tests": 4,
+        "suites": 1,
+        "pass": 3,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "findings": [
+          "  ✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2) (1100.5545ms)",
+          "✖ E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals) (7440.8006ms)",
+          "✖ failing tests:",
+          "test at test\\e2e.test.js:105:3",
+          "✖ E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2) (1100.5545ms)",
+          "      at evaluate (evaluate at TestContext.<anonymous> (test\\e2e.test.js:115:16), <anonymous>:1:20)",
+          "      at async TestContext.<anonymous> (test\\e2e.test.js:115:5)"
+        ]
+      }
+    ]
+  },
+  "chrome": [
+    {
+      "fixture": "Local Store, ID domain số",
+      "server": {
+        "mode": "local_sql_store"
+      },
+      "browser": "Chrome/158.0.8127.108",
+      "actions": [
+        {
+          "name": "Admin login UI",
+          "detail": {
+            "screen": "3.1",
+            "title": "Trung tâm Điều phối & Vận hành"
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Admin dashboard status filter and drawer",
+          "detail": {
+            "before": 9,
+            "after": 2,
+            "drawer": true,
+            "value": "cancelled",
+            "local": true,
+            "persisted": false
+          },
+          "network": []
+        },
+        {
+          "name": "Admin catalog and create category persistence",
+          "detail": {
+            "local": true,
+            "reloaded": false
+          },
+          "network": []
+        },
+        {
+          "name": "Admin catalog service modal, toggle and reload",
+          "detail": {
+            "old": "Ẩn dịch vụ",
+            "changed": "Hiện lại",
+            "reloaded": "Hiện lại",
+            "edit": true
+          },
+          "network": [
+            {
+              "method": "PATCH",
+              "path": "/api/admin/services/:id/toggle",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Admin KYC view and responsive widths",
+          "detail": {
+            "title": "Hàng chờ xét duyệt hồ sơ Công ty Đối tác (1)",
+            "state": {
+              "workerAction": false,
+              "businessAction": true
+            },
+            "widths": [
+              {
+                "viewport": 1440,
+                "document": 1440,
+                "main": 1360
+              },
+              {
+                "viewport": 768,
+                "document": 768,
+                "main": 768
+              },
+              {
+                "viewport": 390,
+                "document": 375,
+                "main": 375
+              }
+            ]
+          },
+          "network": []
+        },
+        {
+          "name": "Admin tabs and telemetry refresh",
+          "detail": {
+            "screen": "3.4",
+            "tabs": [
+              {
+                "name": "tickets",
+                "shown": true
+              },
+              {
+                "name": "users",
+                "shown": true
+              },
+              {
+                "name": "reviews",
+                "shown": true
+              },
+              {
+                "name": "crashlytics",
+                "shown": true
+              },
+              {
+                "name": "analytics",
+                "shown": true
+              }
+            ],
+            "simulated": true
+          },
+          "network": [
+            {
+              "method": "GET",
+              "path": "/api/admin/monitoring/errors",
+              "status": 200
+            },
+            {
+              "method": "GET",
+              "path": "/api/admin/analytics/summary",
+              "status": 200
+            },
+            {
+              "method": "GET",
+              "path": "/api/admin/monitoring/errors",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/monitoring/errors",
+              "status": 201
+            },
+            {
+              "method": "GET",
+              "path": "/api/admin/monitoring/errors",
+              "status": 200
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/admin/monitoring/errors/:id/resolve",
+              "status": 200
+            },
+            {
+              "method": "GET",
+              "path": "/api/admin/monitoring/errors",
+              "status": 200
+            },
+            {
+              "method": "GET",
+              "path": "/api/admin/analytics/summary",
+              "status": 200
+            },
+            {
+              "method": "GET",
+              "path": "/api/admin/analytics/summary",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Admin ticket details, state, reply and reload",
+          "detail": {
+            "original": "open",
+            "next": "resolved",
+            "reloaded": {
+              "state": "resolved",
+              "priority": "urgent",
+              "reply": true
+            }
+          },
+          "network": [
+            {
+              "method": "PATCH",
+              "path": "/api/tickets/:id/status",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/tickets/:id/messages",
+              "status": 201
+            }
+          ]
+        },
+        {
+          "name": "Admin service create and edit discarded by reload",
+          "detail": {
+            "createdLocally": true,
+            "createdAfterReload": false,
+            "editedLocally": true,
+            "editedAfterReload": false
+          },
+          "network": []
+        },
+        {
+          "name": "Business wrong password UI",
+          "detail": {
+            "screen": "0.1"
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 401
+            }
+          ]
+        },
+        {
+          "name": "Business valid login UI",
+          "detail": {
+            "screen": "4.1",
+            "title": "Công ty TNHH Chăm Sóc Nhà An Bình"
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Business staff search and assignment modal",
+          "detail": {
+            "before": 3,
+            "after": 0,
+            "assignments": 3
+          },
+          "network": []
+        },
+        {
+          "name": "Business assignment clear and set persisted",
+          "detail": {
+            "initialCount": 2,
+            "cleared": 0,
+            "clearedAfterReload": 0,
+            "setAfterReload": 1,
+            "stored": 1
+          },
+          "network": [
+            {
+              "method": "PUT",
+              "path": "/api/business/workers/:id/services",
+              "status": 200
+            },
+            {
+              "method": "PUT",
+              "path": "/api/business/workers/:id/services",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Business own worker lock and unlock",
+          "detail": {
+            "locked": {
+              "status": 403,
+              "ok": false
+            },
+            "unlocked": {
+              "status": 200,
+              "ok": true
+            }
+          },
+          "network": [
+            {
+              "method": "PATCH",
+              "path": "/api/business/workers/:id/toggle-ban",
+              "status": 200
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/business/workers/:id/toggle-ban",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Business service toggle and reload",
+          "detail": {
+            "old": "✕\n                  Tạm ẩn",
+            "changed": "✓\n                  Đang mở",
+            "reloaded": "✓\n                  Đang mở",
+            "widths": [
+              {
+                "viewport": 1440,
+                "document": 1440,
+                "main": 1360
+              },
+              {
+                "viewport": 768,
+                "document": 768,
+                "main": 768
+              },
+              {
+                "viewport": 390,
+                "document": 375,
+                "main": 375
+              }
+            ]
+          },
+          "network": [
+            {
+              "method": "PATCH",
+              "path": "/api/business/services/:id/toggle",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Business own service error 503 and false success",
+          "detail": {
+            "original": "✓\n                  Đang mở",
+            "optimistic": "✕\n                  Tạm ẩn",
+            "reloaded": "✓\n                  Đang mở"
+          },
+          "network": [
+            {
+              "method": "PATCH",
+              "path": "/api/business/services/:id/toggle",
+              "status": 503
+            }
+          ]
+        },
+        {
+          "name": "Chuẩn bị fixture Business: giá và thời lượng lệch bước của input, trình duyệt chặn submit",
+          "detail": {
+            "stillOpen": true,
+            "written": false,
+            "createdAfterReload": false
+          },
+          "network": []
+        },
+        {
+          "name": "Screenshots with only non-personal fixture content",
+          "detail": {
+            "files": 2
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/demo-session",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            }
+          ]
+        }
+      ],
+      "pageExceptions": []
+    },
+    {
+      "fixture": "Local Store tổng hợp, ID domain Business/Worker/service/category UUID",
+      "server": {
+        "mode": "local_sql_store"
+      },
+      "browser": "Chrome/158.0.8127.108",
+      "actions": [
+        {
+          "name": "Admin login UI",
+          "detail": {
+            "screen": "3.1",
+            "title": "Trung tâm Điều phối & Vận hành"
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "UUID Admin business KYC and service controls",
+          "detail": {
+            "kyc": true,
+            "pending": 1,
+            "services": 6
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/monitoring/errors",
+              "status": 201
+            },
+            {
+              "method": "POST",
+              "path": "/api/monitoring/errors",
+              "status": 201
+            }
+          ]
+        },
+        {
+          "name": "UUID Business login with matching profile",
+          "detail": {
+            "screen": "4.1",
+            "title": "Công ty TNHH Chăm Sóc Nhà An Bình"
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "UUID Business dashboard, staff and services counts",
+          "detail": {
+            "expected": {
+              "workers": 3,
+              "services": 3
+            },
+            "titleVisible": true,
+            "workers": 0,
+            "services": 0
+          },
+          "network": []
+        }
+      ],
+      "pageExceptions": [
+        {
+          "description": "SyntaxError: Failed to execute 'click' on 'HTMLElement': Invalid or unexpected token"
+        },
+        {
+          "description": "SyntaxError: Failed to execute 'click' on 'HTMLElement': Invalid or unexpected token"
+        }
+      ]
+    },
+    {
+      "fixture": "Local Store, ID số, kiểm thử API/UI và lỗi ghi giả lập",
+      "server": {
+        "mode": "local_sql_store"
+      },
+      "browser": "Chrome/158.0.8127.108",
+      "actions": [
+        {
+          "name": "Business pending authentication and Admin KYC/reject/activate",
+          "detail": {
+            "pendingLogin": {
+              "screen": "0.4",
+              "title": "Trạng thái xác minh Hồ sơ Công ty"
+            },
+            "rejected": "rejected",
+            "verified": "verified",
+            "locked": {
+              "status": 403,
+              "ok": false
+            },
+            "unlocked": {
+              "status": 200,
+              "ok": true
+            },
+            "persisted": "verified"
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/admin/businesses/:id/verify",
+              "status": 200
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/admin/businesses/:id/verify",
+              "status": 200
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/admin/businesses/:id/toggle-active",
+              "status": 200
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/admin/businesses/:id/toggle-active",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Admin Worker KYC API persistence and Worker profile read",
+          "detail": {
+            "reject": {
+              "status": 200,
+              "ok": true
+            },
+            "verify": {
+              "status": 200,
+              "ok": true
+            },
+            "profileAfterReject": "rejected",
+            "profileAfterVerify": "verified"
+          },
+          "network": []
+        },
+        {
+          "name": "Admin delete unused service and 409 for referenced service",
+          "detail": {
+            "create": {
+              "status": 201,
+              "ok": true
+            },
+            "protectedService": {
+              "status": 409,
+              "ok": false
+            },
+            "presentAfterReload": false
+          },
+          "network": [
+            {
+              "method": "DELETE",
+              "path": "/api/admin/services/:id",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Admin review hide/show and rating refresh",
+          "detail": {
+            "hidden": {
+              "status": "hidden",
+              "totalReviews": 0,
+              "averageRating": 0
+            },
+            "restored": {
+              "status": "published",
+              "totalReviews": 1,
+              "averageRating": 5
+            }
+          },
+          "network": [
+            {
+              "method": "PATCH",
+              "path": "/api/admin/reviews/:id/moderate",
+              "status": 200
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/admin/reviews/:id/moderate",
+              "status": 200
+            }
+          ]
+        },
+        {
+          "name": "Business create, edit rejection and reload",
+          "detail": {
+            "negativeValid": false,
+            "invalidDurationValid": false,
+            "emptyTitleValid": false,
+            "failedCreateValid": true,
+            "stillOpen": false,
+            "wroteOnError": false,
+            "createValid": true,
+            "created": true,
+            "editValid": true,
+            "editStillOpen": false,
+            "localPrice": 140000,
+            "reloadPrice": 125000
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/business/services",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/business/services",
+              "status": 201
+            },
+            {
+              "method": "PUT",
+              "path": "/api/business/services/:id",
+              "status": 503
+            }
+          ]
+        }
+      ],
+      "pageExceptions": []
+    },
+    {
+      "fixture": "Local Store, ID số, lỗi API mô phỏng và tương tác chậm",
+      "server": {
+        "mode": "local_sql_store"
+      },
+      "browser": "Chrome/158.0.8127.108",
+      "actions": [
+        {
+          "name": "Admin KYC action leaves false UI status after 503",
+          "detail": {
+            "local": "verified",
+            "reloaded": "pending"
+          },
+          "network": [
+            {
+              "method": "PATCH",
+              "path": "/api/admin/businesses/:id/verify",
+              "status": 503
+            }
+          ]
+        },
+        {
+          "name": "Business: click kép khi request chậm, hai phản hồi đến sau logout",
+          "detail": {
+            "disabled": false,
+            "screenAfter": "1.1"
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/demo-session",
+              "status": 200
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/business/services/:id/toggle",
+              "status": 503
+            },
+            {
+              "method": "PATCH",
+              "path": "/api/business/services/:id/toggle",
+              "status": 503
+            }
+          ]
+        },
+        {
+          "name": "Business: mở modal thêm Worker trước khi kiểm tra form",
+          "error": "TypeError: Cannot read properties of null (reading 'elements')",
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/monitoring/errors",
+              "status": 201
+            }
+          ]
+        }
+      ],
+      "pageExceptions": [
+        {
+          "description": "ReferenceError: Icons is not defined"
+        }
+      ]
+    },
+    {
+      "fixture": "Local Store, ID số, đồng bộ Business → Admin/Worker/Customer",
+      "server": {
+        "mode": "local_sql_store"
+      },
+      "browser": "Chrome/158.0.8127.108",
+      "actions": [
+        {
+          "name": "Business catalog change and assignment cross-role reads",
+          "detail": {
+            "create": 201,
+            "update": 200,
+            "assign": 200,
+            "adminVisible": true,
+            "adminPrice": 155000,
+            "workerVisible": true,
+            "workerAssignments": 1,
+            "customerVisible": true,
+            "customerPrice": 155000,
+            "hide": 200,
+            "customerVisibleAfterHide": false
+          },
+          "network": [
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            },
+            {
+              "method": "GET",
+              "path": "/api/worker/jobs",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/auth/demo-session",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/auth/login",
+              "status": 200
+            },
+            {
+              "method": "GET",
+              "path": "/api/bookings",
+              "status": 200
+            }
+          ]
+        }
+      ],
+      "pageExceptions": []
+    }
+  ]
+}

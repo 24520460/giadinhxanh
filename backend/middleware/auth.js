@@ -188,6 +188,30 @@ async function authenticateWriteOrScopedRequest(req, res, { client, allowedRoles
   return { halted: false, user };
 }
 
+async function requireCurrentAccount({ res, isProd, client, db }, authUser) {
+  let account;
+  if (isProd) {
+    if (!client) {
+      sendJson(res, 503, { ok: false, code: "SERVICE_UNAVAILABLE", error: "Không thể xác minh tài khoản lúc này." });
+      return false;
+    }
+    const result = await client.from("users").select("user_id, role, is_active")
+      .eq("user_id", authUser.user_id).maybeSingle();
+    if (result.error) {
+      sendJson(res, 500, { ok: false, code: "DB_ERROR", error: "Không thể xác minh trạng thái tài khoản." });
+      return false;
+    }
+    account = result.data;
+  } else {
+    account = (db?.users || []).find((user) => String(user.user_id) === String(authUser.user_id));
+  }
+  if (!account || normalizeRole(account.role) !== authUser.role || account.is_active === false) {
+    sendJson(res, 403, { ok: false, code: "ACCOUNT_DISABLED", error: "Tài khoản không còn quyền thực hiện thao tác này." });
+    return false;
+  }
+  return true;
+}
+
 module.exports = {
   signAuthToken,
   verifyAuthToken,
@@ -196,5 +220,6 @@ module.exports = {
   resolveAuthUserAsync,
   requireAuth,
   requireAuthAsync,
+  requireCurrentAccount,
   authenticateWriteOrScopedRequest
 };

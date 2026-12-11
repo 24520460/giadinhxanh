@@ -1,6 +1,6 @@
 import { formatMoney } from "./formatters.js";
 import { go, pushScreenUrl, renderWorkerHeader } from "./router.js";
-import { getCurrentWorkerProfile, isCurrentWorkerSession, normalizeRole, state } from "./state.js";
+import { getCurrentBusinessProfile, getCurrentWorkerProfile, isCurrentWorkerSession, normalizeRole, state } from "./state.js";
 import { fetchNotifications } from "../shared/notifications.js";
 import { initExternalAnalytics } from "../shared/telemetry.js";
 import { showToast } from "../shared/ui-utils.js";
@@ -53,18 +53,23 @@ export async function apiRequestWithResponse(endpoint, options = {}) {
 let bootstrapVersion = 0;
 let latestBackendSync = 0;
 // Mutex để tránh race condition khi gọi requestBootstrap đồng thời
-let bootstrapPromise = null;
+let bootstrapRequest = null;
 
 export async function requestBootstrap() {
-  // Nếu đã có request đang chạy, chờ kết quả đó thay vì tạo mới
-  if (bootstrapPromise) {
-    return bootstrapPromise;
+  const { authToken, currentUser, isProduction, isDemoSession, userRole } = state;
+  const role = currentUser?.role || (isDemoSession ? userRole : null);
+  const scope = ["business", "admin"].includes(role) ? role : null;
+  if (bootstrapRequest?.token === authToken && bootstrapRequest.user === currentUser &&
+      bootstrapRequest.isProduction === isProduction && bootstrapRequest.scope === scope) {
+    return bootstrapRequest.promise;
   }
-
   const version = ++bootstrapVersion;
-  bootstrapPromise = (async () => {
+  const request = { token: authToken, user: currentUser, isProduction, scope };
+  bootstrapRequest = request;
+  request.promise = (async () => {
     try {
-      const { response, data } = await apiRequestWithResponse("/api/bootstrap", { cache: "no-store" });
+      const endpoint = scope ? `/api/bootstrap?scope=${scope}` : "/api/bootstrap";
+      const { response, data } = await apiRequestWithResponse(endpoint, { cache: "no-store" });
       if (response?.ok) return { version, data };
       const error = data?.ok === false && data.error;
       return {
@@ -77,11 +82,11 @@ export async function requestBootstrap() {
         },
       };
     } finally {
-      bootstrapPromise = null;
+      if (bootstrapRequest === request) bootstrapRequest = null;
     }
   })();
 
-  return bootstrapPromise;
+  return request.promise;
 }
 
 export function applyWorkerProfile(profile, version) {
@@ -124,37 +129,27 @@ export function syncActiveIdentityWithDb() {
     }
   }
 
-  if (
-    Array.isArray(db.business_profiles) &&
-    db.business_profiles.length > 0
-  ) {
-    const matchComp = db.business_profiles.find(
-      (c) => String(c.business_id) === String(state.activeBusinessId),
-    );
-    if (!matchComp) {
-      state.activeBusinessId = db.business_profiles[0].business_id;
-      if (state.currentPortal === 4 && db.business_profiles[0].user_id) {
-        state.activeUserId = db.business_profiles[0].user_id;
-      }
-    }
-  }
 }
 
 export async function refreshDemoToken(role) {
   if (state.isProduction || (state.currentUser && state.viewMode !== "dev")) return;
   if (getCurrentWorkerProfile()) return;
-  const { authToken, currentUser } = state;
+  const { authToken, currentUser, currentPortal } = state;
   const res = await apiRequest("/api/auth/demo-session", {
     method: "POST",
     body: JSON.stringify({ role }),
   });
-  if (state.authToken !== authToken || state.currentUser !== currentUser || state.isProduction) return;
+  if (state.authToken !== authToken || state.currentUser !== currentUser || state.currentPortal !== currentPortal || state.isProduction) return;
   if (res && res.ok && res.token) {
     state.authToken = res.token;
     state.isDemoSession = true;
     if (res.user) {
       state.activeUserId = res.user.user_id;
       state.userRole = res.user.role;
+    }
+    const managementRoles = ["business", "admin"];
+    if (managementRoles.includes(role) || managementRoles.includes(state.bootstrapScope)) {
+      await syncWithBackend();
     }
     if (
       state.viewMode === "dev" &&
@@ -168,6 +163,8 @@ export async function refreshDemoToken(role) {
 
 export async function syncWithBackend() {
   const sync = ++latestBackendSync;
+  const { authToken, currentUser } = state;
+  state.bootstrapLoadStatus = "loading";
   state.customerServiceLoadStatus = "loading";
 
   const [statusRes, { version, data: bootRes }] = await Promise.all([
@@ -175,11 +172,7 @@ export async function syncWithBackend() {
     requestBootstrap(),
   ]);
 
-  // Only check sync version to detect concurrent syncs.
-  // State values (authToken, currentUser, isProduction) are read fresh
-  // when needed within the function, not captured in closure variables
-  // that could become stale during async operations.
-  if (sync !== latestBackendSync) return;
+  if (sync !== latestBackendSync || state.authToken !== authToken || state.currentUser !== currentUser) return;
 
   const applyProfiles = version >= state.workerProfileVersion;
   const applyAreas = version >= state.workerAreasVersion;
@@ -231,12 +224,16 @@ export async function syncWithBackend() {
 
   if (bootRes?.isProduction) state.isProduction = true;
 
+  const role = currentUser?.role || (state.isDemoSession ? state.userRole : null);
   const hasServiceData = Boolean(
     bootRes &&
     bootRes.ok &&
     bootRes.db &&
-    Array.isArray(bootRes.db.services),
+    Array.isArray(bootRes.db.services) &&
+    (!["business", "admin"].includes(role) || bootRes.scope === role),
   );
+  state.bootstrapLoadStatus = hasServiceData ? "loaded" : "error";
+  state.bootstrapScope = hasServiceData ? bootRes.scope ?? null : null;
   const publicCatalog = state.isProduction && !hasServiceData && Array.isArray(bootRes?.catalog?.services)
     ? bootRes.catalog
     : null;
@@ -250,6 +247,11 @@ export async function syncWithBackend() {
   if (hasServiceData) {
     const db = window.GDX_DB;
     const remote = bootRes.db;
+    if (state.bootstrapScope === "business") {
+      for (const [table, rows] of Object.entries(db)) {
+        if (Array.isArray(rows) && !Array.isArray(remote[table])) db[table] = [];
+      }
+    }
     if (applyAreas) {
       state.workerAreasVersion = version;
       state.workerAreasLoaded = Array.isArray(remote.worker_areas);
@@ -312,6 +314,7 @@ export async function syncWithBackend() {
         if (t === "service_categories") {
           db[t] = remote[t]
             .filter((c) => {
+              if (["business", "admin"].includes(state.bootstrapScope)) return true;
               const n = (c.category_name || c.name || "").toLowerCase();
               const slug = (c.slug || "").toLowerCase();
               return (
@@ -326,7 +329,7 @@ export async function syncWithBackend() {
           db[t] = remote[t]
             .filter((s) => {
               const title = (s.title || "").toLowerCase();
-              return (
+              return ["business", "admin"].includes(state.bootstrapScope) || s.business_id != null || (
                 !title.includes("repair") &&
                 !title.includes("sửa") &&
                 !title.includes("appliance")
@@ -418,7 +421,9 @@ export async function syncWithBackend() {
           admin: { portal: 3, screen: "3.1" },
           business: { portal: 4, screen: "4.1" },
         }[restoredUser.role];
-        if (roleHome && state.currentPortal !== roleHome.portal) {
+        const businessOnboarding = restoredUser.role === "business" &&
+          (state.currentScreen === "0.3" || state.currentScreen === "0.4");
+        if (roleHome && state.currentPortal !== roleHome.portal && !businessOnboarding) {
           state.currentPortal = roleHome.portal;
           state.currentScreen = roleHome.screen;
           state.currentRouteParams = {};
@@ -434,10 +439,6 @@ export async function syncWithBackend() {
           state.wizardDraft.latitude = cp.latitude;
           state.wizardDraft.longitude = cp.longitude;
         }
-        const comp = (db.business_profiles || []).find(
-          (c) => String(c.user_id) === String(state.activeUserId),
-        );
-        if (comp) state.activeBusinessId = comp.business_id;
       }
     } catch (_) {}
 
@@ -449,6 +450,7 @@ export async function syncWithBackend() {
       }
     }
     syncActiveIdentityWithDb();
+    state.activeBusinessId = getCurrentBusinessProfile(db.business_profiles || [])?.business_id ?? null;
     if (state.isProduction && state.currentUser?.role === "customer") {
       await refreshCustomerBookings();
     }
