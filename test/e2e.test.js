@@ -102,8 +102,10 @@ describe("E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals)", 
     assert.deepStrictEqual(failedResponses, [], `Failed HTTP responses: ${failedResponses.join("; ")}`);
   });
 
-  test("E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2)", async () => {
-    const page = await browser.newPage();
+  test("E2E-2: Customer creates broadcast booking via Booking Wizard UI (1.2) -> Partner accepts & completes (2.1 -> 2.2)", async (t) => {
+    const customerContext = await browser.createBrowserContext();
+    t.after(() => customerContext.close());
+    const page = await customerContext.newPage();
     await page.emulateTimezone("Asia/Ho_Chi_Minh");
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(String(err)));
@@ -142,51 +144,74 @@ describe("E2E TESTS — Real Browser UI Flows (Customer, Partner, AI, Modals)", 
     const createdId = createJson.booking.booking_id;
     assert.ok(createdId, "Created booking must have booking_id");
     assert.ok(createJson.eligible_worker_count > 0, "Expected an eligible worker for the seeded ward and service");
+    const bookingPath = `/api/bookings/${encodeURIComponent(createdId)}`;
     const workerContext = await browser.createBrowserContext();
+    t.after(() => workerContext.close());
     const workerPage = await workerContext.newPage();
+    const workerRequests = [];
+    const traceRequest = (request, result) => {
+      const { pathname } = new URL(request.url());
+      if (pathname === "/api/worker/jobs" || pathname.startsWith(`${bookingPath}/`)) {
+        workerRequests.push(`${request.method()} ${pathname}: ${result}`);
+      }
+    };
+    workerPage.on("request", request => traceRequest(request, "sent"));
+    workerPage.on("response", response => traceRequest(response.request(), `HTTP ${response.status()}`));
+    workerPage.on("requestfailed", request => traceRequest(request, request.failure()?.errorText));
     workerPage.on("pageerror", (err) => pageErrors.push(String(err)));
     await workerPage.goto("http://127.0.0.1:3000/auth/login?mode=dev", { waitUntil: "networkidle0" });
     await workerPage.type("#loginIdentifier", "0938772190");
     await workerPage.type("#loginPassword", "123456");
-    const [loginResponse] = await Promise.all([
+    const [loginResponse, jobsResponse] = await Promise.all([
       workerPage.waitForResponse(r => r.url().endsWith("/api/auth/login"), { timeout: 8000 }),
+      workerPage.waitForResponse(r => new URL(r.url()).pathname === "/api/worker/jobs" && r.request().method() === "GET", { timeout: 8000 }),
       workerPage.$eval("#loginPassword", field => field.form.requestSubmit())
     ]);
     assert.strictEqual(loginResponse.status(), 200, "Worker login must return HTTP 200");
+    const { user, worker_profile: worker } = await loginResponse.json();
+    assert.strictEqual(user.role, "worker");
+    assert.ok(worker?.worker_id, "Worker login must return the worker profile");
+    assert.strictEqual(jobsResponse.status(), 200, "Worker jobs must return HTTP 200");
+    const { jobs } = await jobsResponse.json();
+    assert.ok(jobs.some(job => String(job.booking_id) === String(createdId) && job.status === "pending"),
+      "Worker's job list must contain the newly created pending booking");
 
-    const awaitBookingAction = action => workerPage.waitForResponse(
-      r => r.url().includes("/api/bookings/" + createdId + "/" + action) && r.request().method() === "POST",
-      { timeout: 8000 }
-    ).catch(cause => { throw new Error("Missing booking action: " + action, { cause }); });
+    async function clickBookingAction(action, selector, expectedStatus) {
+      const endpoint = `${bookingPath}/${action}`;
+      const clickTarget = workerPage.locator(selector).setTimeout(8000);
+      const [response] = await Promise.all([
+        workerPage.waitForResponse(r => new URL(r.url()).pathname === endpoint && r.request().method() === "POST", { timeout: 8000 }),
+        clickTarget.click(),
+      ]).catch(async cause => {
+        const ui = await workerPage.evaluate(selector => {
+          const button = document.querySelector(selector);
+          const bounds = button?.getBoundingClientRect();
+          const hit = bounds && document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+          const toast = document.querySelector("#toastBanner:not([hidden])");
+          return {
+            route: location.pathname,
+            jobsBusy: document.querySelector(".v3-jobs-list")?.getAttribute("aria-busy"),
+            buttonDisabled: button?.disabled ?? null,
+            hitTarget: hit?.closest("button")?.outerHTML || hit?.tagName,
+            feedback: toast?.textContent || document.querySelector("#mainViewport [role='alert']")?.textContent,
+            aiDrawerOpen: document.querySelector("#aiChatDrawer")?.hidden === false,
+          };
+        }, selector);
+        throw new Error(`Worker action ${action} failed. UI ${JSON.stringify(ui)}. Requests ${workerRequests.join("; ")}. Page errors ${pageErrors.join("; ")}`, { cause });
+      });
+      assert.strictEqual(response.status(), 200, `POST ${endpoint} must return HTTP 200`);
+      const { booking } = await response.json();
+      assert.strictEqual(String(booking.booking_id), String(createdId));
+      assert.strictEqual(String(booking.worker_id), String(worker.worker_id));
+      assert.strictEqual(booking.status, expectedStatus);
+    }
 
-    await workerPage.waitForSelector(`.v3-jobs-list [data-job-action="accept"][data-booking-id="${createdId}"]`, { timeout: 8000 });
-
-    const [acceptResp] = await Promise.all([
-      awaitBookingAction("accept"),
-      workerPage.click(`.v3-jobs-list [data-job-action="accept"][data-booking-id="${createdId}"]`)
-    ]);
-    assert.strictEqual(acceptResp.status(), 200, "Partner acceptJob must return HTTP 200");
-
-    // On screen 2.2 Shift Timer, verify start and complete
-    await workerPage.waitForSelector('[data-shift-action="start"]', { timeout: 8000 });
-    const [startResp] = await Promise.all([
-      awaitBookingAction("start"),
-      workerPage.click('[data-shift-action="start"]')
-    ]);
-    assert.strictEqual(startResp.status(), 200, "Partner startShiftWork must return HTTP 200");
-
-    await workerPage.waitForSelector('[data-shift-action="2.8"]', { timeout: 8000 });
-    await workerPage.click('[data-shift-action="2.8"]');
-    await workerPage.waitForSelector(`[data-shift-complete-id="${createdId}"]`, { timeout: 5000 });
-
-    const [completeResp] = await Promise.all([
-      awaitBookingAction("complete"),
-      workerPage.click(`[data-shift-complete-id="${createdId}"]`)
-    ]);
-    assert.strictEqual(completeResp.status(), 200, "Partner completeJobShift must return HTTP 200");
-
-    await workerContext.close();
-    await page.close();
+    await clickBookingAction("accept", `.v3-jobs-list[aria-busy="false"] [data-job-action="accept"][data-booking-id="${createdId}"]`, "confirmed");
+    await clickBookingAction("start", '[data-shift-action="start"]', "in_progress");
+    await workerPage.locator('[data-shift-action="2.8"]').setTimeout(8000).click();
+    await clickBookingAction("complete", `#appModal[open] [data-shift-complete-id="${createdId}"]`, "completed");
+    await workerPage.waitForSelector('#mainViewport[data-screen="2.3"] .v3-wallet-title', { visible: true, timeout: 8000 });
+    assert.strictEqual(await workerPage.$eval("#appModal", dialog => dialog.open), false);
     assert.deepStrictEqual(pageErrors, [], `Uncaught pageerrors: ${pageErrors.join("; ")}`);
   });
 
